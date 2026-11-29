@@ -97,6 +97,7 @@ html[data-theme=light]{--inversion:#216e66}
 .live-camera .camera-empty{padding:10px;font-size:13px;color:var(--muted)}
 .live-camera-date{margin:5px 0 0;font-size:12px;color:var(--muted)}
 .live-camera-date[data-stale]{color:var(--text);font-weight:650}
+.camera-capture-note{font-size:inherit}
 [data-live] #camlink{margin-top:0}
 [data-live] #camlink{display:grid;grid-template-columns:auto 1fr;align-items:center}
 [data-live] #camlink > a{white-space:nowrap}
@@ -209,6 +210,7 @@ html[data-embedded] :is(#camera-dialog,#external-link-dialog){
 }
 @media(min-width:1500px) and (min-height:850px){
   html[data-embedded] #gallery-camera .live-camera{max-height:400px}
+  html[data-embedded] [data-whitewater-webcams] #gallery-camera .live-camera{max-height:380px}
   html[data-embedded] [data-live] .demo{padding-block:4px;margin-top:8px}
   html[data-embedded] [data-live] .metric{padding-block:7px}
   html[data-embedded] [data-live] #overview .grid{row-gap:10px}
@@ -476,7 +478,10 @@ const points=[['Ymir Peak',2393,260,28],['Raven top',2063,237,64],['Summit / Glo
 function bars(s, labels=days){const max=Math.max(40,Math.ceil(Math.max(...s.snow)/10)*10);const y=v=>116-v/max*90;return `<svg class="plot" viewBox="0 0 550 142" role="img" aria-label="Seven day snowfall: ${s.snow.map(v=>v??'unavailable').join(', ')} centimetres">${[0,max/2,max].map(v=>`<line class="axis" x1="30" x2="543" y1="${y(v)}" y2="${y(v)}"/><text class="sub" x="24" y="${y(v)+4}" font-size="10" text-anchor="end">${v}</text>`).join('')}${s.snow.map((v,i)=>`${v===null?`<text class="sub" x="${66+i*73}" y="105" font-size="12" text-anchor="middle">—</text>`:`<rect x="${45+i*73}" y="${y(v)}" width="43" height="${Math.max(1,116-y(v))}" rx="4" fill="${v>=15?'var(--blue)':'var(--land)'}"/><text x="${66+i*73}" y="${y(v)-5}" font-size="13" text-anchor="middle" font-weight="700">${v}</text>`}<text class="sub" x="${66+i*73}" y="132" font-size="11" text-anchor="middle">${labels[i]}</text>`).join('')}<text class="sub" x="5" y="12" font-size="10">cm</text></svg>`}function freezeChart(s){const y=e=>150-(e-500)/2100*130;return `<svg class="plot" viewBox="0 0 550 180" role="img" aria-label="Freezing levels ${s.fl.join(', ')} metres">${[[936,'Nordic'],[1400,'Glory base'],[1630,'Lodge'],[2063,'Raven']].map(([e,n])=>`<line class="axis" x1="68" x2="540" y1="${y(e)}" y2="${y(e)}"/><text class="sub" x="62" y="${y(e)+3}" text-anchor="end" font-size="10">${n}</text>`).join('')}<polyline points="${s.fl.map((e,i)=>`${84+i*73},${y(e)}`).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="3"/>${s.fl.map((e,i)=>`<circle cx="${84+i*73}" cy="${y(e)}" r="4" fill="var(--blue)"/><text x="${84+i*73}" y="${y(e)-9}" text-anchor="middle" font-size="11">${e}</text><text class="sub" x="${84+i*73}" y="169" text-anchor="middle" font-size="11">${days[i]}</text>`).join('')}</svg>`}
 const liveCameraMode = document.body.hasAttribute('data-live');
 const resortStillsDemo = liveCameraMode && document.body.hasAttribute('data-resort-stills-demo');
+const liveResortStills = liveCameraMode && !resortStillsDemo && document.body.hasAttribute('data-whitewater-webcams');
+const resortImageControls = resortStillsDemo || liveResortStills;
 const resortImageHost = 'https://webcams.skiwhitewater.com/webcams';
+const resortCameraCredit = 'Whitewater Mountain Resort';
 const resortCameras = [
   {key: 'lodge', name: 'Lodge', description: 'a snow-covered lodge and forested slope'},
   {key: 'summit', name: 'Summit', description: 'snowy peaks seen from a rocky summit'},
@@ -555,7 +560,7 @@ $('gallery-links').innerHTML = resortCameras.map(({name}, i) =>
 $('road-links').innerHTML = cameraLink(roadCamera, 'Official DriveBC camera', true)
   + (liveCameraMode ? `<small>${cameraCredit}</small>` : '');
 
-function prepareCameraFrame(container, index, synthetic, enlarge) {
+function prepareCameraFrame(container, index, synthetic, enlarge, trackChecks = false) {
   const source = cameraSources[index];
   if (container.dataset.camera !== String(index) || container.hasAttribute('data-synthetic') !== synthetic) {
     container.dataset.camera = index;
@@ -566,8 +571,9 @@ function prepareCameraFrame(container, index, synthetic, enlarge) {
     container.innerHTML = `<div class="camera live-camera">
       ${enlarge ? `<button type="button" data-enlarge="${index}" aria-label="Enlarge ${source.name} ${synthetic ? 'sample' : 'camera'}" hidden>${contents}<span class="camera-enlarge-label" aria-hidden="true">Enlarge</span></button>` : contents}
       <p class="camera-empty" role="status"></p>
-    </div><p class="live-camera-date" hidden><span></span><time></time></p>`
-      + (synthetic && resortStillsDemo
+    </div><p class="live-camera-date" hidden><span></span><time></time>${trackChecks && !synthetic
+      ? '<small class="camera-capture-note"> · Capture time unavailable</small>' : ''}</p>`
+      + (trackChecks
         ? '<p class="camera-check-date live-camera-date" role="status" hidden><span></span><time></time></p>' : '');
   }
 }
@@ -637,31 +643,41 @@ function updateCameraFrame(container, index, frame, enlarge = true) {
   }
 }
 
-const sampleEntries = new Map();
-let sampleView, sampleRequest;
+const resortEntries = new Map();
+const resortCheckTimes = new Map();
+const resortCheckInterval = 600_000;
+const resortDisplayAge = 2 * resortCheckInterval;
+let resortView, resortRequest, resortAgeTimer;
 
 if (liveCameraMode) {
   $('gallery-tools').hidden = false;
   $('gallery-chips').setAttribute('aria-label', 'Whitewater cameras');
-  $('gallery-mode').textContent = resortStillsDemo ? 'Simulated refresh demo' : 'Synthetic samples';
-  $('webcam-intro').textContent = resortStillsDemo
-    ? 'This review demonstrates image refresh with local synthetic samples.'
-    : 'Use the official Whitewater Mountain Resort links for current stills.';
-  $('refresh-images-note').textContent = resortStillsDemo ? 'Refreshes the selected synthetic sample.'
-    : 'Current-image refresh requires a supported Whitewater source.';
-  $('refresh-images').disabled = !resortStillsDemo;
+  $('gallery-mode').textContent = liveResortStills ? resortCameraCredit
+    : resortStillsDemo ? 'Simulated refresh demo' : 'Synthetic samples';
+  if (liveResortStills) {
+    $('webcam-intro').textContent = 'Select a resort camera to view its published still.';
+    $('refresh-images-note').textContent = 'Checks the selected still. Recent checks are reused for up to 10 minutes.';
+  } else {
+    $('webcam-intro').textContent = resortStillsDemo
+      ? 'This review demonstrates image refresh with local synthetic samples.'
+      : 'Use the official Whitewater Mountain Resort links for current stills.';
+    $('refresh-images-note').textContent = resortStillsDemo ? 'Refreshes the selected synthetic sample.'
+      : 'Current-image refresh requires a supported Whitewater source.';
+  }
+  $('refresh-images').disabled = !resortImageControls;
 }
-if (resortStillsDemo) {
-  document.addEventListener('mountain-view-enter', () => syncSampleView(true, true));
-  $('refresh-images').addEventListener('click', () => syncSampleView(true));
+if (resortImageControls) {
+  document.addEventListener('mountain-view-enter', () => syncResortView(true, true));
+  $('refresh-images').addEventListener('click', () => syncResortView(true));
 }
 
-function renderSampleView() {
-  const {container, index, enlarge} = sampleView;
-  prepareCameraFrame(container, index, true, enlarge);
-  const entry = sampleEntries.get(index);
-  const fixture = cameraSourceFrame(index);
-  const checking = sampleRequest?.index === index;
+function renderResortView() {
+  clearTimeout(resortAgeTimer);
+  const {container, index, enlarge} = resortView;
+  prepareCameraFrame(container, index, resortStillsDemo, enlarge, true);
+  const entry = resortEntries.get(index);
+  const fixture = resortStillsDemo ? cameraSourceFrame(index) : null;
+  const checking = resortRequest?.index === index;
   const target = container.querySelector('[data-enlarge]');
   const oldImage = container.querySelector('img');
   const image = entry?.image;
@@ -670,28 +686,41 @@ function renderSampleView() {
     else (target ?? container.querySelector('.live-camera')).prepend(image);
   }
   if (target) target.hidden = !image;
-  container.querySelector('.camera-preview-label').hidden = !image;
+  const badge = container.querySelector('.camera-preview-label');
+  if (badge) badge.hidden = !image;
   const empty = container.querySelector('.camera-empty');
   empty.hidden = !!image;
-  const message = fixture.status === 'offline' ? 'Simulated camera offline'
-    : entry?.failed && !checking ? 'Sample image unavailable' : 'Loading still…';
+  let message = 'Loading still…';
+  if (fixture?.status === 'offline') message = 'Simulated camera offline';
+  else if (entry?.failed && !checking) {
+    message = resortStillsDemo ? 'Sample image unavailable' : 'Current image unavailable';
+  }
   if (empty.textContent !== message) empty.textContent = message;
 
   const date = container.querySelector('.live-camera-date');
   date.hidden = !image;
   if (image) {
-    const stale = fixture.status === 'stale' || entry.failed;
-    date.toggleAttribute('data-stale', stale);
-    date.querySelector('span').textContent = `${stale ? 'Stale · ' : ''}Sample capture `;
+    const updateAge = () => {
+      const aged = !fixture && Date.now() - entry.loadedAt.getTime() >= resortDisplayAge;
+      const stale = fixture?.status === 'stale' || entry.failed || aged;
+      date.toggleAttribute('data-stale', stale);
+      date.querySelector('span').textContent =
+        `${stale ? (aged && !entry.failed ? 'Stale display · ' : 'Stale · ') : ''}${fixture ? 'Sample capture' : 'Browser loaded'} `;
+    };
+    updateAge();
+    if (!fixture && !entry.failed) {
+      const remaining = entry.loadedAt.getTime() + resortDisplayAge - Date.now();
+      if (remaining > 0) resortAgeTimer = setTimeout(updateAge, remaining);
+    }
     const time = date.querySelector('time');
-    time.dateTime = fixture.updated_at;
-    time.textContent = `${cameraTime.format(new Date(fixture.updated_at))} PT`;
+    time.dateTime = fixture?.updated_at ?? entry.loadedAt.toISOString();
+    time.textContent = `${cameraTime.format(new Date(time.dateTime))} PT`;
   }
 
   const checkDate = container.querySelector('.camera-check-date');
   checkDate.hidden = !entry?.checkedAt && !(checking && image);
-  checkDate.querySelector('span').textContent = checking ? 'Checking for a newer sample…'
-    : `${entry?.failed && image ? 'Refresh failed · ' : ''}Last checked `;
+  checkDate.querySelector('span').textContent = checking ? 'Checking still…'
+    : `${entry?.failed && image ? 'Refresh failed · ' : ''}${fixture ? 'Last checked' : 'Last browser check'} `;
   const checked = checkDate.querySelector('time');
   checked.hidden = checking || !entry?.checkedAt;
   if (!checked.hidden) {
@@ -723,42 +752,103 @@ async function loadSample(index, previous, signal) {
   }
 }
 
-async function checkSample(index) {
-  const previous = sampleEntries.get(index);
+function resortCheckTime(index, attemptedAt) {
+  // Keep only the attempt time across Home Assistant iframe recreation.
+  const key = `mountain.whitewater.webcam-check.${resortCameras[index].key}`;
+  if (attemptedAt !== undefined) resortCheckTimes.set(index, attemptedAt);
+  try {
+    if (attemptedAt !== undefined) sessionStorage.setItem(key, String(attemptedAt));
+    else return Math.max(resortCheckTimes.get(index) ?? 0, Number(sessionStorage.getItem(key)) || 0);
+  } catch {
+    // The in-memory interval still applies when browser storage is unavailable.
+  }
+  return resortCheckTimes.get(index) ?? 0;
+}
+
+async function loadResortStill(index, signal, revalidate) {
+  const source = resortCameras[index];
+  const url = source.official;
+  const image = new Image();
+  image.alt = `${source.name} webcam still from ${resortCameraCredit}`;
+  image.decoding = 'async';
+  image.referrerPolicy = 'no-referrer';
+  const lifetime = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+  let onAbort;
+  try {
+    if (revalidate) {
+      // The opaque response refreshes the browser's HTTP cache. The image
+      // element separately establishes whether the browser can display it.
+      await fetch(url, {mode: 'no-cors', credentials: 'omit', cache: 'no-cache',
+        referrerPolicy: 'no-referrer', signal: lifetime});
+    }
+    lifetime.throwIfAborted();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error('Current image unavailable'));
+      onAbort = () => reject(lifetime.reason);
+      lifetime.addEventListener('abort', onAbort, {once: true});
+      image.src = url;
+    });
+    return {image, loadedAt: new Date()};
+  } catch (error) {
+    image.removeAttribute('src');
+    throw error;
+  } finally {
+    if (onAbort) lifetime.removeEventListener('abort', onAbort);
+    image.onload = null;
+    image.onerror = null;
+  }
+}
+
+async function checkResortStill(index) {
+  const previous = resortEntries.get(index);
+  const checkedAt = new Date();
+  const now = checkedAt.getTime();
+  const lastAttempt = liveResortStills ? resortCheckTime(index) : 0;
+  const recent = lastAttempt && now >= lastAttempt && now - lastAttempt < resortCheckInterval;
+  if (recent && previous) {
+    if (resortView?.index === index) renderResortView();
+    return;
+  }
+  if (liveResortStills && !recent) resortCheckTime(index, now);
   const request = {index, controller: new AbortController()};
-  sampleRequest = request;
-  if (sampleView?.index === index) renderSampleView();
+  resortRequest = request;
+  if (resortView?.index === index) renderResortView();
   let next;
   try {
-    next = await loadSample(index, previous, request.controller.signal);
+    const {signal} = request.controller;
+    next = liveResortStills ? await loadResortStill(index, signal, lastAttempt && !recent)
+      : await loadSample(index, previous, signal);
   } catch {
     next = {...previous, failed: true};
   }
-  if (sampleRequest !== request) return;
-  sampleRequest = null;
-  sampleEntries.set(index, {...next, checkedAt: new Date()});
-  if (sampleView?.index === index) renderSampleView();
+  if (resortRequest !== request) return;
+  resortRequest = null;
+  resortEntries.set(index, {...next, checkedAt});
+  if (resortView?.index === index) renderResortView();
 }
 
-function syncSampleView(revalidate = false, dashboardEntry = false) {
-  if (!resortStillsDemo) return;
-  sampleView = undefined;
+function syncResortView(revalidate = false, dashboardEntry = false) {
+  if (!resortImageControls) return;
+  clearTimeout(resortAgeTimer);
+  resortView = undefined;
   if (cameraDialog.open) {
-    if (dialogCam !== roadCamera) sampleView = {container: dialogFrame, index: dialogCam, enlarge: false};
+    if (dialogCam !== roadCamera) resortView = {container: dialogFrame, index: dialogCam, enlarge: false};
   } else if ($('webcams').classList.contains('active')) {
-    sampleView = {container: galleryFrame, index: galleryCam, enlarge: true};
+    resortView = {container: galleryFrame, index: galleryCam, enlarge: true};
   } else if ($('overview').classList.contains('active') && cam !== roadCamera) {
-    sampleView = {container: camhero, index: cam, enlarge: true};
+    resortView = {container: camhero, index: cam, enlarge: true};
   }
-  const index = sampleView?.index ?? (dashboardEntry ? galleryCam : null);
-  if (sampleRequest && sampleRequest.index !== index) {
-    sampleRequest.controller.abort();
-    sampleRequest = null;
+  const index = resortView?.index ?? (dashboardEntry ? galleryCam : null);
+  if (resortRequest && resortRequest.index !== index) {
+    resortRequest.controller.abort();
+    resortRequest = null;
   }
-  if (index !== null && revalidate && !document.hidden && !sampleRequest && cameraSourceFrame(index).image) {
-    void checkSample(index);
-  } else if (sampleView) {
-    renderSampleView();
+  const imageAvailable = index !== null && (liveResortStills || cameraSourceFrame(index).image);
+  if (imageAvailable && revalidate && !document.hidden && !resortRequest) {
+    void checkResortStill(index);
+  } else if (resortView) {
+    renderResortView();
   }
 }
 
@@ -773,11 +863,12 @@ function renderCam(revalidate = false) {
     $('camlink').dataset.camera = cam;
     $('camlink').innerHTML = cameraLink(cam, cam === roadCamera ? 'Official DriveBC camera' : 'Official camera still')
       + (cam === roadCamera && liveCameraMode ? `<small>${cameraCredit}</small>`
+        : liveResortStills ? `<small>${resortCameraCredit}</small>`
         : resortStillsDemo ? '<small>Simulated refresh demo</small>' : '');
   }
   markCameraSelection('camchips', cam);
-  if (!resortStillsDemo || cam === roadCamera) updateCameraFrame(camhero, cam, cameraSourceFrame(cam));
-  syncSampleView(revalidate);
+  if (!resortImageControls || cam === roadCamera) updateCameraFrame(camhero, cam, cameraSourceFrame(cam));
+  syncResortView(revalidate);
 }
 
 function renderGallery(revalidate = false) {
@@ -787,9 +878,9 @@ function renderGallery(revalidate = false) {
     if (i === galleryCam) link.setAttribute('aria-current', 'true');
     else link.removeAttribute('aria-current');
   });
-  if (!resortStillsDemo) updateCameraFrame(galleryFrame, galleryCam, cameraSourceFrame(galleryCam));
+  if (!resortImageControls) updateCameraFrame(galleryFrame, galleryCam, cameraSourceFrame(galleryCam));
   updateCameraFrame(roadFrame, roadCamera, cameraSourceFrame(roadCamera));
-  syncSampleView(revalidate);
+  syncResortView(revalidate);
 }
 
 function updateLiveRoadCamera(frame) {
@@ -821,19 +912,20 @@ document.addEventListener('click', event => {
     ? cameraLink(roadCamera, 'Official DriveBC camera', true)
       + (liveCameraMode ? `<small>${cameraCredit}</small>` : '')
     : cameraLink(dialogCam, 'Official camera still', true)
-      + (resortStillsDemo ? '<small>Simulated refresh demo</small>' : '');
+      + (liveResortStills ? `<small>${resortCameraCredit}</small>`
+        : resortStillsDemo ? '<small>Simulated refresh demo</small>' : '');
   cameraDialog.showModal();
-  if (!resortStillsDemo || dialogCam === roadCamera) {
+  if (!resortImageControls || dialogCam === roadCamera) {
     updateCameraFrame(dialogFrame, dialogCam, cameraSourceFrame(dialogCam), false);
   }
-  syncSampleView();
+  syncResortView();
 });
 cameraDialog.querySelector('[data-close-camera]').addEventListener('click', () => cameraDialog.close());
 cameraDialog.addEventListener('close', () => {
   dialogFrame.replaceChildren();
   delete dialogFrame.dataset.camera;
   delete dialogFrame.dataset.synthetic;
-  syncSampleView();
+  syncResortView();
 });
 function danger(s){return `<div class="danger">${['Alpine','Treeline','Below treeline'].map((n,i)=>`<div class="d${s.danger[i]}"><small>${n}</small><strong>${s.danger[i]} · ${['','Low','Moderate','Considerable','High','Extreme'][s.danger[i]]}</strong></div>`).join('')}</div><p class="warn"><strong>Simulated ratings only.</strong> Live bulletin not connected.</p>`}function totals(s,seven=false){let a=seven?[[sum(s.snow),'Next 7 days'],[peak(s).n,'Peak 24h / 72h'],[s.actual,'Reported 24h']]:[[s.snow[0],'Next 24h'],[sum(s.snow.slice(0,2)),'Next 48h'],[sum(s.snow.slice(0,3)),'Next 72h']];return a.map(([n,l])=>`<div><strong>${n} cm</strong><span>${l}</span></div>`).join('')}
 function render(){const s=sc[active],p=peak(s);$('metrics').innerHTML=[[s.overnight+' cm','Overnight'],[s.actual+' cm','Last 24h'],[s.depth+' cm','Snowpack'],[s.season+' cm','Season snowfall'],[fmt(s.summit),'Summit temp'],[fmt(s.lodge),'Lodge temp']].map(([v,l])=>`<div class="metric"><strong>${v}</strong><span class="metric-label">${l}</span></div>`).join('');renderInversion(s);$('powdercards').innerHTML=$('powdercards2').innerHTML=pair(s);$('powdersummary').textContent=`Peak forecast: ${p.n} cm from +${p.start}h to +${p.start+24}h. ${s.quality}.`;$('overviewchart').innerHTML=$('powderchart').innerHTML=bars(s);$('dailystrip').innerHTML=s.temp.map((t,i)=>`<div><span>${days[i]}</span><strong>${fmt(t)}</strong><span>${s.fl[i]} m · 0°C</span></div>`).join('');$('dangerOverview').innerHTML=$('dangerDetail').innerHTML=danger(s);$('nordictemp').textContent=fmt(s.nordic)+' · demo';$('totals').innerHTML=totals(s);$('totals2').innerHTML=totals(s,true);$('timing').textContent=`${s.hours} · scenario description. Hourly demo assumes uniform snowfall within each 24h period; real timing needs hourly model data.`;$('quality').innerHTML=[['Snowfall',s.actual+' cm reported / '+p.n+' cm peak forecast'],['Temperature',fmt(s.summit)+' summit'],['Wind',s.wind+' km/h · illustrative'],['Freezing level',s.freeze+' m'],['Interpretation',s.quality],['Confidence','Not calibrated']].map(([l,v])=>`<div class="row"><span>${l}</span><strong>${v}</strong></div>`).join('');$('freezechart').innerHTML=freezeChart(s)}
@@ -845,10 +937,10 @@ function show(tab) {
     else button.removeAttribute('aria-current');
   });
   if (tab === 'webcams') {
-    const sample = sampleEntries.get(galleryCam);
-    renderGallery(changed && (!sample?.image || sample.failed));
+    const entry = resortEntries.get(galleryCam);
+    renderGallery(changed && (liveResortStills || !entry?.image || entry.failed));
   } else {
-    syncSampleView(changed && tab === 'overview');
+    syncResortView(changed && tab === 'overview');
   }
   (dashboardIsEmbedded ? $('dashboard-scroll') : window).scrollTo(0, 0);
 }

@@ -1,11 +1,11 @@
 # v0.4.1 visual review
 
-Every screenshot uses invented weather and local synthetic images. The wall previews use a simulated Home Assistant shell with a separate origin, fullscreen-sized iframe and floating navigation dock. The phone previews use the standalone dashboard with touch emulation. The private gallery labels the synthetic samples and provides official links for current resort stills. [Provider findings](../../DATA_SOURCES.md#whitewater-webcam-integration-in-v041)
+Every screenshot uses invented weather and local synthetic images. The wall previews use a simulated Home Assistant shell with a separate origin, fullscreen-sized iframe and floating navigation dock. The phone previews use the standalone dashboard with touch emulation. The capture script exercises the opted-in gallery layout and substitutes labeled local stand-ins for all provider requests. [Provider findings](../../DATA_SOURCES.md#whitewater-webcam-integration-in-v041)
 
 | Preview | What to look for |
 | --- | --- |
 | [Wall Overview](wall-overview.png) | Essential weather fits at 1920 × 1080 with room for the navigation dock. |
-| [Wall Webcams](wall-webcams.png) | The five resort positions have synthetic samples and official links. Refresh Images is disabled in the standard preview because current-image refresh requires a supported Whitewater source. The separate DriveBC card uses its local review fixture. |
+| [Wall Webcams](wall-webcams.png) | The private camera layout shows the selected still, attribution, browser timestamps, Refresh Images and fallback links. The synthetic stand-in and DriveBC fixture are labeled. |
 | [Wall enlarged still](wall-enlarged.png) | The Lodge sample uses the available height above the dock and keeps Close within reach. |
 | [Wall external link](wall-external-link.png) | The link opens a dismissible destination dialog inside Mountain, with the Home Assistant dock still available. |
 | [Wall scroll end](wall-scroll-end.png) | The last content and footer scroll above the floating dock. |
@@ -29,7 +29,7 @@ Stop the launcher with **Ctrl+C**. Restart with the following command to exercis
 python3 -B review/v0.4.1/preview.py --resort-stills-demo
 ```
 
-Open **Webcams**, switch through the five positions, use **Refresh Images**, and enlarge and close the image. **Refresh Data** is a separate control. The `--scenario stale` option includes synthetic stale data and camera failure states. Both loopback services use temporary state and fixture-only data. Ordinary provider links are the only path to current resort images.
+Open **Webcams**, switch through the five positions, use **Refresh Images**, and enlarge and close the image. **Refresh Data** is a separate control. The `--scenario stale` option includes synthetic stale data and camera failure states. Both loopback services use temporary state and fixture-only data. Actual resort display requires separate private activation. [Pi setup](../../deploy/pi/README.md#whitewater-camera-stills)
 
 To regenerate the PNGs using the browser test dependencies and a local Chromium binary, run the capture script. It sets a fixed browser clock, enables reduced motion, and keeps capture traffic on loopback.
 

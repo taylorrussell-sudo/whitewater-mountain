@@ -2,7 +2,7 @@
 
 ## v0.4.1 candidate
 
-- Retain labeled synthetic resort samples, enlargement and all five official current still links in the private dashboard. Exercise the image controller across cross-origin iframe entry, return and recreation in the local fixture review. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
+- Enable opt-in private display of all five official Whitewater stills under owner-confirmed verbal permission. Check the selected camera on entry, return, selection or manual refresh with a ten-minute per-camera interval. Preserve enlargement, last-good display, official links and simulation-only previews. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
 - Handle dashboard return in the Home Assistant iframe, reserve dock clearance and retain touch scrolling, phone layouts and themes. Document touch-operated top-level browsing and return for separate kiosk review. [Wall and mobile previews](review/v0.4.1/README.md) · [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
 - Selectively verify Mountain configuration and the existing `release.txt` recovery record from a mixed Restic System snapshot. Preserve immutable staged releases, atomic activation, bounded rollback checks and the existing Home Assistant framing exception through the rollback window. [Pi runbook](deploy/pi/README.md)
 

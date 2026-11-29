@@ -94,14 +94,16 @@ class PrivateEdgeTest(unittest.TestCase):
                  "--db", str(root / "mountain.sqlite"), "--port", str(api_port),
                  "--allow-origin", lan_origin, "--allow-origin", tail_origin,
                  "--allow-frame", f"{lan_origin}={ha_origin}"],
+                env={**os.environ, "MOUNTAIN_WHITEWATER_WEBCAMS": "1"},
                 stderr=subprocess.PIPE,
             ) as api, subprocess.Popen(nginx, stderr=subprocess.PIPE) as edge:
                 try:
                     self.wait_for_health(api, api_port, f"127.0.0.1:{api_port}")
                     self.wait_for_health(edge, lan_port, lan_host)
                     self.wait_for_health(edge, tail_port, tail_host)
-                    status, dashboard_headers, _ = self.request("GET", lan_port, lan_host, path="/")
+                    status, dashboard_headers, html = self.request("GET", lan_port, lan_host, path="/")
                     self.assertEqual(status, 200)
+                    self.assertIn(b"<body data-live data-whitewater-webcams>", html)
                     self.assertNotIn("x-frame-options", dashboard_headers)
                     self.assertEqual(dashboard_headers["cross-origin-resource-policy"], "same-origin")
                     self.assertEqual(dashboard_headers["x-content-type-options"], "nosniff")
@@ -111,7 +113,9 @@ class PrivateEdgeTest(unittest.TestCase):
                         self.assertEqual(default_headers["x-frame-options"], "DENY")
                         default_policy = default_headers["content-security-policy"]
                         directives = {part.strip() for part in default_policy.split(";")}
-                        self.assertTrue({"default-src 'none'", "img-src 'self'", "connect-src 'self'",
+                        source = "https://webcams.skiwhitewater.com/webcams/"
+                        self.assertTrue({"default-src 'none'", f"img-src 'self' {source}",
+                                         f"connect-src 'self' {source}",
                                          "frame-ancestors 'none'"} <= directives)
                         self.assertEqual(dashboard_headers["content-security-policy"],
                                          default_policy.replace("frame-ancestors 'none'",
@@ -123,6 +127,8 @@ class PrivateEdgeTest(unittest.TestCase):
                     self.assertEqual(image_headers["cross-origin-resource-policy"], "same-origin")
                     self.assertEqual(image_headers["x-frame-options"], "DENY")
                     self.assertIn("frame-ancestors 'none'", image_headers["content-security-policy"])
+                    self.assertIn("img-src 'self';", image_headers["content-security-policy"])
+                    self.assertIn("connect-src 'self';", image_headers["content-security-policy"])
                     self.assertIn("private", image_headers["cache-control"])
                     self.assertEqual(image[8:12], b"WEBP")
                     self.assertEqual(self.request("GET", lan_port, lan_host, path=fixture,

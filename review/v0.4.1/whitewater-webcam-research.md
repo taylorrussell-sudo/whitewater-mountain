@@ -1,6 +1,6 @@
 # Whitewater current stills
 
-The candidate preserves five labeled synthetic samples that users can enlarge in the private gallery and links to their official current stills. The loopback refresh demo exercises selected-image loading, revalidation and freshness with synthetic fixtures. The follow-up reviewed published terms, viewer headers and supported widgets using the November 28, 2026 resort JPEG checks below. [Previous research](../v0.4.0/whitewater-webcam-research.md) · [Local preview](README.md)
+The owner reports verbal permission to display Whitewater webcam images for personal use in the private household dashboard. Written confirmation is recommended and was not independently verified. The approved scope here is direct private display of the five official current stills. Public redistribution, server-side archiving and other uses remain outside that scope. [Owner decision](../../REQUIREMENTS.md#whitewater-private-use-decision) · [Official webcam gallery](https://whitewatermountainresort.com/webcams/)
 
 ## Published viewing routes
 
@@ -16,13 +16,21 @@ The resort gallery still lists a **Current Image** link for every camera. One HT
 
 `Last-Modified` describes the served file. A browser check time describes when retrieval or revalidation ran. Camera capture time, publication frequency and seasonal uptime remain unconfirmed. A ten-minute cache lifetime permits reuse of the same file and says nothing about when the next still will be published. [Historical observations and local Chromium cache checks](../v0.4.0/whitewater-webcam-research.md)
 
-## Access and display
+## Direct display and cache behavior
 
-Following a published link allows ordinary household viewing on the provider's own origin. Direct embedding would display the resort's image on the dashboard while leaving delivery to the browser and the resort. Section 2 includes photographs among the site's proprietary material, restricts display, and requires express written permission for listed uses of downloaded material, including copying and redistribution. It gives no express household display exception and does not define its reach across the gallery and camera hosts. No separate camera-host permission surfaced. The owner's household decision for individual weather measurements does not cover imagery. [Resort terms, section 2](https://whitewatermountainresort.com/terms-of-use/) · [Household decision](../../REQUIREMENTS.md#whitewater-private-use-decision)
+The private browser uses a native image element with a stable official URL and no referrer. An eligible recheck first makes a no-CORS request with browser cache revalidation enabled and credentials omitted, then loads the same URL into an image element. Chromium can otherwise retain decoded pixels even after an HTTP cache lifetime has elapsed. The server supplies the dashboard and CSP. No resort bytes pass through the Mountain server.
 
-The JPEG responses establish technical public access. A normal cross-origin image element can display an eligible public JPEG without CORS, but the app cannot read its validators or require a conditional reload through that element. Browser fetch with readable response metadata needs compatible CORS. The gallery's previously verified `X-Frame-Options: SAMEORIGIN` prevents framing its page. A server-side collector would introduce copying, storage and retransmission, with additional provider traffic and maintenance. Public republication introduces another audience and is outside the private dashboard's scope. The candidate uses the official viewing routes and keeps the public site simulation-only. [Technical verification](../v0.4.0/whitewater-webcam-research.md#direct-image-display-in-a-private-dashboard)
+The no-CORS check has an opaque response. The page cannot inspect status, response validators, capture time or whether a check transferred newer pixels. In development, browser network diagnostics could observe the on-wire validators and statuses separately. The UI shows the browser's successful load time and attempted check time. Capture time is unknown. A known load failure retains the last good frame in the open document. A frame held in the browser for 20 minutes is labeled as a stale display. This age label makes no provider capture-time claim. A browser that cannot reuse an error response may make an ordinary image request after the cache check.
 
-## Alternatives checked
+The ten-minute spacing applies per camera in the browser tab, with attempt times retained in session storage when available. Each action checks only its selected still. Recent checks can reuse the displayed frame or load from the HTTP cache after iframe recreation. The controller has no background image requests or URL cache-busting. The official links remain fallback destinations. The private opt-in is required for actual image traffic. [Deployment requirements](../../deploy/pi/README.md#whitewater-camera-stills)
+
+## Actual provider and fixture verification
+
+In the development Chromium browser, each of the five official JPEGs returned HTTP 200 and decoded in an opted-in local Mountain iframe. On Raven, an immediate refresh reused the recent check. An eligible manual refresh and a retained iframe return each sent conditional headers and received HTTP 304, with the displayed still remaining usable. The development browser clock advanced to exercise the interval in a bounded run. No provider image files or screenshots were saved for the repository. The test could establish display and revalidation when unchanged. Capture time and the provider's actual update cadence remain unknown.
+
+An offline HTTPS fixture verified conditional 304 reuse, a changed 200 payload replacing the displayed image, and a 503 preserving last-good pixels. It also exercised newly recreated iframes, idle behavior and independent controls. The previews show synthetic stand-ins. [Regression record](qa.md)
+
+## Historical alternatives before permission was confirmed
 
 | Route | Finding |
 | --- | --- |
@@ -34,9 +42,3 @@ The JPEG responses establish technical public access. A normal cross-origin imag
 | Avalanche Canada sandbox | The unmaintained sandbox references Summit, Glory and Lodge at the original resort host. The public API documentation does not describe a resort camera service. [Sandbox gallery](https://avid-dx-sandbox.avalanche.ca/webcams) · [Sandbox status](https://avid-dx-sandbox.avalanche.ca/) · [API documentation](https://avalanche.ca/api-docs) |
 | Hummingbird Lodge, Nelson Pilots and PeakCam | The resort's Hummingbird site links three cameras at the same resort host. Nelson Pilots and PeakCam also reference images at that host. Public display by another site does not establish what reuse it may authorize, and these listings do not cover all five. [Hummingbird](https://www.hummingbirdlodge.ca/winter/explore/webcams/) · [Nelson Pilots](https://www.nelsonpilots.ca/webcams/) · [PeakCam](https://www.peakcam.io/resorts/whitewater/webcams) |
 | DriveBC | The existing licensed Highway 6 junction image remains available for the highway approach. Its location is separate from the five resort views. [DriveBC source and licence](../../DATA_SOURCES.md#webcam-validation-in-v0321) |
-
-## Interim production experience
-
-Keep the five synthetic samples labeled in the gallery and the enlarged view. Use the selected camera's official link for actual conditions. The wall link dialog preserves the Home Assistant dock and lets the user copy the address. The separate loopback demo provides an active **Refresh Images** control for review. The production control stays disabled until a supported current-image route is available.
-
-The remaining blocker is a delivery route with both documented display permission and a supported way to request each current image independently. Once a source meets those conditions, verify its camera mapping, request limits, browser cache behavior and timestamp meanings. Load one selected still on entry, return, camera change or manual refresh, use the provider's validators where available, and preserve the last successful frame when a temporary error occurs.

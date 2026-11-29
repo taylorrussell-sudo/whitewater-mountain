@@ -1,5 +1,27 @@
 # v0.4.1 development verification
 
+## Authorized webcam integration
+
+The starting branch was `e0b17829d3ea41ca6b12591e953f503e20941ad0`. The partial controller, private enablement, CSP tests and preview work were preserved. Final checks used Chromium 156, Playwright 1.62, WebKit 26.5 for the wall lifecycle suite, and Nginx 1.26.3.
+
+| Check | Result |
+| --- | --- |
+| Actual provider JPEG display | All five decoded from their official HTTPS destinations in the local private dashboard. The browser reported HTTP 200 and a 600-second cache lifetime for each. |
+| Actual provider refresh | Raven's recent check was reused. The eligible manual refresh and retained iframe return each sent a conditional request and received 304. The development clock advanced for the interval checks. The loaded still enlarged and closed in place. |
+| Chromium browser regressions | 32 passed, including the new offline HTTPS test for the direct private browser path. |
+| WebKit wall and mobile regressions | 5 passed. Actual provider loading and device Safari require their own acceptance. |
+| Service and Nginx ingress | 32 passed, including opt-in document CSP, default denial, asset scope and existing refresh validation. |
+| Preview captures | Eight synthetic previews regenerated. The capture script supplied every resort image from the local fixture files. |
+| Upgrade and proof-of-concept suites | Intentionally omitted in this round. The corresponding implementation is unchanged from the previous tested candidate. |
+
+The network checks first exposed a direct-egress refusal and an untrusted certificate in the development proxy. The actual test used the environment's proxy and pinned the development certificate after verifying it against the environment trust bundle and camera hostname. Production Chromium requires its normal valid HTTPS connection. The first five-camera run decoded every image, then exposed that a no-CORS fetch rejects an explicit non-follow redirect mode. The corrected fetch performed both Raven conditional checks. No live image files or screenshots were published.
+
+The offline test maps the official hostname to loopback and pins an ephemeral certificate. It verifies stable URLs, a conditional 304, a changed 200 and display of the changed bytes, 503 last-good retention, restored selection after iframe recreation, no referrer, independent weather and image refresh, and idle staleness without image requests. A first full run exposed an overly broad stale-status locator, corrected by selecting the marked stale label. An initial live-shaped capture also clipped part of the fallback row above the dock. The final layout leaves the row accessible.
+
+See the independent review results below for the previously verified Restic/Rclone path and launcher proof. The physical Pi, existing proxy override, Home Assistant wall and iPhone Safari have separate acceptance gates. [Provider details](whitewater-webcam-research.md) · [Device acceptance](acceptance.md)
+
+## Previous independent review corrections
+
 This round addresses the independent review of `3dd14c92240661b947c895c73a0d0b32ff0d3b62`. Checks used Debian 13 x86-64, Python 3.12, Playwright 1.62, Chromium 156, WebKit 26.5, Nginx 1.26.3, Restic 0.18 and Rclone 1.60. All test data and backup contents were synthetic.
 
 | Check | Result in this round |

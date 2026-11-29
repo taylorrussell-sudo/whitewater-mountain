@@ -41,15 +41,19 @@ class Upstream(BaseHTTPRequestHandler):
             pass
 
 
-def get(port, path, method="GET", **headers):
+def request(port, path, method="GET", **headers):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         connection.request(method, path, headers=headers)
         response = connection.getresponse()
-        payload = json.loads(response.read())
-        return response.status, response.getheaders(), payload
+        return response.status, response.getheaders(), response.read()
     finally:
         connection.close()
+
+
+def get(port, path, method="GET", **headers):
+    status, response_headers, body = request(port, path, method, **headers)
+    return status, response_headers, json.loads(body)
 
 
 class HTTPTest(unittest.TestCase):
@@ -65,6 +69,30 @@ class HTTPTest(unittest.TestCase):
         self.addCleanup(worker.join)
         self.addCleanup(server.shutdown)
         return server.server_port
+
+    def test_whitewater_webcam_display_is_opt_in_and_only_changes_the_dashboard_document(self):
+        store.prepare(self.path)
+        default = self.run_server(LocalAPI(0, self.path, set(), threading.Event(), lambda: ANCHOR))
+        enabled = self.run_server(LocalAPI(0, self.path, set(), threading.Event(), lambda: ANCHOR,
+                                           whitewater_webcams=True))
+        for path in ("/", "/index.html"):
+            status, headers, body = request(default, path)
+            enabled_status, enabled_headers, enabled_body = request(enabled, path)
+            self.assertEqual((status, enabled_status), (200, 200))
+            self.assertIn(b"<body data-live>", body)
+            self.assertEqual(enabled_body, body.replace(b"<body data-live>", b"<body data-live data-whitewater-webcams>"))
+            policy = dict(headers)["Content-Security-Policy"]
+            self.assertIn("connect-src 'self'; img-src 'self';", policy)
+            source = "https://webcams.skiwhitewater.com/webcams/"
+            self.assertEqual(dict(enabled_headers)["Content-Security-Policy"],
+                             policy.replace("connect-src 'self';", f"connect-src 'self' {source};")
+                                   .replace("img-src 'self';", f"img-src 'self' {source};"))
+        for path in ("/healthz", "/dashboard.js", "/missing", "/mountain_service/camera_fixtures/lodge.webp"):
+            self.assertEqual(dict(request(enabled, path)[1])["Content-Security-Policy"],
+                             dict(request(default, path)[1])["Content-Security-Policy"])
+        status, forbidden_headers, _ = request(enabled, "/", Host="outside.invalid")
+        self.assertEqual(status, 403)
+        self.assertNotIn("webcams.skiwhitewater.com", dict(forbidden_headers)["Content-Security-Policy"])
 
     def test_loopback_failure_and_recovery_without_request_driven_polling(self):
         store.prepare(self.path)
