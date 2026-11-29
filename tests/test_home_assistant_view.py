@@ -1,4 +1,4 @@
-"""Chromium checks with a cross-origin fixture iframe and a parent navigation dock."""
+"""Browser checks with a cross-origin fixture iframe and a parent navigation dock."""
 
 import os
 from functools import partial
@@ -63,7 +63,10 @@ class HomeAssistantViewTest(TestCase):
             cls.addClassCleanup(server.shutdown)
         playwright = sync_playwright().start()
         cls.addClassCleanup(playwright.stop)
-        cls.browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+        if os.environ.get("WHITEWATER_TEST_WEBKIT") == "1":
+            cls.browser = playwright.webkit.launch()
+        else:
+            cls.browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         cls.addClassCleanup(cls.browser.close)
 
     def open_shell(self, width=1920, height=1080, fragment="", is_mobile=False):
@@ -178,7 +181,7 @@ class HomeAssistantViewTest(TestCase):
                 expect(frame.locator("html")).to_have_attribute("data-theme", "light")
                 frame.get_by_role("button", name="Info").click()
                 scroller = frame.locator("#dashboard-scroll")
-                self.assertEqual(scroller.bounding_box()["height"], height - clearance)
+                self.assertAlmostEqual(scroller.bounding_box()["height"], height - clearance, delta=1)
                 self.assertTrue(scroller.evaluate("node => node.scrollHeight > node.clientHeight"))
                 self.assertTrue(scroller.evaluate("node => node.scrollWidth <= node.clientWidth"))
                 scroller.evaluate("node => node.scrollTo(0, node.scrollHeight)")
@@ -189,4 +192,51 @@ class HomeAssistantViewTest(TestCase):
                 frame.evaluate("document.querySelector('[data-tab=overview]').click()")
                 self.assertEqual(scroller.evaluate("node => node.scrollTop"), 0)
                 page.get_by_role("button", name="Home", exact=True).click()
+                expect(page.locator("#view")).to_be_hidden()
+
+    def test_enlarged_camera_touch_and_dock_clearance(self):
+        for width, height, theme in ((1920, 1080, "dark"), (390, 844, "light"), (844, 390, "dark")):
+            with self.subTest(width=width, height=height):
+                page, frame = self.open_shell(width, height, is_mobile=width != 1920)
+                frame.locator("#theme").select_option(theme)
+                expect(frame.locator("html")).to_have_attribute("data-theme", theme)
+                frame.get_by_role("button", name="Webcams").tap()
+
+                targets = frame.locator("nav button, #gallery-chips button")
+                for button in targets.all():
+                    box = button.bounding_box()
+                    self.assertGreaterEqual(box["width"], 44)
+                    self.assertGreaterEqual(box["height"], 44)
+                self.assertGreaterEqual(targets.first.evaluate("button => parseFloat(getComputedStyle(button.parentElement).columnGap)"), 6)
+                self.assertGreaterEqual(frame.locator("#gallery-chips").evaluate("group => parseFloat(getComputedStyle(group).gap)"), 8)
+
+                image_button = frame.locator("#gallery-frame [data-enlarge]")
+                expect(image_button).to_be_visible()
+                image_dimensions = """image => {
+                    const fit = Math.min(image.clientWidth / image.naturalWidth,
+                                         image.clientHeight / image.naturalHeight);
+                    return [image.naturalWidth * fit, image.naturalHeight * fit];
+                }"""
+                preview_dimensions = image_button.locator("img").evaluate(image_dimensions)
+                image_button.tap()
+                modal = frame.locator("#camera-dialog")
+                expect(modal.locator("img")).to_be_visible()
+                if width == 1920:
+                    enlarged_dimensions = modal.locator("img").evaluate(image_dimensions)
+                    for enlarged, preview in zip(enlarged_dimensions, preview_dimensions):
+                        self.assertGreater(enlarged, 1.5 * preview)
+                close = modal.get_by_role("button", name="Close")
+                close_box = close.bounding_box()
+                self.assertGreaterEqual(close_box["width"], 76)
+                self.assertGreaterEqual(close_box["height"], 44)
+                modal_box = modal.bounding_box()
+                self.assertGreaterEqual(modal_box["y"], 0)
+                self.assertLessEqual(modal_box["y"] + modal_box["height"], height - 96)
+                self.assertEqual(page.evaluate("window.scrollY"), 0)
+                close.tap()
+                expect(modal).to_be_hidden()
+                expect(image_button).to_be_visible()
+
+                image_button.tap()
+                page.get_by_role("button", name="Home", exact=True).tap()
                 expect(page.locator("#view")).to_be_hidden()

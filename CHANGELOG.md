@@ -2,9 +2,9 @@
 
 ## v0.4.1 candidate
 
-- Replace synthetic resort images in the normal private view with an attributed unavailable state and official links for all five cameras. Exercise selected-image refresh, loading, staleness and enlargement in a local synthetic preview without a resort-image timer. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
-- Handle dashboard return and external links in the Home Assistant iframe, reserve clearance for its navigation dock and retain touch scrolling, phone layouts and theme support. [Wall and mobile previews](review/v0.4.1/README.md)
-- Accept Restic configuration recovery evidence for reviewed upgrades and provide a template for an exact Home Assistant embedding exception. Preserve immutable staged releases, atomic activation and bounded rollback checks. [Pi runbook](deploy/pi/README.md)
+- Retain labeled synthetic resort samples, enlargement and all five official current still links in the private dashboard. Exercise the image controller across cross-origin iframe entry, return and recreation in the local fixture review. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
+- Handle dashboard return in the Home Assistant iframe, reserve dock clearance and retain touch scrolling, phone layouts and themes. Document touch-operated top-level browsing and return for separate kiosk review. [Wall and mobile previews](review/v0.4.1/README.md) · [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
+- Selectively verify Mountain configuration and the existing `release.txt` recovery record from a mixed Restic System snapshot. Preserve immutable staged releases, atomic activation, bounded rollback checks and the existing Home Assistant framing exception through the rollback window. [Pi runbook](deploy/pi/README.md)
 
 ## v0.4.0 (merged and deployed, owner reported)
 

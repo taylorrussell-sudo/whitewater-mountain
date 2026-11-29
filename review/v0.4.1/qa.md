@@ -1,32 +1,33 @@
 # v0.4.1 development verification
 
-The baseline was an archived copy of merged commit `ee0f271d1226459e3a48583e659bf13323003474`. Checks ran on Debian 13 x86-64 with Python 3.12, Playwright 1.62, Chromium 156, Nginx 1.26.3 and Restic 0.18. The production Pi and backup repository were outside the test environment. Weather, camera payloads and configuration in the tests were synthetic.
+This round addresses the independent review of `3dd14c92240661b947c895c73a0d0b32ff0d3b62`. Checks used Debian 13 x86-64, Python 3.12, Playwright 1.62, Chromium 156, WebKit 26.5, Nginx 1.26.3, Restic 0.18 and Rclone 1.60. All test data and backup contents were synthetic.
 
-| Suite | v0.4.0 baseline | v0.4.1 candidate |
-| --- | ---: | ---: |
-| Chromium static, private and embedded dashboard | 25 passed | 30 passed |
-| Service, SQLite and local Nginx ingress | 31 passed | 31 passed |
-| Pi upgrade utility | 16 passed | 19 passed |
-| Proof of concept | 16 passed | 16 passed |
-| Total | 88 passed | 96 passed |
+| Check | Result in this round |
+| --- | --- |
+| Chromium dashboard regressions | 31 passed |
+| WebKit mobile and wall checks | 5 passed |
+| Service, SQLite and Nginx ingress | 31 passed |
+| Upgrader and mixed Restic System snapshot via Rclone | 22 passed |
+| Chromium top-level viewing proposal | Four fixture destinations passed |
+| Proof-of-concept suite | Unchanged and intentionally omitted this round. 16 passed at the previously reviewed candidate. |
 
-Run from the repository root. Point the variables at the installed development executables. The Restic integration test creates and verifies an encrypted repository in temporary storage. Its service activation and rollback use simulated units and health checks.
+Run from the repository root. Set executable paths to match the development host. The Restic integration test requires Rclone on `PATH` and uses a temporary encrypted repository with a local Rclone remote.
 
 ```sh
 CHROMIUM_PATH=/usr/bin/chromium python -B -m unittest discover -s tests -v
+WHITEWATER_TEST_WEBKIT=1 python -B -m unittest discover -s tests -p 'test_home_assistant_view.py' -v
 NGINX_PATH=/usr/sbin/nginx python -B -m unittest discover -s mountain_service/tests -v
 RESTIC_PATH=/usr/bin/restic python -B -m unittest discover -s deploy/pi/tests -v
-python -B -m unittest discover -s poc/tests -v
+CHROMIUM_PATH=/usr/bin/chromium python -B review/v0.4.1/wall-external-viewing.py --check
 ```
 
-## Checks specific to this release
+## What the tests established
 
-- The camera tests cover loading, missing and stale synthetic images, separate sample-capture and last-check times, five official destinations, camera changes, manual refresh and modal reuse. A local HTTP server verified `If-None-Match` and 304 revalidation with stable URLs. The browser made no idle resort-image requests.
-- Chromium exercised both iframe recreation and a retained frame hidden by its parent, including visibility and page lifecycle events. A cross-origin wall fixture verified scroll clearance and access to the parent navigation dock while the external address dialog was open. The actual app CSP allowed the approved parent and blocked an unrelated one. Nginx regression checks covered continued Host, Origin and refresh validation.
-- The upgrade suite verified a real Restic restore and receipt alongside existing encrypted archive tests. A scratch release setup exercised preflight, successful activation, failed activation with rollback, file and configuration integrity checks, and bounded readiness.
-- A scratch SQLite cache seeded by v0.4.0 reopened on v0.4.1 and again on v0.4.0. The sample record, provider backoff and four consumed weather batches survived both transitions. The candidate CLI and archived runtime were also checked on loopback with collection disabled.
-- The visual review contains four 1920 × 1080 wall captures and two 430 × 932 phone captures. They show mock navigation and synthetic data only. [Visual review](README.md)
+- A same-origin fixture HTTP server recorded a selected-image 200 on entry and conditional 304 on return to a retained cross-origin iframe. Recreation restored the saved selection and checked only that image. Overlapping lifecycle and visibility events caused one image check. Manual image refresh caused no weather POST, and Refresh Data caused no image request. The first successful image remained available after a 503. The server recorded no hidden or idle image polling. [Camera regression](../../tests/test_camera_gallery.py)
+- The browser layout checks exercised touch targets, dock access, portrait and landscape enlargement, internal scrolling, light and dark themes and the retained and recreated frame paths. A separate WebKit smoke check exercised the private sample fallback, fixture refresh, rotation and dismissal. WebKit initially exposed a fractional-pixel test-boundary mismatch. The corrected assertion allows one CSS pixel of rounding. Visual review also found that the first wall modal reduced the displayed image size. The final layout enlarged an approximately 800 × 400 gallery image to 1574 × 787 pixels above the dock. [Visual review](README.md)
+- The first full Chromium run failed all six scenarios in the standalone 1920 × 1080 Overview test after increasing link touch targets. The corrected rule scopes the larger links to the private dashboard. All six standalone scenarios fit again, and the private touch targets retain their dimensions.
+- A headed Chromium run on an isolated X11 development display returned to the pinned Home Assistant fixture tab using the native tab strip while the external tab remained open. The chrome took 87 vertical pixels in that setup. The loopback proof also checked separate origin, framing denial, redirects and unavailable content without provider requests. [Wall viewing proposal](../../deploy/pi/wall-external-viewing.md)
+- The real Restic/Rclone regression selected Mountain files from a mixed synthetic snapshot, left unrelated files outside scratch, and verified exact restored configuration and the authoritative `release.txt`. Simulated services exercised preflight, atomic activation, bounded health, and rollback of the pointer and record. The household Google Drive backend and installed staging paths were unavailable to development. [Pi backup and restore](../../deploy/pi/README.md#6-backup-and-restore)
+- The SQLite store, collectors, provenance and budget code, loopback UI polling, Nginx proxy and firewall templates match the v0.4.0 baseline. Source and ingress tests cover the seven source integrations and preserve both refresh validation and the scoped Home Assistant framing policy.
 
-The first integrated browser run exposed three test fixture issues. The final checks use timed assertions for a hidden iframe, allow subpixel rounding at the scroll boundary, and serve the CSP test parents over actual loopback HTTP to exercise Chromium's local-network policy.
-
-Physical touch, clipboard behavior on the actual wall, mobile Safari, production ingress and the household Restic recovery procedure remain independently reviewable on the approved deployment. Cross-origin route changes that leave the iframe visibly mounted can be unobservable to the child. No eligible provider route was found for live resort imagery, so its loading and refresh flow is exercised locally with fixtures. [Home Assistant guide](../../deploy/pi/home-assistant.md) · [Provider findings](whitewater-webcam-research.md)
+Actual Whitewater in-dashboard retrieval remains unverified because no eligible five-camera route is established. Physical touch, iPhone Safari, the installed framing configuration, wall startup and the household System restore remain acceptance checks. [Provider findings](whitewater-webcam-research.md) · [Pi acceptance](acceptance.md)

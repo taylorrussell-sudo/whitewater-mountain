@@ -75,6 +75,19 @@ class SimulatedServices:
             raise AssertionError("wrong health origin")
 
 
+class FixtureRestic(upgrade.ResticBackup):
+    def verify_snapshot(self):
+        return {"repository_id": "a" * 64, "snapshot_id": self.snapshot, "config_prefix": self.config_prefix,
+                "unit_prefix": self.unit_prefix, "release_path": self.release_path}
+
+    def restore_configuration(self, target, selected, _files):
+        for name in selected.values():
+            path = name.lstrip("/")
+            destination = target / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(self.password_file.parent / "system-snapshot" / path, destination)
+
+
 @unittest.skipIf(os.geteuid() == 0, "run scratch integration tests as the unprivileged operator")
 class UpgradeTests(unittest.TestCase):
     def setUp(self):
@@ -130,18 +143,27 @@ class UpgradeTests(unittest.TestCase):
         self.services = SimulatedServices(self.current, self.baseline.copy())
         self.install = upgrade.Installation(self.app, self.config, self.unit_dir, self.services)
         self.private_backup = self.directory("backup", 0o700)
-        self.archive = self.private_backup / "encrypted"
-        self.archive.write_bytes(b"synthetic encrypted archive stand-in")
-        self.archive.chmod(0o600)
+        self.password_file = self.private_backup / "password"
+        self.password_file.write_text("synthetic fixture only\n")
+        self.password_file.chmod(0o600)
         self.receipt = self.private_backup / "verified.json"
-        self.restore = self.directory("restored", 0o700)
+        self.snapshot = self.directory("backup/system-snapshot", 0o700)
+        self.backup = FixtureRestic("1" * 64, "/System/Mountain config", "/System/units",
+                                   "/System/records/release.txt", None, self.password_file)
+        template = self.private_backup / "record-template"
+        template.write_bytes(b"Version {{version}}\r\nGit {{commit}}\r\nRelease {{target}}\r\n")
+        template.chmod(0o600)
+        self.template = upgrade.ReleaseRecordTemplate.read(template)
         identity = self.install.identity(self.initial, "0.3.4", self.old_release)
-        identity["enablement"] = {name: unit.enabled for name, unit in self.baseline.items()}
-        upgrade.write_json(self.restore / "release.json", identity)
-        for name, installed in self.install.files(self.baseline).items():
-            target = self.restore / name
+        self.old_record = self.template.render(identity)
+        upgrade.write_private(self.install.metadata, self.old_record, mode=0o640)
+        self.new_record = self.template.render(self.install.identity(self.candidate, "0.4.0", self.new_release))
+        installed = self.install.files(self.baseline)
+        self.selected = self.backup.selected_files(installed)
+        for name, source in self.selected.items():
+            target = self.snapshot / source.lstrip("/")
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(installed, target)
+            shutil.copy2(installed[name], target)
         self.make_receipt()
         self.files_before = self.install.file_manifest(self.baseline)
         self.db_before = hashlib.sha256(self.db.read_bytes()).hexdigest()
@@ -162,17 +184,25 @@ class UpgradeTests(unittest.TestCase):
         self.git("commit", "-qm", "Release " + version)
         return self.git("rev-parse", "HEAD")
 
-    def make_receipt(self):
+    def make_receipt(self, restic=None, template=None):
         with self.install.lock():
-            self.install.verify_backup(self.release_io, self.archive, self.restore, self.receipt)
+            self.install.verify_backup(self.release_io, restic or self.backup, template or self.template,
+                                       self.receipt, self.initial, "0.3.4")
 
     def perform(self, *, preflight=False, sha=None, version="0.4.0", lan="default", restic=None):
         with self.install.lock():
-            self.install.upgrade(self.release_io, sha or self.candidate, version, self.archive if restic is None else None,
-                                 self.receipt, self.lan if lan == "default" else lan, preflight, restic=restic)
+            self.install.upgrade(self.release_io, sha or self.candidate, version, restic or self.backup,
+                                 self.template, self.receipt, self.lan if lan == "default" else lan, preflight)
 
-    def assert_preserved(self):
-        self.assertEqual(self.install.file_manifest(self.baseline), self.files_before)
+    def assert_preserved(self, *, activated=False):
+        installed = self.install.file_manifest(self.baseline)
+        before = self.files_before.copy()
+        record = installed.pop("config/release.txt")
+        previous = before.pop("config/release.txt")
+        self.assertEqual((record["mode"], record["group"]), (previous["mode"], previous["group"]))
+        self.assertEqual(installed, before)
+        self.assertEqual(self.install.metadata.read_bytes(), self.new_record if activated else self.old_record)
+        self.assertFalse((self.config / "release.json").exists())
         self.assertEqual(self.services.units(), self.baseline)
         self.assertEqual(hashlib.sha256(self.db.read_bytes()).hexdigest(), self.db_before)
         with store.connect(self.db) as handle:
@@ -182,7 +212,7 @@ class UpgradeTests(unittest.TestCase):
 
     def assert_not_activated(self):
         self.assertEqual(os.readlink(self.current), self.original_link)
-        self.assertFalse(self.install.metadata.exists())
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
         self.assertFalse(self.new_release.exists())
         self.assertFalse(any(event[0] in ("stop", "start") for event in self.services.events))
 
@@ -195,15 +225,11 @@ class UpgradeTests(unittest.TestCase):
         self.perform()
         self.assertTrue(self.old_release.is_dir())
         self.assertEqual(self.current.resolve(), self.new_release)
-        release = upgrade.read_json(self.install.metadata)
-        self.assertEqual(release["commit"], self.candidate)
-        self.assertEqual(release["version"], "0.4.0")
-        self.assertEqual(release["previous_commit"], self.initial)
-        self.assertEqual(release["previous_target"], str(self.old_release))
+        self.assertEqual(self.install.metadata.read_bytes(), self.new_record)
         actions = [event for event in self.services.events if event[0] in ("stop", "start")]
         self.assertEqual(actions, [("stop", upgrade.EDGE), ("stop", upgrade.APP),
                                    ("start", upgrade.APP), ("start", upgrade.EDGE)])
-        self.assert_preserved()
+        self.assert_preserved(activated=True)
 
     def test_bad_revision_wrong_version_and_unapproved_lan_fail_before_stop(self):
         for args in ({"sha": self.candidate[:12]}, {"sha": "f" * 40}, {"version": "0.4.1"},
@@ -224,38 +250,46 @@ class UpgradeTests(unittest.TestCase):
             self.perform()
         self.assert_not_activated()
 
-    def test_requires_exact_archived_configuration_and_unchanged_receipt(self):
-        extra = self.restore / "runtime.sqlite"
-        extra.write_bytes(b"excluded state")
-        with self.assertRaisesRegex(upgrade.UpgradeError, "allowlist"):
-            self.make_receipt()
-        extra.unlink()
-        (self.restore / "config/service.env").chmod(0o644)
+    def test_requires_exact_restored_configuration_and_verified_snapshot(self):
+        (self.snapshot / self.selected["config/service.env"].lstrip("/")).chmod(0o644)
         with self.assertRaisesRegex(upgrade.UpgradeError, "permissions"):
             self.make_receipt()
-        self.archive.write_bytes(b"new encrypted backup")
-        with self.assertRaisesRegex(upgrade.UpgradeError, "archive changed"):
-            self.perform()
+        with self.assertRaisesRegex(upgrade.UpgradeError, "does not match the receipt"):
+            self.perform(restic=replace(self.backup, snapshot="4" * 64))
+        with self.assertRaisesRegex(upgrade.UpgradeError, "does not match the receipt"):
+            self.perform(restic=replace(self.backup, config_prefix="/System/Incorrect directory"))
+        self.assert_not_activated()
+
+    def test_unknown_release_record_format_fails_without_replacing_receipt(self):
+        old_receipt = self.receipt.read_bytes()
+        unsupported = upgrade.ReleaseRecordTemplate(b"{{commit}}\n")
+        with self.assertRaisesRegex(upgrade.UpgradeError, "does not match the installed release.txt"):
+            self.make_receipt(template=unsupported)
+        self.assertEqual(self.receipt.read_bytes(), old_receipt)
         self.assert_not_activated()
 
     @unittest.skipUnless(os.getenv("RESTIC_PATH") or shutil.which("restic"), "set RESTIC_PATH to exercise native restore")
-    def test_restic_verifies_real_snapshot_and_preserves_upgrade_gates(self):
+    @unittest.skipUnless(shutil.which("rclone"), "rclone is required for the scratch backend test")
+    def test_restic_rclone_restores_only_mountain_files_from_real_mixed_snapshot(self):
         executable = os.getenv("RESTIC_PATH") or shutil.which("restic")
-        repository_file = self.private_backup / "repository"
-        repository_file.write_text(str(self.private_backup / "restic") + "\n")
-        repository_file.chmod(0o600)
-        password_file = self.private_backup / "password"
-        password_file.write_text("synthetic fixture only\n")
-        password_file.chmod(0o600)
-        command = [executable, "--no-cache", "--repository-file", str(repository_file),
-                   "--password-file", str(password_file)]
-        subprocess.run([*command, "init"], check=True, capture_output=True, timeout=25)
-        output = subprocess.check_output([*command, "backup", "--json", "."],
-                                         cwd=self.restore, timeout=25)
+        rclone_config = self.private_backup / "rclone.conf"
+        rclone_config.write_text("[fixture]\ntype = local\n")
+        rclone_config.chmod(0o600)
+        locator = "rclone:fixture:" + str(self.private_backup / "restic")
+        for name in ("Music", "Home Assistant", "Calendar", "System/unrelated", "System/Mountain config/unrelated"):
+            (self.snapshot / name).write_text("synthetic unrelated snapshot entry\n")
+        command = [executable, "--no-cache", "--password-file", str(self.password_file)]
+        environment = {"PATH": os.defpath, "RESTIC_REPOSITORY": locator, "RCLONE_CONFIG": str(rclone_config)}
+        subprocess.run([*command, "init"], check=True, capture_output=True, timeout=25, env=environment)
+        output = subprocess.check_output([*command, "backup", "--json", "--tag", "System", "."],
+                                         cwd=self.snapshot, timeout=25, env=environment)
         snapshot = json.loads(output.splitlines()[-1])["snapshot_id"]
-        restic = upgrade.ResticBackup(snapshot, repository_file, password_file)
-        with patch.object(upgrade, "RESTIC_EXECUTABLE", executable):
-            self.install.verify_restic(self.release_io, restic, self.receipt)
+        restic = upgrade.ResticBackup(snapshot, self.backup.config_prefix, self.backup.unit_prefix,
+                                      self.backup.release_path, None, self.password_file, rclone_config)
+        with patch.object(upgrade, "RESTIC_EXECUTABLE", executable), patch.dict(
+            os.environ, {"RESTIC_REPOSITORY": locator, "RCLONE_CONFIG_PASS": ""}
+        ):
+            self.make_receipt(restic=restic)
             proof = upgrade.read_json(self.receipt)["restic"]
             self.assertEqual(proof["snapshot_id"], snapshot)
             self.assertRegex(proof["repository_id"], r"^[0-9a-f]{64}$")
@@ -269,8 +303,7 @@ class UpgradeTests(unittest.TestCase):
             self.perform(restic=restic)
 
         self.assertEqual(self.current.resolve(), self.new_release)
-        self.assertEqual(upgrade.read_json(self.install.metadata)["previous_commit"], self.initial)
-        self.assert_preserved()
+        self.assert_preserved(activated=True)
 
     def test_receipt_rejects_changed_config_boot_settings_and_release_content(self):
         original = self.env.read_bytes()
@@ -292,7 +325,7 @@ class UpgradeTests(unittest.TestCase):
         with self.assertRaisesRegex(upgrade.UpgradeError, "previous release was restored"):
             self.perform()
         self.assertEqual(os.readlink(self.current), self.original_link)
-        self.assertFalse(self.install.metadata.exists())
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
         self.assert_preserved()
         self.services.unhealthy.clear()
         self.perform()
@@ -315,19 +348,20 @@ class UpgradeTests(unittest.TestCase):
         with self.assertRaisesRegex(upgrade.UpgradeError, "manual rollback"):
             self.perform()
         self.assertEqual(os.readlink(self.current), self.original_link)
-        self.assertFalse(self.install.metadata.exists())
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
 
-    def test_metadata_publication_failure_rolls_back(self):
-        def fail_after_write(path, data):
-            write_metadata(path, data)
-            raise OSError("synthetic fsync error")
+    def test_metadata_publication_failure_restores_exact_authoritative_record(self):
+        def fail_after_write(path, data, **permissions):
+            write_metadata(path, data, **permissions)
+            if data == self.new_record:
+                raise OSError("synthetic fsync error")
 
-        write_metadata = upgrade.write_json
-        with patch.object(upgrade, "write_json", side_effect=fail_after_write):
+        write_metadata = upgrade.write_private
+        with patch.object(upgrade, "write_private", side_effect=fail_after_write):
             with self.assertRaisesRegex(upgrade.UpgradeError, "previous release was restored"):
                 self.perform()
         self.assertEqual(os.readlink(self.current), self.original_link)
-        self.assertFalse(self.install.metadata.exists())
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
         self.assert_preserved()
 
     def test_malformed_verification_evidence_mid_activation_rolls_back(self):
@@ -342,42 +376,66 @@ class UpgradeTests(unittest.TestCase):
             with self.assertRaisesRegex(upgrade.UpgradeError, "previous release was restored"):
                 self.perform()
         self.assertEqual(os.readlink(self.current), self.original_link)
-        self.assertFalse(self.install.metadata.exists())
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
         self.assert_preserved()
 
     def test_disabled_edge_stays_stopped_and_lock_rejects_second_upgrade(self):
         self.baseline[upgrade.EDGE] = replace(self.baseline[upgrade.EDGE], active="inactive", enabled="disabled")
         self.services.config = self.baseline.copy()
-        identity = upgrade.read_json(self.restore / "release.json")
-        identity["enablement"][upgrade.EDGE] = "disabled"
-        upgrade.write_json(self.restore / "release.json", identity)
         self.make_receipt()
         with self.install.lock(), self.assertRaisesRegex(upgrade.UpgradeError, "already|operation is running"):
             self.perform()
         self.perform(lan=None)
         self.assertNotIn(("start", upgrade.EDGE), self.services.events)
-        self.assert_preserved()
+        self.assert_preserved(activated=True)
 
 
 class ProbeTests(unittest.TestCase):
-    def test_restic_refuses_unexpected_snapshot_paths_without_attempting_restore(self):
+    def test_restic_refuses_nonregular_or_missing_paths_before_restore(self):
         snapshot = "1" * 64
-        restic = upgrade.ResticBackup(snapshot, Path("/unused/repository"), Path("/unused/password"))
-        layout = b"\n".join(json.dumps(record).encode("utf-8") for record in (
-            {"id": snapshot}, {"path": "/release.json", "type": "file"},
-            {"path": "/other", "type": "symlink"},
-        ))
-        with patch.object(upgrade.ResticBackup, "command", return_value=layout) as command:
-            with self.assertRaisesRegex(upgrade.UpgradeError, "allowlist"):
-                restic.restore_configuration(Path("/unused/restore"), {"release.json"})
-            command.assert_called_once_with("ls", "--json", snapshot)
+        restic = upgrade.ResticBackup(snapshot, "/snapshot/config", "/snapshot/units", None,
+                                      Path("/unused/repository"), Path("/unused/password"))
+        selected = {"config/release.txt": "/snapshot/config/release.txt"}
+        file = {"path": selected["config/release.txt"], "type": "file", "size": 12}
+        for nodes in ([], [{**file, "type": "symlink"}], [{**file, "size": 14}], [file, file]):
+            with self.subTest(nodes=nodes):
+                layout = b"\n".join(json.dumps(record).encode("utf-8") for record in ({"id": snapshot}, *nodes))
+                with patch.object(upgrade.ResticBackup, "command", return_value=layout) as command:
+                    with self.assertRaises(upgrade.UpgradeError):
+                        restic.restore_configuration(Path("/unused/restore"), selected,
+                                                     {"config/release.txt": {"size": 12}})
+                    command.assert_called_once_with("ls", "--json", snapshot, file["path"])
 
     def test_restic_requires_a_full_snapshot_id_before_access(self):
-        restic = upgrade.ResticBackup("latest", Path("/unused/repository"), Path("/unused/password"))
+        restic = upgrade.ResticBackup("latest", "/snapshot/config", "/snapshot/units", None,
+                                      Path("/unused/repository"), Path("/unused/password"))
         with patch.object(upgrade.ResticBackup, "command") as command:
             with self.assertRaisesRegex(upgrade.UpgradeError, "full lowercase"):
                 restic.verify_snapshot()
             command.assert_not_called()
+
+    def test_restic_rejects_globs_and_ambiguous_snapshot_paths(self):
+        restic = upgrade.ResticBackup("1" * 64, "/snapshot/config", "/snapshot/units", None,
+                                      Path("/unused/repository"), Path("/unused/password"))
+        for path in ("relative/path", "/snapshot/../path", "//snapshot/path", "/snapshot/**", "/snapshot/[file]"):
+            with self.subTest(path=path):
+                with patch.object(upgrade.ResticBackup, "command") as command:
+                    with self.assertRaisesRegex(upgrade.UpgradeError, "canonical, literal"):
+                        replace(restic, config_prefix=path).verify_snapshot()
+                    command.assert_not_called()
+
+    def test_restic_reuses_file_context_without_inheriting_other_environment(self):
+        restic = upgrade.ResticBackup("1" * 64, "/snapshot/config", "/snapshot/units", None,
+                                      Path("/unused/repository"), Path("/unused/password"), Path("/unused/rclone"))
+        with patch.dict(os.environ, {"RESTIC_PASSWORD_COMMAND": "unused", "RCLONE_CONFIG_PASS": "fixture"}), patch.object(
+            upgrade, "run", return_value=b"{}"
+        ) as runner:
+            restic.command("cat", "config")
+            command = runner.call_args.args[0]
+            self.assertIn("/unused/repository", command)
+            self.assertEqual(runner.call_args.kwargs["environment"]["RCLONE_CONFIG"], "/unused/rclone")
+            self.assertEqual(runner.call_args.kwargs["environment"]["RCLONE_CONFIG_PASS"], "fixture")
+            self.assertNotIn("RESTIC_PASSWORD_COMMAND", runner.call_args.kwargs["environment"])
 
     @unittest.skipUnless(shutil.which("curl"), "curl required for loopback HTTP probe")
     def test_health_checks_require_200_and_expected_body_without_redirects(self):

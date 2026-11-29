@@ -30,12 +30,22 @@ def wall_captures(browser):
         mountain = page.frame_locator('iframe[title="Whitewater Mountain"]')
         expect(mountain.locator("#powdercards")).to_contain_text("22")
         expect(mountain.locator("#camhero img")).to_be_visible()
+        for panel in mountain.locator("#metrics, #overview .card").all():
+            expect(panel).to_be_in_viewport(ratio=0.99)
         capture(page, "wall-overview.png")
 
         mountain.get_by_role("button", name="Webcams", exact=True).click()
         expect(mountain.locator("#refresh-images")).to_be_disabled()
         expect(mountain.locator("#road-frame img")).to_be_visible()
+        expect(mountain.locator("#gallery-frame .camera-preview-label")).to_contain_text("No current conditions")
+        expect(mountain.locator("#gallery-links")).to_be_in_viewport(ratio=0.99)
         capture(page, "wall-webcams.png")
+
+        mountain.locator("#gallery-frame [data-enlarge]").click()
+        camera_dialog = mountain.locator("#camera-dialog")
+        expect(camera_dialog.locator("img")).to_be_visible()
+        capture(page, "wall-enlarged.png")
+        camera_dialog.get_by_role("button", name="Close").click()
 
         mountain.get_by_role("link", name="Open Whitewater webcam gallery").click()
         expect(mountain.get_by_role("dialog")).to_be_visible()
@@ -69,8 +79,16 @@ def phone_captures(browser):
         capture(page, "phone-webcams.png")
 
         page.locator("#gallery-frame [data-enlarge]").tap()
-        expect(page.locator("#camera-dialog img")).to_be_visible()
+        camera_dialog = page.locator("#camera-dialog")
+        expect(camera_dialog.locator("img")).to_be_visible()
         capture(page, "phone-enlarged.png")
+        camera_dialog.get_by_role("button", name="Close").tap()
+        page.get_by_label("Theme").select_option("dark")
+        page.set_viewport_size({"width": 932, "height": 430})
+        page.locator("#gallery-frame [data-enlarge]").tap()
+        expect(camera_dialog.get_by_role("button", name="Close")).to_be_in_viewport()
+        expect(camera_dialog.get_by_role("link", name="Official camera still")).to_be_in_viewport()
+        capture(page, "phone-landscape.png")
         page.close()
 
 

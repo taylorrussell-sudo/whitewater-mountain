@@ -13,9 +13,9 @@ python -B -m mountain_service serve --db "$state_dir/mountain.sqlite"
 
 Open `http://127.0.0.1:8765` for the private dashboard. Collection defaults to disabled. Use repeated `--collect` flags for explicitly authorized sources. The development [service guide](mountain_service/README.md) lists source keys, refresh behavior and cache operations. Add `--collect drivebc_whitewater` to enable the attributed Highway 6 junction still in Overview and Webcams. For private operation, add `--collect whitewater --collect whitewater_weather` to enable the resort snow report and mountain observations. Refresh Data can advance up to six weather batches per UTC day and checks the DriveBC camera when eligible. The status line shows the remaining weather budget.
 
-The private Webcams tab lists Lodge, Summit, Glory, Snow Plot and Raven with official still links and an explicit in-dashboard unavailable state. The resort's published display restriction remains unresolved. In the wall iframe, external links offer a way to copy the destination while keeping the Home Assistant dock accessible. The licensed DriveBC junction still remains available through the existing private integration. [Webcam findings](review/v0.4.1/whitewater-webcam-research.md)
+The private Webcams tab retains the labeled synthetic samples, enlargement and official links for Lodge, Summit, Glory, Snow Plot and Raven. Current resort stills remain available through the official viewing destinations. The licensed DriveBC junction still uses the existing private integration. [Webcam findings](review/v0.4.1/whitewater-webcam-research.md)
 
-The loopback preview exercises camera selection, return from another Home Assistant view, the separate Refresh Images control, and enlarged viewing with labeled synthetic frames. The review includes 1920 × 1080 wall and phone screenshots. [Visual review and launch instructions](review/v0.4.1/README.md)
+The loopback preview exercises selected still revalidation, return from another Home Assistant view, the separate Refresh Images control and enlarged viewing with labeled synthetic frames. The review includes 1920 × 1080 wall and phone screenshots. The current embedded link dialog keeps the dock accessible and offers copying. The proposed kiosk viewing flow needs independent review and a separate launcher decision. [Visual review and launch instructions](review/v0.4.1/README.md) · [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
 
 ## Automated regression checks
 
@@ -39,7 +39,7 @@ The intended architecture is a lightweight local service with independent server
 
 ## Next steps
 
-The owner reports that v0.4.0 is operational in the private Home Assistant wall iframe. The v0.4.1 candidate awaits independent review and device acceptance. Restic recovery and the authorized Home Assistant origin are part of that acceptance. Pages retirement remains a separate decision and summer mode is deferred. [Data source validation](DATA_SOURCES.md) · [PoC reproduction and architecture](poc/README.md)
+The owner reports that v0.4.0 is operational in the private Home Assistant wall iframe. Its targeted backup restore and reboot acceptance are outstanding. The revised v0.4.1 candidate requires independent review. Keep the proven manual upgrade and rollback procedure while the existing System snapshot layout, recovery record and production Restic context are being verified. [Pi acceptance](review/v0.4.1/acceptance.md) · [Data source validation](DATA_SOURCES.md)
 
 ## Logic
 In the static dashboard’s six scenarios, simulated daily snow totals are distributed uniformly over hourly bins for illustrative rolling 24-hour forecast windows (starts 0–48 hours inclusive). Actual alerts use the last 24h; forecast alerts use the maximum 24h total ending within 72h. Values are illustrative, not a calibrated forecast. Real data needs hourly timing, model provenance and validation. Alert levels: 0–4, 5–9, 10–14, 15–24, 25–39, 40+ cm. A qualitative powder interpretation is scenario-defined rather than a numerical scientific score. No safety rating is computed from powder conditions.

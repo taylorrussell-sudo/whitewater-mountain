@@ -18,6 +18,7 @@ from mountain_service.collect import Collector
 from mountain_service.tests.test_cameras import jpeg
 from mountain_service.tests.test_service import ANCHOR
 import test_dashboard
+from test_home_assistant_view import WallShellHandler
 
 
 RESORT_CAMERAS = {
@@ -45,6 +46,11 @@ class MockResortStills(Handler):
             cache = "private, max-age=600"
             self.fixture_etag = f'"{sha256(data).hexdigest()}"'
             validator = self.headers.get("If-None-Match")
+            if self.path in self.server.fixture_failures:
+                self.server.fixture_requests.append((self.path, validator, 503))
+                self.fixture_etag = None
+                super().send_content(503, b"", content_type)
+                return
             if validator == self.fixture_etag:
                 status = 304
             self.server.fixture_requests.append((self.path, validator, status))
@@ -64,6 +70,10 @@ class MockResortStills(Handler):
         if self.fixture_etag is not None:
             self.send_header("ETag", self.fixture_etag)
         super().end_headers()
+
+    def do_POST(self):
+        self.server.fixture_posts.append(self.path)
+        super().do_POST()
 
 
 class CameraGalleryTest(unittest.TestCase):
@@ -104,7 +114,8 @@ class CameraGalleryTest(unittest.TestCase):
         page.goto(self.origin + "/index.html")
         return page, images, errors, external
 
-    def open_private_dashboard(self, *, stills_demo=False, image_status=None, mobile=False, use_cache=False):
+    def open_private_dashboard(self, *, stills_demo=False, image_status=None, mobile=False, use_cache=False,
+                               wall_shell=False):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         path = Path(directory.name) / "camera.sqlite"
@@ -117,10 +128,21 @@ class CameraGalleryTest(unittest.TestCase):
         if stills_demo:
             server.RequestHandlerClass = MockResortStills
             server.fixture_requests = []
+            server.fixture_failures = set()
+            server.fixture_posts = []
         Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         origin = f"http://127.0.0.1:{server.server_port}"
+        page_origin = origin
+        if wall_shell:
+            wall = ThreadingHTTPServer(("127.0.0.1", 0), WallShellHandler)
+            wall.dashboard_url = origin + "/index.html"
+            page_origin = f"http://127.0.0.1:{wall.server_port}"
+            server.frame_parents[origin] = {page_origin}
+            Thread(target=wall.serve_forever, daemon=True).start()
+            self.addCleanup(wall.server_close)
+            self.addCleanup(wall.shutdown)
         width, height = (390, 844) if mobile else (1920, 1080)
         page = self.browser.new_page(viewport={"width": width, "height": height}, has_touch=mobile, is_mobile=mobile)
         self.addCleanup(page.close)
@@ -135,6 +157,14 @@ class CameraGalleryTest(unittest.TestCase):
                 browserVisible = visible;
                 document.dispatchEvent(new Event('visibilitychange'));
             };
+            if (window !== window.top) {
+                document.addEventListener('DOMContentLoaded', () => {
+                    const scroller = document.getElementById('dashboard-scroll');
+                    new IntersectionObserver(([entry]) => {
+                        scroller.dataset.fixtureFrameVisible = String(entry.isIntersecting);
+                    }).observe(scroller);
+                });
+            }
         })()""")
         requests, unexpected, errors, weather_posts = [], [], [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -143,7 +173,8 @@ class CameraGalleryTest(unittest.TestCase):
             if request.url.startswith("blob:" + origin + "/"):
                 return
             if not request.url.startswith(origin + "/"):
-                unexpected.append(request.url)
+                if not request.url.startswith(page_origin + "/"):
+                    unexpected.append(request.url)
                 return
             path = request.url.removeprefix(origin)
             if request.resource_type in ("fetch", "image") and path.startswith(FIXTURE_PATH):
@@ -165,26 +196,35 @@ class CameraGalleryTest(unittest.TestCase):
                     route.continue_()
 
             page.route("**/*", only_fixture_traffic)
-        page.goto(origin)
+        page.goto(page_origin)
         return page, requests, unexpected, errors, weather_posts, server
 
-    def test_private_default_links_to_each_camera_without_loading_resort_images(self):
+    def test_private_default_keeps_labeled_synthetic_samples_and_official_links(self):
         page, requests, unexpected, errors, weather_posts, _ = self.open_private_dashboard()
         page.get_by_role("button", name="Webcams", exact=True).click()
         gallery = page.locator("#gallery-camera")
         expect(gallery.get_by_role("button", name="Refresh Images")).to_be_disabled()
-        expect(gallery.locator("#gallery-mode")).to_have_text("Whitewater Mountain Resort")
+        expect(gallery.locator("#gallery-mode")).to_have_text("Synthetic samples")
         expect(page.locator("#road-camera img")).to_be_visible()
         for camera, key in RESORT_CAMERAS.items():
             with self.subTest(camera=camera):
                 gallery.get_by_role("button", name=camera, exact=True).click()
-                expect(gallery.locator("img[src]")).to_have_count(0)
-                expect(gallery.get_by_role("status")).to_have_text("Current still unavailable in the dashboard")
+                expect(gallery.locator("img")).to_be_visible()
+                expect(gallery.locator("img")).to_have_attribute("src", (FIXTURE_PATH + key + ".webp").lstrip("/"))
+                expect(gallery.locator(".camera-preview-label")).to_have_text(
+                    "Synthetic sample · No current conditions"
+                )
                 link = gallery.get_by_role("link", name=f"{camera} still")
                 expect(link).to_have_attribute("aria-current", "true")
                 expect(link).to_have_attribute("href", f"https://webcams.skiwhitewater.com/webcams/{key}/current.jpg")
+        gallery.get_by_role("button", name="Enlarge Snow Plot sample").click()
+        dialog = page.get_by_role("dialog", name="Snow Plot")
+        expect(dialog.locator(".camera-preview-label")).to_have_text("Synthetic sample · No current conditions")
+        dialog.get_by_role("button", name="Close").click()
+        expect(dialog).to_be_hidden()
+        before_idle = requests.copy()
         page.clock.fast_forward(THIRTY_MINUTES)
-        self.assertEqual(requests, [])
+        self.assertEqual(requests, before_idle)
         self.assertEqual(unexpected, [])
         self.assertEqual(weather_posts, [])
         self.assertEqual(errors, [])
@@ -202,7 +242,9 @@ class CameraGalleryTest(unittest.TestCase):
                 expect(image).to_be_visible()
                 expect(gallery.locator(".camera-check-date")).to_contain_text("Last checked")
                 self.assertEqual(requests, expected_paths)
-                expect(gallery.locator(".camera-preview-label")).to_have_text("Synthetic sample")
+                expect(gallery.locator(".camera-preview-label")).to_have_text(
+                    "Synthetic sample · No current conditions"
+                )
         expect(gallery.locator("#gallery-mode")).to_have_text("Simulated refresh demo")
         expect(page.locator("#road-camera img")).to_have_attribute(
             "src", page.locator("#camhero img").get_attribute("src")
@@ -227,53 +269,113 @@ class CameraGalleryTest(unittest.TestCase):
         self.assertEqual(weather_posts, [])
         self.assertEqual(errors, [])
 
-    def test_demo_revalidates_with_conditional_requests_on_refresh_and_view_return(self):
-        page, requests, unexpected, errors, weather_posts, server = self.open_private_dashboard(
-            stills_demo=True, use_cache=True
+    def test_cross_origin_wall_revalidates_only_the_saved_fixture_and_keeps_last_good(self):
+        page, _, unexpected, errors, _, server = self.open_private_dashboard(
+            stills_demo=True, use_cache=True, wall_shell=True
         )
-        gallery = page.locator("#gallery-camera")
+        dashboard_url = f"http://127.0.0.1:{server.server_port}/index.html"
+        mountain = page.frame(url=dashboard_url)
+        self.assertIsNotNone(mountain)
+        gallery = mountain.locator("#gallery-camera")
+        image = gallery.locator("img")
+        summit_button = gallery.get_by_role("button", name="Summit", exact=True)
         lodge = FIXTURE_PATH + "lodge.webp"
         summit = FIXTURE_PATH + "summit.webp"
-        page.get_by_role("button", name="Webcams", exact=True).click()
-        expect(gallery.locator("img")).to_be_visible()
+        mountain.get_by_role("button", name="Webcams", exact=True).click()
+        expect(image).to_be_visible()
         self.assertEqual(server.fixture_requests, [(lodge, None, 200)])
 
-        gallery.get_by_role("button", name="Summit", exact=True).click()
-        expect(gallery.locator("img")).to_be_visible()
-        self.assertEqual(server.fixture_requests[-1], (summit, None, 200))
+        summit_button.click()
+        expect(image).to_be_visible()
+        expected_requests = [(lodge, None, 200), (summit, None, 200)]
+        self.assertEqual(server.fixture_requests, expected_requests)
         checked = gallery.locator(".camera-check-date time")
         captured = gallery.locator(".live-camera-date time").first
-        checked_at, captured_at = (entry.get_attribute("datetime") for entry in (checked, captured))
-        gallery.locator("img").evaluate("node => { window.selectedFixture = node; }")
+        checked_at, captured_at = (stamp.get_attribute("datetime") for stamp in (checked, captured))
+        image.evaluate("node => { window.selectedFixture = node; }")
+
         page.clock.run_for(1000)
-        gallery.get_by_role("button", name="Refresh Images").click()
+        refresh_images = gallery.get_by_role("button", name="Refresh Images")
+        refresh_images.click()
         expect(checked).not_to_have_attribute("datetime", checked_at)
         expect(captured).to_have_attribute("datetime", captured_at)
-        self.assertTrue(gallery.locator("img").evaluate("node => node === window.selectedFixture"))
-        path, validator, status = server.fixture_requests[-1]
-        self.assertEqual((path, status), (summit, 304))
+        self.assertTrue(image.evaluate("node => node === window.selectedFixture"))
+        validator = server.fixture_requests[-1][1]
         self.assertTrue(validator)
+        unchanged = (summit, validator, 304)
+        expected_requests.append(unchanged)
+        self.assertEqual(server.fixture_requests, expected_requests)
+        self.assertEqual(server.fixture_posts, [])
+        page.clock.fast_forward(THIRTY_MINUTES)
+        self.assertEqual(server.fixture_requests, expected_requests)
 
+        mountain.get_by_role("button", name="Overview", exact=True).click()
+        page.get_by_role("button", name="Home", exact=True).click()
+        scroller = mountain.locator("#dashboard-scroll")
+        expect(scroller).to_have_attribute("data-fixture-frame-visible", "false")
+        mountain.evaluate("setTestVisibility(false)")
         page.clock.fast_forward(THIRTY_MINUTES)
-        self.assertEqual(requests, [lodge, summit, summit])
-        page.get_by_role("button", name="Overview", exact=True).click()
-        page.evaluate("setTestVisibility(false)")
-        page.clock.fast_forward(THIRTY_MINUTES)
-        self.assertEqual(requests, [lodge, summit, summit])
-        with page.expect_response(lambda response: response.url.endswith(summit)):
-            page.evaluate("setTestVisibility(true)")
-        self.assertEqual(server.fixture_requests[-1], (summit, validator, 304))
-        page.get_by_role("button", name="Webcams", exact=True).click()
-        expect(gallery.locator("img")).to_be_visible()
-        self.assertEqual(requests, [lodge, summit, summit, summit])
-        page.clock.fast_forward(THIRTY_MINUTES)
-        self.assertEqual(requests, [lodge, summit, summit, summit])
+        self.assertEqual(server.fixture_requests, expected_requests)
 
         with page.expect_response(lambda response: response.url.endswith(summit)):
-            page.reload()
-        self.assertEqual(server.fixture_requests[-1], (summit, validator, 304))
+            page.get_by_role("button", name="Mountain", exact=True).click()
+            expect(scroller).to_have_attribute("data-fixture-frame-visible", "true")
+            mountain.evaluate("""() => {
+                setTestVisibility(true);
+                window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+                document.dispatchEvent(new Event('visibilitychange'));
+            }""")
+        expected_requests.append(unchanged)
+        mountain.get_by_role("button", name="Webcams", exact=True).click()
+        expect(summit_button).to_have_attribute("aria-pressed", "true")
+        expect(image).to_be_visible()
+        self.assertTrue(image.evaluate("node => node === window.selectedFixture"))
+        self.assertEqual(server.fixture_requests, expected_requests)
+
+        server.fixture_failures.add(summit)
+        refresh_images.click()
+        expect(gallery.locator(".camera-check-date")).to_contain_text("Refresh failed")
+        expect(gallery.locator(".live-camera-date[data-stale]")).to_contain_text("Stale · Sample capture")
+        expect(image).to_be_visible()
+        expect(captured).to_have_attribute("datetime", captured_at)
+        self.assertTrue(image.evaluate("node => node === window.selectedFixture"))
+        expected_requests.append((summit, validator, 503))
+        self.assertEqual(server.fixture_requests, expected_requests)
+
+        server.fixture_failures.clear()
+        refresh_images.click()
+        expect(gallery.locator(".live-camera-date[data-stale]")).to_have_count(0)
+        # A failed revalidation can leave the browser without a cached validator.
+        recovered = server.fixture_requests[-1]
+        self.assertIn(recovered, ((summit, None, 200), unchanged))
+        expected_requests.append(recovered)
+        self.assertTrue(image.evaluate("node => node === window.selectedFixture"))
+        self.assertEqual(server.fixture_requests, expected_requests)
+        self.assertEqual(server.fixture_posts, [])
+
+        page.get_by_role("button", name="Remove view", exact=True).click()
+        expect(page.locator("iframe")).to_have_count(0)
+        with page.expect_response(lambda response: response.url.endswith(summit)):
+            page.get_by_role("button", name="Mountain", exact=True).click()
+        expected_requests.append(unchanged)
+        recreated = page.frame(url=dashboard_url)
+        self.assertIsNotNone(recreated)
+        self.assertNotEqual(recreated, mountain)
+        expect(recreated.get_by_role("button", name="Overview", exact=True)).to_have_attribute("aria-current", "page")
+        recreated.get_by_role("button", name="Webcams", exact=True).click()
+        expect(recreated.locator("#gallery-camera").get_by_role("button", name="Summit", exact=True)).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        expect(recreated.locator("#gallery-camera img")).to_be_visible()
+        self.assertEqual(server.fixture_requests, expected_requests)
+
+        with page.expect_response(lambda response: response.url.endswith("/v1/refresh")
+                                  and response.request.method == "POST"):
+            recreated.get_by_role("button", name="Refresh Data", exact=True).click()
+        page.clock.fast_forward(THIRTY_MINUTES)
+        self.assertEqual(server.fixture_requests, expected_requests)
+        self.assertEqual(server.fixture_posts, ["/v1/refresh"])
         self.assertEqual(unexpected, [])
-        self.assertEqual(weather_posts, [])
         self.assertEqual(errors, [])
 
     def test_demo_displays_last_good_still_when_refresh_fails_and_recovers_on_phone(self):

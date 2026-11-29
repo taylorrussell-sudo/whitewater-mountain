@@ -4,7 +4,7 @@ Use the deployment's approved Mountain URL in the existing Home Assistant **Webp
 
 Mountain reserves 96 CSS pixels at the bottom of its iframe for a floating dock. The dashboard scrolls inside the remaining area. The essential Overview information is visible at 1920 × 1080 in the review fixtures. Longer content and larger browser scaling can be scrolled to completion. For a different overlay height, append a fragment such as `#dock-clearance=112` to the Mountain URL in the existing card. Use a whole number from 0 through 240 CSS pixels. Use `#dock-clearance=0` when the parent already positions the iframe clear of the dock.
 
-External sources on the wall open a dismissible dialog with a selectable provider address and **Copy link**. The address can be pasted into a browser or shared with another device. On browsers where the embedded clipboard is unavailable, the dialog selects the address for the device's copy command. The parent dock stays available while the dialog is open. Standalone browser sessions keep regular source links.
+External sources on the wall open a dismissible dialog with a selectable provider address and **Copy link**. The address can be pasted into a browser or shared with another device. On browsers where the embedded clipboard is unavailable, the dialog selects the address for the device's copy command. The parent dock stays available while the dialog is open. Standalone browser sessions keep regular source links. A separate launcher proposal and loopback proof show direct provider viewing and touch return through Chromium's native tabs. The launcher and Mountain link behavior require review before enabling that mode. [Wall viewing proposal](wall-external-viewing.md)
 
 ## How view return is detected
 

@@ -26,7 +26,9 @@
 - [x] The owner reports v0.4.0 deployed from merged commit `ee0f271d1226459e3a48583e659bf13323003474` and operational in the fullscreen Home Assistant wall view.
 - [x] Reassess private browser-side Whitewater viewing separately from collection and public republication. Record HTTP access, cache headers, the display clause and alternatives. Exercise the 15-minute selected-view flow with synthetic images. [Webcam review](review/v0.4.0/whitewater-webcam-research.md)
 - [ ] Enable current in-dashboard resort imagery when a published or confirmed method permits it. Verify refresh behavior, capture-time semantics and seasonal availability on that method.
-- [ ] Independently review the v0.4.1 candidate and wall/mobile previews. Before any approved upgrade, verify the wall lifecycle and dock, the exact embedding exception and Restic recovery on the Pi, and an exact release SHA and maintenance window. [Candidate review](review/v0.4.1/README.md)
+- [ ] Complete targeted v0.4.0 System snapshot restore verification and reboot acceptance. Keep the established manual upgrade and rollback procedure available. [Pi acceptance](review/v0.4.1/acceptance.md)
+- [ ] Independently review the revised v0.4.1 candidate and wall/mobile previews. Verify the selected Mountain paths and recovery record in the existing System snapshot, wall and phone usability, and the authorized iframe exception before an approved upgrade. [Candidate review](review/v0.4.1/README.md)
+- [ ] Review the proposed touch-only external viewer and return flow with the Pi kiosk owner. Approve any launcher or Home Assistant change separately. [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
 - [ ] Validate Nordic and DriveBC road reports and Avalanche Canada region/API and expiry semantics before enabling real ratings. Family/physical-device acceptance and wall navigation integration.
 
 ## Later
