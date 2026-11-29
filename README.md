@@ -1,4 +1,4 @@
-# Whitewater Mountain Conditions — v0.4.0 (candidate)
+# Whitewater Mountain Conditions — v0.4.1 candidate
 
 The private Python/SQLite service serves the existing dashboard with ECMWF IFS HRES, Canadian HRDPS, measured Nelson CS temperatures and derived NOAA GFS freezing levels. This independent household dashboard includes a static simulation for design review and regression testing.
 
@@ -13,9 +13,9 @@ python -B -m mountain_service serve --db "$state_dir/mountain.sqlite"
 
 Open `http://127.0.0.1:8765` for the private dashboard. Collection defaults to disabled. Use repeated `--collect` flags for explicitly authorized sources. The development [service guide](mountain_service/README.md) lists source keys, refresh behavior and cache operations. Add `--collect drivebc_whitewater` to enable the attributed Highway 6 junction still in Overview and Webcams. For private operation, add `--collect whitewater --collect whitewater_weather` to enable the resort snow report and mountain observations. Refresh Data can advance up to six weather batches per UTC day and checks the DriveBC camera when eligible. The status line shows the remaining weather budget.
 
-The Webcams tab previews the five Whitewater camera positions with labeled synthetic stills and retains the official gallery and individual still links. The licensed DriveBC junction view uses the existing private integration. [Webcam integration review](DATA_SOURCES.md#whitewater-webcam-integration-in-v040)
+The private Webcams tab lists Lodge, Summit, Glory, Snow Plot and Raven with official still links and an explicit in-dashboard unavailable state. The resort's published display restriction remains unresolved. In the wall iframe, external links offer a way to copy the destination while keeping the Home Assistant dock accessible. The licensed DriveBC junction still remains available through the existing private integration. [Webcam findings](review/v0.4.1/whitewater-webcam-research.md)
 
-The [v0.4.0 visual review](review/v0.4.0/README.md) includes wall and phone screenshots and a loopback preview. Start the preview with `--resort-stills-demo` to review selected-camera refresh timing using local synthetic stills. The resort's published display restriction applies to in-dashboard use of the JPEGs under this review. In the normal dashboard, the live resort files open through the official links. [Technical and terms findings](review/v0.4.0/whitewater-webcam-research.md)
+The loopback preview exercises camera selection, return from another Home Assistant view, the separate Refresh Images control, and enlarged viewing with labeled synthetic frames. The review includes 1920 × 1080 wall and phone screenshots. [Visual review and launch instructions](review/v0.4.1/README.md)
 
 ## Automated regression checks
 
@@ -29,7 +29,7 @@ python -m playwright install chromium
 python -B -m unittest discover -s tests -v
 ```
 
-Set `CHROMIUM_PATH` to the executable path to use an installed Chromium build. The browser suite checks official link destinations and gallery navigation with fixtures. The [regression record](review/v0.4.0/qa.md) gives the service, ingress and proof-of-concept commands and results. The [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release) describes preflight, activation and rollback. Physical touchscreen and other browser checks are tracked in [BACKLOG.md](BACKLOG.md).
+Set `CHROMIUM_PATH` to use an installed Chromium build. The regression record gives the browser, service, ingress, upgrade and proof-of-concept commands and results. The Pi runbook describes recovery evidence, preflight, activation and rollback. [Regression record](review/v0.4.1/qa.md) · [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release) · [Device acceptance backlog](BACKLOG.md)
 
 ## Deployment direction (approved 2026-11-26)
 
@@ -39,7 +39,7 @@ The intended architecture is a lightweight local service with independent server
 
 ## Next steps
 
-The isolated v0.3.0 proof of concept tests a Python/SQLite data path with synthetic inputs. Its one-shot live probes verified Open-Meteo lodge and valley forecasts and ECCC Nelson CS temperatures. The source review documents Canadian GEM and ECMWF coverage and the Southridge and Redfish Creek alternatives. Whitewater numerical collection is opt-in for household use under the owner’s decision. See the data source notes for unresolved terms and clock conventions. The owner reported that production runs v0.3.4 with backend and LAN health passing. Physical-device acceptance and post-upgrade encrypted backup verification remain pending. Review the v0.4.0 candidate and complete those gates before scheduling its production rollout. Pages retirement remains a separate decision. Summer mode is deferred. [Data source validation](DATA_SOURCES.md) · [PoC reproduction and architecture](poc/README.md)
+The owner reports that v0.4.0 is operational in the private Home Assistant wall iframe. The v0.4.1 candidate awaits independent review and device acceptance. Restic recovery and the authorized Home Assistant origin are part of that acceptance. Pages retirement remains a separate decision and summer mode is deferred. [Data source validation](DATA_SOURCES.md) · [PoC reproduction and architecture](poc/README.md)
 
 ## Logic
 In the static dashboard’s six scenarios, simulated daily snow totals are distributed uniformly over hourly bins for illustrative rolling 24-hour forecast windows (starts 0–48 hours inclusive). Actual alerts use the last 24h; forecast alerts use the maximum 24h total ending within 72h. Values are illustrative, not a calibrated forecast. Real data needs hourly timing, model provenance and validation. Alert levels: 0–4, 5–9, 10–14, 15–24, 25–39, 40+ cm. A qualitative powder interpretation is scenario-defined rather than a numerical scientific score. No safety rating is computed from powder conditions.

@@ -32,6 +32,8 @@ REPOSITORY = "https://github.com/taylorrussell-sudo/whitewater-mountain"
 RUNTIME_PATHS = ("index.html", "mountain_service", "poc")
 LAN_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SHA = re.compile(r"[0-9a-f]{40}")
+RESTIC_ID = re.compile(r"[0-9a-f]{64}")
+RESTIC_EXECUTABLE = "/usr/bin/restic"
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 
@@ -105,6 +107,45 @@ def run(command, *, timeout, cwd=None, stdout=subprocess.PIPE, account=None):
                               **identity).stdout
     except (OSError, subprocess.SubprocessError):
         raise UpgradeError("A required local command failed or timed out.") from None
+
+
+@dataclass(frozen=True)
+class ResticBackup:
+    snapshot: str
+    repository_file: Path
+    password_file: Path
+
+    @property
+    def input_files(self):
+        return self.repository_file, self.password_file
+
+    def command(self, *args, timeout=30, stdout=subprocess.PIPE):
+        try:
+            return run([RESTIC_EXECUTABLE, "--no-cache", "--repository-file", str(self.repository_file),
+                        "--password-file", str(self.password_file), *args], timeout=timeout, stdout=stdout)
+        except UpgradeError:
+            raise UpgradeError("Restic failed or timed out. Check the private repository and snapshot.") from None
+
+    def verify_snapshot(self):
+        require(RESTIC_ID.fullmatch(self.snapshot), "Supply the full lowercase Restic snapshot ID.")
+        repository_id = json.loads(self.command("cat", "config")).get("id")
+        require(isinstance(repository_id, str) and RESTIC_ID.fullmatch(repository_id),
+                "Restic returned an invalid repository identity.")
+        self.command("cat", "snapshot", self.snapshot, stdout=subprocess.DEVNULL)
+        return {"repository_id": repository_id, "snapshot_id": self.snapshot}
+
+    def restore_configuration(self, target, names):
+        expected = {"/" + name: "file" for name in names}
+        for name in names:
+            expected.update(("/" + parent.as_posix(), "dir") for parent in Path(name).parents
+                            if parent != Path("."))
+        records = (json.loads(line) for line in self.command("ls", "--json", self.snapshot).splitlines())
+        snapshot = next(records, {})
+        require(snapshot.get("id") == self.snapshot, "Restic listed a different snapshot.")
+        files = {node["path"]: node["type"] for node in records}
+        require(files == expected, "The Restic snapshot does not match the configuration backup allowlist.")
+        self.command("restore", self.snapshot, "--target", str(target), "--verify",
+                     timeout=120, stdout=subprocess.DEVNULL)
 
 
 class GitRelease:
@@ -348,6 +389,19 @@ class Installation:
         return {"repository": REPOSITORY, "commit": sha, "version": version, "target": str(release)}
 
     def verify_backup(self, git, archive, restored, receipt):
+        self.check_backup_paths(receipt, archive)
+        self.verify_restored(git, restored, receipt, {"archive_sha256": digest(archive)})
+
+    def verify_restic(self, git, restic, receipt):
+        self.check_backup_paths(receipt, *restic.input_files)
+        proof = restic.verify_snapshot()
+        names = {*self.files(self.services.units()), "release.json"}
+        with tempfile.TemporaryDirectory(prefix=".restore-", dir=receipt.parent) as scratch:
+            restored = Path(scratch)
+            restic.restore_configuration(restored, names)
+            self.verify_restored(git, restored, receipt, {"restic": proof})
+
+    def verify_restored(self, git, restored, receipt, proof):
         units = self.services.units()
         active = self.active_release()
         recovered = read_json(protected(restored, directory=True, private=True) / "release.json")
@@ -374,21 +428,22 @@ class Installation:
             require(digest(path) == expected["sha256"]
                     and stat.S_IMODE(path.stat().st_mode) == expected["mode"],
                     "A restored configuration file or its permissions differs.")
-        self.check_backup_paths(archive, receipt)
-        write_json(receipt, {"archive_sha256": digest(archive), "files": files,
+        write_json(receipt, {**proof, "files": files,
                              "release": identity, "enablement": enabled,
                              "metadata_sha256": digest(self.metadata) if self.metadata.exists() else None})
 
-    def check_backup_paths(self, archive, receipt):
-        require(archive.is_absolute() and receipt.is_absolute() and archive.resolve() != receipt.resolve(),
-                "Use separate absolute paths for the archive and receipt.")
-        for path in (archive, receipt):
-            require(not path.resolve().is_relative_to(self.root)
-                    and not path.resolve().is_relative_to(self.config)
-                    and not path.resolve().is_relative_to(self.unit_dir),
+    def check_backup_paths(self, receipt, *inputs):
+        paths = (receipt, *inputs)
+        require(all(path.is_absolute() for path in paths), "Use absolute paths for the backup inputs and receipt.")
+        resolved = [path.resolve() for path in paths]
+        require(len(set(resolved)) == len(paths), "Use separate paths for the backup inputs and receipt.")
+        for path, real_path in zip(paths, resolved):
+            require(not any(real_path.is_relative_to(directory)
+                            for directory in (self.root, self.config, self.unit_dir)),
                     "Keep the backup and receipt outside installed app, configuration and unit directories.")
             protected(path.parent, directory=True, private=True)
-        require(protected(archive, private=True).stat().st_size > 0, "The encrypted archive is empty.")
+        for path in inputs:
+            require(protected(path, private=True).stat().st_size > 0, "A required backup input is empty.")
         if receipt.exists() or receipt.is_symlink():
             protected(receipt, private=True)
 
@@ -404,13 +459,17 @@ class Installation:
             require(file_tree(staged) == file_tree(release),
                     "The current runtime files do not match the restored reviewed commit.")
 
-    def validate_receipt(self, archive, receipt, units, active):
-        self.check_backup_paths(archive, receipt)
+    def validate_receipt(self, archive, receipt, units, active, *, restic_proof=None):
         evidence = read_json(receipt)
         identity = evidence["release"]
         require(identity == self.identity(identity["commit"], identity["version"], active),
                 "The backup receipt is for another active release.")
-        require(evidence["archive_sha256"] == digest(archive), "The verified encrypted archive changed.")
+        if restic_proof is None:
+            self.check_backup_paths(receipt, archive)
+            require(evidence.get("archive_sha256") == digest(archive), "The verified encrypted archive changed.")
+        else:
+            require(evidence.get("restic") == restic_proof,
+                    "The verified Restic repository or snapshot does not match the receipt.")
         enabled = {name: unit.enabled for name, unit in units.items() if unit.fragment}
         require(evidence["enablement"] == enabled, "Boot enablement changed since the backup drill.")
         require(evidence["files"] == self.file_manifest(units),
@@ -447,11 +506,16 @@ class Installation:
         self.start_release(old_release, backend, lan, units)
         self.verify_baseline(units)
 
-    def upgrade(self, git, sha, version, archive, receipt, lan_origin, preflight):
+    def upgrade(self, git, sha, version, archive, receipt, lan_origin, preflight, *, restic=None):
+        restic_proof = None
+        if restic is not None:
+            self.check_backup_paths(receipt, *restic.input_files)
+            # Resolve the verified immutable snapshot before service downtime.
+            restic_proof = restic.verify_snapshot()
         units, backend, lan = self.baseline(lan_origin)
         old_target = os.readlink(self.current)
         old_release = self.active_release()
-        previous = self.validate_receipt(archive, receipt, units, old_release)
+        previous = self.validate_receipt(archive, receipt, units, old_release, restic_proof=restic_proof)
         require(sha != previous["commit"], "The approved revision is already active.")
         self.verify_release(git, previous, old_release)
         identity = self.identity(sha, version, self.releases / f"v{version}-{sha[:12]}")
@@ -468,7 +532,7 @@ class Installation:
                 self.services.healthy(EDGE, lan)
             self.services.check_firewall(units[FIREWALL].active)
             self.verify_baseline(units)
-            self.validate_receipt(archive, receipt, units, old_release)
+            self.validate_receipt(archive, receipt, units, old_release, restic_proof=restic_proof)
             require(os.readlink(self.current) == old_target, "The active release pointer changed during staging.")
             if preflight:
                 return
@@ -488,7 +552,7 @@ class Installation:
             self.switch(candidate)
             self.start_release(candidate, backend, lan, units)
             self.verify_baseline(units)
-            self.validate_receipt(archive, receipt, units, old_release)
+            self.validate_receipt(archive, receipt, units, old_release, restic_proof=restic_proof)
             publishing = True
             write_json(self.metadata, details)
         except (Exception, KeyboardInterrupt):
@@ -534,17 +598,29 @@ def main():
     parser.add_argument("--app-root", type=Path, default=Path("/opt/whitewater-mountain"))
     parser.add_argument("--config-dir", type=Path, default=Path("/etc/whitewater-mountain"))
     parser.add_argument("--unit-dir", type=Path, default=Path("/etc/systemd/system"))
-    parser.add_argument("--archive", type=Path, required=True, help="existing encrypted configuration backup")
+    backup = parser.add_mutually_exclusive_group(required=True)
+    backup.add_argument("--archive", type=Path, help="existing encrypted configuration archive")
+    backup.add_argument("--restic-snapshot", help="full ID of a configuration-only Restic snapshot")
+    parser.add_argument("--restic-repository-file", type=Path, help="private Restic repository locator file")
+    parser.add_argument("--restic-password-file", type=Path, help="private Restic repository password file")
     parser.add_argument("--receipt", type=Path, required=True, help="private backup verification receipt")
     commands = parser.add_subparsers(dest="command", required=True)
-    record = commands.add_parser("verify-backup", help="record a completed private decrypt-and-restore drill")
-    record.add_argument("--restored", type=Path, required=True, help="private scratch restore directory")
+    record = commands.add_parser("verify-backup", help="verify a private configuration backup restore")
+    record.add_argument("--restored", type=Path, help="private scratch restore directory for the archive option")
     upgrade = commands.add_parser("upgrade", help="preflight or install the reviewed release")
     upgrade.add_argument("--sha", required=True, help="approved full Git commit SHA")
     upgrade.add_argument("--version", required=True, help="reviewed application version")
     upgrade.add_argument("--lan-origin", help="approved existing LAN origin, required when edge is active")
     upgrade.add_argument("--preflight", action="store_true", help="stage in scratch and check without activation")
     args = parser.parse_args()
+    restic = None
+    if args.restic_snapshot is not None:
+        if not args.restic_repository_file or not args.restic_password_file or getattr(args, "restored", None):
+            parser.error("The Restic option requires both private input files and performs its own restore.")
+        restic = ResticBackup(args.restic_snapshot, args.restic_repository_file, args.restic_password_file)
+    elif (args.restic_repository_file or args.restic_password_file
+          or (args.command == "verify-backup" and not args.restored)):
+        parser.error("The archive option needs the completed scratch restore for verification.")
 
     def interrupted(signum, frame):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -560,11 +636,14 @@ def main():
         git = GitRelease(args.repo)
         with install.lock():
             if args.command == "verify-backup":
-                install.verify_backup(git, args.archive, args.restored, args.receipt)
+                if restic is not None:
+                    install.verify_restic(git, restic, args.receipt)
+                else:
+                    install.verify_backup(git, args.archive, args.restored, args.receipt)
                 print("Backup verification receipt recorded.")
             else:
                 install.upgrade(git, args.sha, args.version, args.archive, args.receipt,
-                                args.lan_origin, args.preflight)
+                                args.lan_origin, args.preflight, restic=restic)
                 print("Release preflight passed." if args.preflight else "Reviewed release activated and verified.")
     except UpgradeError as exc:
         print(exc, file=sys.stderr)

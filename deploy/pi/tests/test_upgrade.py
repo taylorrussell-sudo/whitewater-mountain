@@ -2,6 +2,7 @@
 
 import hashlib
 import http.server
+import json
 from pathlib import Path
 import os
 import shutil
@@ -165,10 +166,10 @@ class UpgradeTests(unittest.TestCase):
         with self.install.lock():
             self.install.verify_backup(self.release_io, self.archive, self.restore, self.receipt)
 
-    def perform(self, *, preflight=False, sha=None, version="0.4.0", lan="default"):
+    def perform(self, *, preflight=False, sha=None, version="0.4.0", lan="default", restic=None):
         with self.install.lock():
-            self.install.upgrade(self.release_io, sha or self.candidate, version, self.archive,
-                                 self.receipt, self.lan if lan == "default" else lan, preflight)
+            self.install.upgrade(self.release_io, sha or self.candidate, version, self.archive if restic is None else None,
+                                 self.receipt, self.lan if lan == "default" else lan, preflight, restic=restic)
 
     def assert_preserved(self):
         self.assertEqual(self.install.file_manifest(self.baseline), self.files_before)
@@ -236,6 +237,40 @@ class UpgradeTests(unittest.TestCase):
         with self.assertRaisesRegex(upgrade.UpgradeError, "archive changed"):
             self.perform()
         self.assert_not_activated()
+
+    @unittest.skipUnless(os.getenv("RESTIC_PATH") or shutil.which("restic"), "set RESTIC_PATH to exercise native restore")
+    def test_restic_verifies_real_snapshot_and_preserves_upgrade_gates(self):
+        executable = os.getenv("RESTIC_PATH") or shutil.which("restic")
+        repository_file = self.private_backup / "repository"
+        repository_file.write_text(str(self.private_backup / "restic") + "\n")
+        repository_file.chmod(0o600)
+        password_file = self.private_backup / "password"
+        password_file.write_text("synthetic fixture only\n")
+        password_file.chmod(0o600)
+        command = [executable, "--no-cache", "--repository-file", str(repository_file),
+                   "--password-file", str(password_file)]
+        subprocess.run([*command, "init"], check=True, capture_output=True, timeout=25)
+        output = subprocess.check_output([*command, "backup", "--json", "."],
+                                         cwd=self.restore, timeout=25)
+        snapshot = json.loads(output.splitlines()[-1])["snapshot_id"]
+        restic = upgrade.ResticBackup(snapshot, repository_file, password_file)
+        with patch.object(upgrade, "RESTIC_EXECUTABLE", executable):
+            self.install.verify_restic(self.release_io, restic, self.receipt)
+            proof = upgrade.read_json(self.receipt)["restic"]
+            self.assertEqual(proof["snapshot_id"], snapshot)
+            self.assertRegex(proof["repository_id"], r"^[0-9a-f]{64}$")
+            self.assertEqual(list(self.private_backup.glob(".restore-*")), [])
+
+            self.perform(preflight=True, restic=restic)
+            self.assert_not_activated()
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Restic failed"):
+                self.perform(restic=replace(restic, snapshot="2" * 64))
+            self.assert_not_activated()
+            self.perform(restic=restic)
+
+        self.assertEqual(self.current.resolve(), self.new_release)
+        self.assertEqual(upgrade.read_json(self.install.metadata)["previous_commit"], self.initial)
+        self.assert_preserved()
 
     def test_receipt_rejects_changed_config_boot_settings_and_release_content(self):
         original = self.env.read_bytes()
@@ -325,6 +360,25 @@ class UpgradeTests(unittest.TestCase):
 
 
 class ProbeTests(unittest.TestCase):
+    def test_restic_refuses_unexpected_snapshot_paths_without_attempting_restore(self):
+        snapshot = "1" * 64
+        restic = upgrade.ResticBackup(snapshot, Path("/unused/repository"), Path("/unused/password"))
+        layout = b"\n".join(json.dumps(record).encode("utf-8") for record in (
+            {"id": snapshot}, {"path": "/release.json", "type": "file"},
+            {"path": "/other", "type": "symlink"},
+        ))
+        with patch.object(upgrade.ResticBackup, "command", return_value=layout) as command:
+            with self.assertRaisesRegex(upgrade.UpgradeError, "allowlist"):
+                restic.restore_configuration(Path("/unused/restore"), {"release.json"})
+            command.assert_called_once_with("ls", "--json", snapshot)
+
+    def test_restic_requires_a_full_snapshot_id_before_access(self):
+        restic = upgrade.ResticBackup("latest", Path("/unused/repository"), Path("/unused/password"))
+        with patch.object(upgrade.ResticBackup, "command") as command:
+            with self.assertRaisesRegex(upgrade.UpgradeError, "full lowercase"):
+                restic.verify_snapshot()
+            command.assert_not_called()
+
     @unittest.skipUnless(shutil.which("curl"), "curl required for loopback HTTP probe")
     def test_health_checks_require_200_and_expected_body_without_redirects(self):
         class Handler(http.server.BaseHTTPRequestHandler):

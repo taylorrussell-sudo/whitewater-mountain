@@ -1,6 +1,7 @@
 """Run the private dashboard on generated weather and a disposable loopback service."""
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -135,7 +136,8 @@ class PreviewHandler(Handler):
         self.send_content(200, html.encode(), "text/html; charset=utf-8")
 
 
-def serve(scenario, port, resort_stills_demo=False):
+@contextmanager
+def preview_server(scenario, port, resort_stills_demo=False, *, handler=PreviewHandler):
     fixtures = PreviewInputs(scenario)
     stop, failed = Event(), Event()
     with TemporaryDirectory(prefix="whitewater-preview-") as directory:
@@ -150,20 +152,26 @@ def serve(scenario, port, resort_stills_demo=False):
         collector = Collector(path, sources, **options)
         collector.cycle()
         with LocalAPI(port, path, {source.key for source in sources}, failed, fixtures.clock, collector) as api:
-            api.RequestHandlerClass = PreviewHandler
+            api.RequestHandlerClass = handler
             api.scenario = scenario
             api.resort_stills_demo = resort_stills_demo
             worker = Thread(target=collector.run, args=(stop, failed), daemon=True)
             worker.start()
-            print(f"Synthetic preview · {SCENARIOS[scenario]} · http://127.0.0.1:{api.server_port}", flush=True)
             try:
-                api.serve_forever()
-            except KeyboardInterrupt:
-                pass
+                yield api
             finally:
                 stop.set()
                 collector.wake.set()
                 worker.join()
+
+
+def serve(scenario, port, resort_stills_demo=False):
+    with preview_server(scenario, port, resort_stills_demo) as api:
+        print(f"Synthetic preview · {SCENARIOS[scenario]} · http://127.0.0.1:{api.server_port}", flush=True)
+        try:
+            api.serve_forever()
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":

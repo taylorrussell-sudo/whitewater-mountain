@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="dashboard-url" content="__DASHBOARD_ORIGIN__">
+  <title>Home Assistant wall preview</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101c25; color: #edf5f8; font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
+    #views { position: fixed; inset: 0; }
+    #views iframe { width: 100%; height: 100%; border: 0; }
+    #home { padding: 32px; }
+    #home p { color: #a8bfcc; }
+    #dock { position: fixed; inset: auto auto 14px 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 8px; border: 1px solid #425866; border-radius: 18px; background: #172630f5; box-shadow: 0 8px 24px #0005; }
+    #dock button { font: inherit; color: inherit; border: 1px solid transparent; border-radius: 11px; padding: 0 24px; min-height: 48px; background: transparent; cursor: pointer; }
+    #dock button[aria-current="page"] { color: #a6e8fb; background: #2a4554; border-color: #496976; }
+    #dock button:focus-visible { outline: 3px solid #83dcfa; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main id="views">
+    <section id="home" hidden>
+      <h1>Home Assistant preview</h1>
+      <p>Choose Mountain to return to the dashboard.</p>
+    </section>
+  </main>
+  <nav id="dock" aria-label="Home Assistant preview dock">
+    <button type="button" data-view="home">Home</button>
+    <button type="button" data-view="mountain">Mountain</button>
+  </nav>
+  <script>
+    const views = document.getElementById('views');
+    const home = document.getElementById('home');
+    const retain = new URLSearchParams(location.search).get('retain') === '1';
+    let dashboard;
+
+    function show(view) {
+      home.hidden = view !== 'home';
+      for (const button of document.querySelectorAll('#dock button')) {
+        if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      }
+      if (view === 'mountain') {
+        if (!dashboard) {
+          dashboard = document.createElement('iframe');
+          dashboard.title = 'Whitewater Mountain';
+          dashboard.sandbox = 'allow-forms allow-popups allow-pointer-lock allow-same-origin allow-scripts allow-modals allow-downloads';
+          dashboard.allow = 'fullscreen';
+          dashboard.src = document.querySelector('meta[name="dashboard-url"]').content;
+          views.append(dashboard);
+        }
+        dashboard.hidden = false;
+      } else if (dashboard) {
+        if (retain) dashboard.hidden = true;
+        else {
+          dashboard.remove();
+          dashboard = null;
+        }
+      }
+    }
+
+    document.getElementById('dock').addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (button) show(button.dataset.view);
+    });
+    show('mountain');
+  </script>
+</body>
+</html>

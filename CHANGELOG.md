@@ -1,6 +1,12 @@
 # Changelog
 
-## v0.4.0 candidate
+## v0.4.1 candidate
+
+- Replace synthetic resort images in the normal private view with an attributed unavailable state and official links for all five cameras. Exercise selected-image refresh, loading, staleness and enlargement in a local synthetic preview without a resort-image timer. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
+- Handle dashboard return and external links in the Home Assistant iframe, reserve clearance for its navigation dock and retain touch scrolling, phone layouts and theme support. [Wall and mobile previews](review/v0.4.1/README.md)
+- Accept Restic configuration recovery evidence for reviewed upgrades and provide a template for an exact Home Assistant embedding exception. Preserve immutable staged releases, atomic activation and bounded rollback checks. [Pi runbook](deploy/pi/README.md)
+
+## v0.4.0 (merged and deployed, owner reported)
 
 - Add a selectable gallery for five Whitewater resort positions using original synthetic stills. Include enlarged viewing and labeled loading, stale and unavailable states. Preserve official camera shortcuts and the licensed DriveBC junction still.
 - Add an optional fixture-only 15-minute browser refresh demo to the local preview. Recheck the five resort JPEGs and record why ordinary top-level viewing, direct image integration and provider page framing have different constraints. [Webcam assessment](review/v0.4.0/whitewater-webcam-research.md)
