@@ -85,32 +85,50 @@ class PrivateEdgeTest(unittest.TestCase):
             ])
             lan_origin = f"http://{lan_host}"
             tail_origin = f"https://{tail_host}"
+            ha_origin = "http://ha.example.invalid:8123"
             nginx = [os.environ["NGINX_PATH"], "-c", str(root / "nginx.conf")]
             subprocess.run([*nginx, "-t"], check=True, timeout=10, capture_output=True)
             # Use the same system Python and flags as the systemd template.
             with subprocess.Popen(
                 ["/usr/bin/python3", "-EsB", "-m", "mountain_service", "serve",
                  "--db", str(root / "mountain.sqlite"), "--port", str(api_port),
-                 "--allow-origin", lan_origin, "--allow-origin", tail_origin],
+                 "--allow-origin", lan_origin, "--allow-origin", tail_origin,
+                 "--allow-frame", f"{lan_origin}={ha_origin}"],
+                env={**os.environ, "MOUNTAIN_WHITEWATER_WEBCAMS": "1"},
                 stderr=subprocess.PIPE,
             ) as api, subprocess.Popen(nginx, stderr=subprocess.PIPE) as edge:
                 try:
                     self.wait_for_health(api, api_port, f"127.0.0.1:{api_port}")
                     self.wait_for_health(edge, lan_port, lan_host)
                     self.wait_for_health(edge, tail_port, tail_host)
-                    status, dashboard_headers, _ = self.request("GET", lan_port, lan_host, path="/")
+                    status, dashboard_headers, html = self.request("GET", lan_port, lan_host, path="/")
                     self.assertEqual(status, 200)
-                    self.assertEqual(dashboard_headers["x-frame-options"], "DENY")
+                    self.assertIn(b"<body data-live data-whitewater-webcams>", html)
+                    self.assertNotIn("x-frame-options", dashboard_headers)
                     self.assertEqual(dashboard_headers["cross-origin-resource-policy"], "same-origin")
                     self.assertEqual(dashboard_headers["x-content-type-options"], "nosniff")
-                    directives = {part.strip() for part in dashboard_headers["content-security-policy"].split(";")}
-                    self.assertTrue({"default-src 'none'", "img-src 'self'", "connect-src 'self'",
-                                     "frame-ancestors 'none'"} <= directives)
+                    for port, host in ((tail_port, tail_host), (api_port, f"127.0.0.1:{api_port}")):
+                        status, default_headers, _ = self.request("GET", port, host, path="/")
+                        self.assertEqual(status, 200)
+                        self.assertEqual(default_headers["x-frame-options"], "DENY")
+                        default_policy = default_headers["content-security-policy"]
+                        directives = {part.strip() for part in default_policy.split(";")}
+                        source = "https://webcams.skiwhitewater.com/webcams/"
+                        self.assertTrue({"default-src 'none'", f"img-src 'self' {source}",
+                                         f"connect-src 'self' {source}",
+                                         "frame-ancestors 'none'"} <= directives)
+                        self.assertEqual(dashboard_headers["content-security-policy"],
+                                         default_policy.replace("frame-ancestors 'none'",
+                                                                f"frame-ancestors {ha_origin}"))
                     fixture = "/mountain_service/camera_fixtures/lodge.webp"
                     status, image_headers, image = self.request("GET", lan_port, lan_host, path=fixture)
                     self.assertEqual(status, 200)
                     self.assertEqual(image_headers["content-type"], "image/webp")
                     self.assertEqual(image_headers["cross-origin-resource-policy"], "same-origin")
+                    self.assertEqual(image_headers["x-frame-options"], "DENY")
+                    self.assertIn("frame-ancestors 'none'", image_headers["content-security-policy"])
+                    self.assertIn("img-src 'self';", image_headers["content-security-policy"])
+                    self.assertIn("connect-src 'self';", image_headers["content-security-policy"])
                     self.assertIn("private", image_headers["cache-control"])
                     self.assertEqual(image[8:12], b"WEBP")
                     self.assertEqual(self.request("GET", lan_port, lan_host, path=fixture,
@@ -140,7 +158,7 @@ class PrivateEdgeTest(unittest.TestCase):
                             self.assertFalse(any(name.startswith("access-control-") for name in preflight_headers))
                             self.assertEqual(self.request("POST", port, host, headers)[0], 403)
                             self.assertEqual(self.request("POST", port, host, [("Origin", origin)])[0], 400)
-                            for bad_origin in ("null", "https://outside.example", f"http://{tail_host}"):
+                            for bad_origin in ("null", "https://outside.example", f"http://{tail_host}", ha_origin):
                                 self.assertEqual(self.request(
                                     "POST", port, host, [*headers, ("Origin", bad_origin)])[0], 403)
                             self.assertEqual(self.request("POST", port, host, [

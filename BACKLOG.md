@@ -21,11 +21,15 @@
 - [x] The owner reported that the existing Pi installation passed network security, refresh validation, automatic startup, reboot recovery and encrypted configuration backup verification.
 - [x] Prepare v0.3.4 for review with the ARM64 Nginx zone fix, optional app-scoped LAN firewall and updated operations runbook.
 - [x] The owner reports v0.3.4 deployed at merged commit `6ee2cf3d6def76e881f3755a1dde05f04e03c1d5`. Backend and LAN health passed and the three Mountain units are active with boot settings preserved.
-- [ ] Complete v0.3.4 physical-device acceptance and verify post-upgrade encrypted recovery before scheduling v0.4.0. Verify any optional authenticated remote access under separate approval. Retire simulated Pages only after separate approval.
+- [ ] Confirm which historical physical-device and encrypted recovery checks were completed on the Pi. Verify any optional authenticated remote access under separate approval. Retire simulated Pages only after separate approval.
 - [x] Prepare the v0.4.0 candidate with a synthetic resort gallery, dashboard refinements, local preview and a scratch-tested upgrade utility. [Visual review](review/v0.4.0/README.md)
-- [ ] Review v0.4.0 on the wall and household phones, then approve an exact SHA, version and maintenance window before a Pi upgrade. Review larger wall navigation and chart changes separately.
+- [x] The owner reports v0.4.0 deployed from merged commit `ee0f271d1226459e3a48583e659bf13323003474` and operational in the fullscreen Home Assistant wall view.
 - [x] Reassess private browser-side Whitewater viewing separately from collection and public republication. Record HTTP access, cache headers, the display clause and alternatives. Exercise the 15-minute selected-view flow with synthetic images. [Webcam review](review/v0.4.0/whitewater-webcam-research.md)
-- [ ] Enable current in-dashboard resort imagery when a published or confirmed method permits it. Verify refresh behavior, capture-time semantics and seasonal availability on that method.
+- [x] Implement opt-in browser display for the five official Whitewater stills under owner-confirmed verbal permission. Verify JPEG display and conditional refresh in Chromium development tests. [Webcam review](review/v0.4.1/whitewater-webcam-research.md)
+- [ ] Verify the installed webcam CSP and touch workflow on the private Pi after approval. Confirm capture-clock semantics and seasonal availability if the provider supplies evidence. Obtain written confirmation if the owner pursues it. [Device acceptance](review/v0.4.1/acceptance.md)
+- [ ] Complete targeted v0.4.0 System snapshot restore verification and reboot acceptance. Keep the established manual upgrade and rollback procedure available. [Pi acceptance](review/v0.4.1/acceptance.md)
+- [ ] Independently review the revised v0.4.1 candidate and wall/mobile previews. Verify the selected Mountain paths and recovery record in the existing System snapshot, wall and phone usability, and the authorized iframe exception before an approved upgrade. [Candidate review](review/v0.4.1/README.md)
+- [ ] Review the proposed touch-only external viewer and return flow with the Pi kiosk owner. Approve any launcher or Home Assistant change separately. [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
 - [ ] Validate Nordic and DriveBC road reports and Avalanche Canada region/API and expiry semantics before enabling real ratings. Family/physical-device acceptance and wall navigation integration.
 
 ## Later

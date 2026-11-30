@@ -1,5 +1,7 @@
 # v0.4.0 private preview and visual review
 
+This review describes the production baseline at `ee0f271d1226459e3a48583e659bf13323003474`. Use that checkout to reproduce the historical timing demo. For the current candidate, see the [v0.4.1 visual review](../v0.4.1/README.md).
+
 ## Launch a local preview
 
 Open the candidate checkout on a development computer with Python 3.10 or later. From the repository root, start the fixture-only preview.

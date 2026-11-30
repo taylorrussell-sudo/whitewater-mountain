@@ -20,11 +20,11 @@ SCENARIOS = {
 }
 TABS = ("overview", "powder", "webcams", "avalanche", "info")
 CAMERAS = {
-    "Day Lodge": "https://webcams.skiwhitewater.com/webcams/lodge/current.jpg",
+    "Lodge": "https://webcams.skiwhitewater.com/webcams/lodge/current.jpg",
     "Summit": "https://webcams.skiwhitewater.com/webcams/summit/current.jpg",
     "Raven": "https://webcams.skiwhitewater.com/webcams/raven/current.jpg",
-    "Glory Ridge": "https://webcams.skiwhitewater.com/webcams/glory/current.jpg",
-    "Weather Stick": "https://webcams.skiwhitewater.com/webcams/weatherstick/current.jpg",
+    "Glory": "https://webcams.skiwhitewater.com/webcams/glory/current.jpg",
+    "Snow Plot": "https://webcams.skiwhitewater.com/webcams/weatherstick/current.jpg",
     "Hwy 6 junction": "https://www.drivebc.ca/cameras/759",
 }
 

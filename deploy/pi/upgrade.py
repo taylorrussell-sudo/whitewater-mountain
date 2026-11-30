@@ -9,7 +9,7 @@ import hashlib
 import ipaddress
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import pwd
 import re
 import shlex
@@ -32,7 +32,10 @@ REPOSITORY = "https://github.com/taylorrussell-sudo/whitewater-mountain"
 RUNTIME_PATHS = ("index.html", "mountain_service", "poc")
 LAN_NETWORKS = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SHA = re.compile(r"[0-9a-f]{40}")
+RESTIC_ID = re.compile(r"[0-9a-f]{64}")
+RESTIC_EXECUTABLE = "/usr/bin/restic"
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+RECORD_FIELD = re.compile(rb"\{\{([^{}]*)\}\}")
 
 
 class UpgradeError(Exception):
@@ -70,11 +73,13 @@ def sync_directory(path):
         os.close(fd)
 
 
-def write_private(path, data):
+def write_private(path, data, *, mode=0o600, group=None):
     with tempfile.TemporaryDirectory(prefix=".write-", dir=path.parent) as staging:
         staged = Path(staging) / path.name
         with staged.open("xb") as file:
-            staged.chmod(0o600)
+            if group is not None:
+                os.fchown(file.fileno(), -1, group)
+            os.fchmod(file.fileno(), mode)
             file.write(data)
             file.flush()
             os.fsync(file.fileno())
@@ -90,8 +95,10 @@ def read_json(path):
     return json.loads(protected(path, private=True).read_text(encoding="utf-8"))
 
 
-def run(command, *, timeout, cwd=None, stdout=subprocess.PIPE, account=None):
+def run(command, *, timeout, cwd=None, stdout=subprocess.PIPE, account=None, environment=None):
     env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}
+    if environment:
+        env.update(environment)
     identity = {}
     if account is not None:
         env["HOME"] = account.pw_dir
@@ -105,6 +112,111 @@ def run(command, *, timeout, cwd=None, stdout=subprocess.PIPE, account=None):
                               **identity).stdout
     except (OSError, subprocess.SubprocessError):
         raise UpgradeError("A required local command failed or timed out.") from None
+
+
+@dataclass(frozen=True)
+class ResticBackup:
+    snapshot: str
+    config_prefix: str
+    unit_prefix: str
+    release_path: str | None
+    repository_file: Path | None
+    password_file: Path
+    rclone_config: Path | None = None
+
+    @property
+    def input_files(self):
+        return tuple(path for path in (self.repository_file, self.password_file, self.rclone_config)
+                     if path is not None)
+
+    def command(self, *args, timeout=30, stdout=subprocess.PIPE):
+        command = [RESTIC_EXECUTABLE, "--no-cache", "--password-file", str(self.password_file)]
+        environment = {"HOME": pwd.getpwuid(os.geteuid()).pw_dir}
+        if self.repository_file is not None:
+            command.extend(("--repository-file", str(self.repository_file)))
+        else:
+            locator = os.environ.get("RESTIC_REPOSITORY")
+            require(locator, "Supply the existing Restic repository locator or repository file.")
+            environment["RESTIC_REPOSITORY"] = locator
+        if self.rclone_config is not None:
+            environment["RCLONE_CONFIG"] = str(self.rclone_config)
+        config_password = os.environ.get("RCLONE_CONFIG_PASS")
+        if config_password:
+            environment["RCLONE_CONFIG_PASS"] = config_password
+        try:
+            return run([*command, *args], timeout=timeout, stdout=stdout, environment=environment)
+        except UpgradeError:
+            raise UpgradeError("Restic failed or timed out. Check the private repository and snapshot.") from None
+
+    def verify_snapshot(self):
+        require(RESTIC_ID.fullmatch(self.snapshot), "Supply the full lowercase Restic snapshot ID.")
+        self.literal_path(self.config_prefix)
+        self.literal_path(self.unit_prefix)
+        if self.release_path is not None:
+            self.literal_path(self.release_path)
+        repository_id = json.loads(self.command("cat", "config")).get("id")
+        require(isinstance(repository_id, str) and RESTIC_ID.fullmatch(repository_id),
+                "Restic returned an invalid repository identity.")
+        self.command("cat", "snapshot", self.snapshot, stdout=subprocess.DEVNULL)
+        return {"repository_id": repository_id, "snapshot_id": self.snapshot,
+                "config_prefix": self.config_prefix, "unit_prefix": self.unit_prefix,
+                "release_path": self.release_path}
+
+    @staticmethod
+    def literal_path(value):
+        path = PurePosixPath(value)
+        require(path.is_absolute() and path.anchor == "/" and str(path) == value
+                and ".." not in path.parts and not any(char in value for char in "*?[]\\\r\n\0"),
+                "Use canonical, literal absolute paths within the Restic snapshot.")
+        return path
+
+    def selected_files(self, names):
+        prefixes = {"config": self.literal_path(self.config_prefix), "units": self.literal_path(self.unit_prefix)}
+        selected = {}
+        for name in sorted(names):
+            group, relative = name.split("/", 1)
+            source = str(prefixes[group] / relative)
+            if name == "config/release.txt" and self.release_path is not None:
+                source = self.release_path
+            selected[name] = str(self.literal_path(source))
+        require(len(set(selected.values())) == len(selected), "The Restic paths select the same file more than once.")
+        return selected
+
+    def restore_configuration(self, target, selected, files):
+        expected = {path: files[name]["size"] for name, path in selected.items()}
+        records = (json.loads(line) for line in self.command("ls", "--json", self.snapshot, *expected).splitlines())
+        snapshot = next(records, {})
+        require(snapshot.get("id") == self.snapshot, "Restic listed a different snapshot.")
+        found = {}
+        for node in records:
+            path = node["path"]
+            require(path not in found and node["type"] == "file",
+                    "A selected Restic path is duplicated or is not a regular file.")
+            found[path] = node["size"]
+        require(found == expected, "The selected Restic files do not match the configuration backup allowlist.")
+        includes = [f"--include={path}" for path in expected]
+        self.command("restore", self.snapshot, "--target", str(target), "--verify", *includes,
+                     timeout=120, stdout=subprocess.DEVNULL)
+
+
+@dataclass(frozen=True)
+class ReleaseRecordTemplate:
+    content: bytes
+
+    @classmethod
+    def read(cls, path):
+        with protected(path, private=True).open("rb") as file:
+            content = file.read(16385)
+        fields = set(RECORD_FIELD.findall(content))
+        require(len(content) <= 16384 and b"commit" in fields and fields <= {b"commit", b"version", b"target"},
+                "The release record template needs a commit field and supported optional fields.")
+        return cls(content)
+
+    def render(self, identity):
+        return RECORD_FIELD.sub(lambda match: os.fsencode(identity[match[1].decode("ascii")]), self.content)
+
+    def digest(self):
+        return hashlib.sha256(self.content).hexdigest()
 
 
 class GitRelease:
@@ -256,7 +368,7 @@ class Installation:
         self.config = protected(config, directory=True).resolve(strict=True)
         self.unit_dir = protected(unit_dir, directory=True).resolve(strict=True)
         self.current = self.root / "current"
-        self.metadata = self.config / "release.json"
+        self.metadata = self.config / "release.txt"
         self.services = services
 
     @contextmanager
@@ -289,7 +401,8 @@ class Installation:
             sync_directory(self.root)
 
     def files(self, units):
-        installed = {"config/service.env": protected(self.config / "service.env", private=True)}
+        installed = {"config/service.env": protected(self.config / "service.env", private=True),
+                     "config/release.txt": protected(self.metadata)}
         if units[EDGE].fragment:
             for name in ("nginx.conf", "proxy.conf"):
                 installed["config/" + name] = protected(self.config / name)
@@ -347,54 +460,75 @@ class Installation:
                 "The release identity must include a full Git SHA and an application version.")
         return {"repository": REPOSITORY, "commit": sha, "version": version, "target": str(release)}
 
-    def verify_backup(self, git, archive, restored, receipt):
+    def verify_backup(self, git, restic, template, receipt, sha, version):
+        self.check_backup_paths(receipt, *restic.input_files)
         units = self.services.units()
         active = self.active_release()
-        recovered = read_json(protected(restored, directory=True, private=True) / "release.json")
-        identity = self.identity(recovered.get("commit"), recovered.get("version"), active)
-        require(all(recovered.get(key) == value for key, value in identity.items()),
-                "The restored release identity does not match the active pointer.")
-        enabled = {name: unit.enabled for name, unit in units.items() if unit.fragment}
-        require(recovered.get("enablement") == enabled,
-                "The restored boot settings do not match the installed units.")
-        if self.metadata.exists() or self.metadata.is_symlink():
-            require(read_json(self.metadata) == recovered, "Installed and restored release metadata differ.")
+        identity = self.identity(sha, version, active)
+        self.verify_record(template, identity)
         self.verify_release(git, identity, active)
         files = self.file_manifest(units)
-        require(set(file_tree(restored)) == {*files, "release.json"},
-                "The private restore does not match the configuration backup allowlist.")
-        for name, expected in files.items():
-            # The restore directory is private. Reject symbolic links at every level.
-            path = restored / name
-            for parent in path.parents:
-                if parent == restored:
-                    break
-                protected(parent, directory=True)
-            protected(path)
-            require(digest(path) == expected["sha256"]
-                    and stat.S_IMODE(path.stat().st_mode) == expected["mode"],
-                    "A restored configuration file or its permissions differs.")
-        self.check_backup_paths(archive, receipt)
-        write_json(receipt, {"archive_sha256": digest(archive), "files": files,
-                             "release": identity, "enablement": enabled,
-                             "metadata_sha256": digest(self.metadata) if self.metadata.exists() else None})
+        selected = restic.selected_files(files)
+        proof = restic.verify_snapshot()
+        with tempfile.TemporaryDirectory(prefix=".restore-", dir=receipt.parent) as scratch:
+            restored = Path(scratch)
+            restic.restore_configuration(restored, selected, files)
+            self.verify_restored(restored, selected, files)
+        self.verify_baseline(units)
+        require(self.active_release() == active and self.file_manifest(units) == files,
+                "Installed configuration or the active release changed during backup verification.")
+        enabled = {name: unit.enabled for name, unit in units.items() if unit.fragment}
+        write_json(receipt, {"restic": proof, "files": files, "release": identity, "enablement": enabled,
+                             "record_template_sha256": template.digest()})
 
-    def check_backup_paths(self, archive, receipt):
-        require(archive.is_absolute() and receipt.is_absolute() and archive.resolve() != receipt.resolve(),
-                "Use separate absolute paths for the archive and receipt.")
-        for path in (archive, receipt):
-            require(not path.resolve().is_relative_to(self.root)
-                    and not path.resolve().is_relative_to(self.config)
-                    and not path.resolve().is_relative_to(self.unit_dir),
+    @staticmethod
+    def verify_restored(restored, selected, installed):
+        protected(restored, directory=True, private=True)
+        recovered = {}
+        for path in restored.rglob("*"):
+            info = path.lstat()
+            if not stat.S_ISDIR(info.st_mode):
+                require(stat.S_ISREG(info.st_mode), "The private restore contains a non-regular file.")
+                recovered["/" + path.relative_to(restored).as_posix()] = path
+        require(set(recovered) == set(selected.values()),
+                "The private restore does not match the configuration backup allowlist.")
+        for name, source in selected.items():
+            path = protected(recovered[source])
+            expected = installed[name]
+            info = path.stat()
+            require(info.st_size == expected["size"] and digest(path) == expected["sha256"]
+                    and stat.S_IMODE(info.st_mode) == expected["mode"] and info.st_gid == expected["group"],
+                    "A restored configuration file or its permissions differs.")
+
+    def verify_record(self, template, identity):
+        record = protected(self.metadata)
+        rendered = template.render(identity)
+        require(record.stat().st_size == len(rendered) and record.read_bytes() == rendered,
+                "The release record template does not match the installed release.txt.")
+
+    def check_backup_paths(self, receipt, *inputs):
+        paths = (receipt, *inputs)
+        require(all(path.is_absolute() for path in paths), "Use absolute paths for the backup inputs and receipt.")
+        resolved = [path.resolve() for path in paths]
+        require(len(set(resolved)) == len(paths), "Use separate paths for the backup inputs and receipt.")
+        for real_path in resolved:
+            require(not any(real_path.is_relative_to(directory)
+                            for directory in (self.root, self.config, self.unit_dir)),
                     "Keep the backup and receipt outside installed app, configuration and unit directories.")
-            protected(path.parent, directory=True, private=True)
-        require(protected(archive, private=True).stat().st_size > 0, "The encrypted archive is empty.")
+        protected(receipt.parent, directory=True, private=True)
+        for path in inputs:
+            protected(path.parent, directory=True)
+            require(protected(path, private=True).stat().st_size > 0, "A required backup input is empty.")
         if receipt.exists() or receipt.is_symlink():
             protected(receipt, private=True)
 
     def file_manifest(self, units):
-        return {name: {"sha256": digest(path), "mode": stat.S_IMODE(path.stat().st_mode)}
-                for name, path in self.files(units).items()}
+        manifest = {}
+        for name, path in self.files(units).items():
+            info = path.stat()
+            manifest[name] = {"sha256": digest(path), "mode": stat.S_IMODE(info.st_mode), "size": info.st_size,
+                              "group": info.st_gid}
+        return manifest
 
     def verify_release(self, git, identity, release):
         with tempfile.TemporaryDirectory(prefix=".verify-", dir=self.releases) as scratch:
@@ -404,22 +538,20 @@ class Installation:
             require(file_tree(staged) == file_tree(release),
                     "The current runtime files do not match the restored reviewed commit.")
 
-    def validate_receipt(self, archive, receipt, units, active):
-        self.check_backup_paths(archive, receipt)
+    def validate_receipt(self, receipt, template, units, active, restic_proof):
         evidence = read_json(receipt)
         identity = evidence["release"]
         require(identity == self.identity(identity["commit"], identity["version"], active),
                 "The backup receipt is for another active release.")
-        require(evidence["archive_sha256"] == digest(archive), "The verified encrypted archive changed.")
+        require(evidence.get("restic") == restic_proof,
+                "The verified Restic repository, snapshot or layout does not match the receipt.")
+        require(evidence.get("record_template_sha256") == template.digest(),
+                "The release record template changed since the backup drill.")
         enabled = {name: unit.enabled for name, unit in units.items() if unit.fragment}
         require(evidence["enablement"] == enabled, "Boot enablement changed since the backup drill.")
         require(evidence["files"] == self.file_manifest(units),
                 "Installed configuration changed since the backup drill.")
-        metadata = None
-        if self.metadata.exists() or self.metadata.is_symlink():
-            metadata = digest(protected(self.metadata, private=True))
-        require(evidence["metadata_sha256"] == metadata,
-                "Installed release metadata no longer matches the backup drill.")
+        self.verify_record(template, identity)
         return identity
 
     def verify_baseline(self, units):
@@ -447,14 +579,18 @@ class Installation:
         self.start_release(old_release, backend, lan, units)
         self.verify_baseline(units)
 
-    def upgrade(self, git, sha, version, archive, receipt, lan_origin, preflight):
+    def upgrade(self, git, sha, version, restic, template, receipt, lan_origin, preflight):
+        self.check_backup_paths(receipt, *restic.input_files)
         units, backend, lan = self.baseline(lan_origin)
         old_target = os.readlink(self.current)
         old_release = self.active_release()
-        previous = self.validate_receipt(archive, receipt, units, old_release)
+        # Resolve the verified immutable snapshot before service downtime.
+        restic_proof = restic.verify_snapshot()
+        previous = self.validate_receipt(receipt, template, units, old_release, restic_proof)
         require(sha != previous["commit"], "The approved revision is already active.")
         self.verify_release(git, previous, old_release)
         identity = self.identity(sha, version, self.releases / f"v{version}-{sha[:12]}")
+        new_record = template.render(identity)
         candidate = Path(identity["target"])
         with tempfile.TemporaryDirectory(prefix=".stage-", dir=self.releases) as scratch:
             Path(scratch).chmod(0o755)
@@ -468,17 +604,16 @@ class Installation:
                 self.services.healthy(EDGE, lan)
             self.services.check_firewall(units[FIREWALL].active)
             self.verify_baseline(units)
-            self.validate_receipt(archive, receipt, units, old_release)
+            self.validate_receipt(receipt, template, units, old_release, restic_proof)
             require(os.readlink(self.current) == old_target, "The active release pointer changed during staging.")
             if preflight:
                 return
             if not candidate.exists():
                 staged.rename(candidate)
                 sync_directory(self.releases)
-        details = {**identity, "previous_commit": previous["commit"],
-                   "previous_target": str(old_release),
-                   "enablement": {name: unit.enabled for name, unit in units.items() if unit.fragment}}
-        prior_metadata = self.metadata.read_bytes() if self.metadata.exists() else None
+        old_record = self.metadata.read_bytes()
+        old_stat = self.metadata.stat()
+        record_permissions = {"mode": stat.S_IMODE(old_stat.st_mode), "group": old_stat.st_gid}
         publishing = False
         try:
             if lan:
@@ -488,20 +623,18 @@ class Installation:
             self.switch(candidate)
             self.start_release(candidate, backend, lan, units)
             self.verify_baseline(units)
-            self.validate_receipt(archive, receipt, units, old_release)
+            self.validate_receipt(receipt, template, units, old_release, restic_proof)
+            require(self.active_release() == candidate,
+                    "The active release pointer changed before publication.")
             publishing = True
-            write_json(self.metadata, details)
+            write_private(self.metadata, new_record, **record_permissions)
         except (Exception, KeyboardInterrupt):
             try:
                 try:
                     self.rollback(old_target, old_release, units, backend, lan)
                 finally:
                     if publishing and os.readlink(self.current) == old_target:
-                        if prior_metadata is None:
-                            self.metadata.unlink(missing_ok=True)
-                            sync_directory(self.config)
-                        else:
-                            write_private(self.metadata, prior_metadata)
+                        write_private(self.metadata, old_record, **record_permissions)
             except (Exception, KeyboardInterrupt):
                 raise UpgradeError("Activation and automatic rollback failed. Follow the manual rollback runbook.") from None
             raise UpgradeError("Activation failed. The previous release was restored and passed health checks.") from None
@@ -534,17 +667,30 @@ def main():
     parser.add_argument("--app-root", type=Path, default=Path("/opt/whitewater-mountain"))
     parser.add_argument("--config-dir", type=Path, default=Path("/etc/whitewater-mountain"))
     parser.add_argument("--unit-dir", type=Path, default=Path("/etc/systemd/system"))
-    parser.add_argument("--archive", type=Path, required=True, help="existing encrypted configuration backup")
+    parser.add_argument("--restic-snapshot", required=True, help="full ID of the existing System snapshot")
+    parser.add_argument("--restic-config-prefix", required=True, help="absolute Mountain config directory in snapshot")
+    parser.add_argument("--restic-unit-prefix", required=True, help="absolute staging directory for units in snapshot")
+    parser.add_argument("--restic-release-path", help="absolute snapshot path if release.txt is staged separately")
+    parser.add_argument("--restic-repository-file", type=Path, help="existing private Restic repository locator file")
+    parser.add_argument("--restic-password-file", type=Path, help="existing private Restic repository password file")
+    parser.add_argument("--rclone-config", type=Path, help="existing private Rclone config file if non-default")
+    parser.add_argument("--release-record-template", type=Path, required=True,
+                        help="protected template matching the installed release.txt")
     parser.add_argument("--receipt", type=Path, required=True, help="private backup verification receipt")
     commands = parser.add_subparsers(dest="command", required=True)
-    record = commands.add_parser("verify-backup", help="record a completed private decrypt-and-restore drill")
-    record.add_argument("--restored", type=Path, required=True, help="private scratch restore directory")
+    record = commands.add_parser("verify-backup", help="verify a private configuration backup restore")
+    record.add_argument("--active-sha", required=True, help="approved full Git SHA of the installed release")
+    record.add_argument("--active-version", required=True, help="reviewed version of the installed release")
     upgrade = commands.add_parser("upgrade", help="preflight or install the reviewed release")
     upgrade.add_argument("--sha", required=True, help="approved full Git commit SHA")
     upgrade.add_argument("--version", required=True, help="reviewed application version")
     upgrade.add_argument("--lan-origin", help="approved existing LAN origin, required when edge is active")
     upgrade.add_argument("--preflight", action="store_true", help="stage in scratch and check without activation")
     args = parser.parse_args()
+
+    def context_file(option, name):
+        value = os.environ.get(name)
+        return option or (Path(value) if value else None)
 
     def interrupted(signum, frame):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -556,14 +702,22 @@ def main():
     try:
         require(os.geteuid() == 0, "Run the reviewed utility with operator-authorized root access.")
         os.umask(0o077)
+        password_file = context_file(args.restic_password_file, "RESTIC_PASSWORD_FILE")
+        require(password_file is not None, "Supply the existing private Restic password file.")
+        restic = ResticBackup(args.restic_snapshot, args.restic_config_prefix, args.restic_unit_prefix,
+                              args.restic_release_path,
+                              context_file(args.restic_repository_file, "RESTIC_REPOSITORY_FILE"), password_file,
+                              context_file(args.rclone_config, "RCLONE_CONFIG"))
         install = Installation(args.app_root, args.config_dir, args.unit_dir, Services())
         git = GitRelease(args.repo)
         with install.lock():
+            install.check_backup_paths(args.receipt, *restic.input_files, args.release_record_template)
+            template = ReleaseRecordTemplate.read(args.release_record_template)
             if args.command == "verify-backup":
-                install.verify_backup(git, args.archive, args.restored, args.receipt)
+                install.verify_backup(git, restic, template, args.receipt, args.active_sha, args.active_version)
                 print("Backup verification receipt recorded.")
             else:
-                install.upgrade(git, args.sha, args.version, args.archive, args.receipt,
+                install.upgrade(git, args.sha, args.version, restic, template, args.receipt,
                                 args.lan_origin, args.preflight)
                 print("Release preflight passed." if args.preflight else "Reviewed release activated and verified.")
     except UpgradeError as exc:

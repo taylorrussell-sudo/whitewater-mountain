@@ -1,6 +1,12 @@
 # Changelog
 
-## v0.4.0 candidate
+## v0.4.1 candidate
+
+- Enable opt-in private display of all five official Whitewater stills under owner-confirmed verbal permission. Check the selected camera on entry, return, selection or manual refresh with a ten-minute per-camera interval. Preserve enlargement, last-good display, official links and simulation-only previews. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
+- Handle dashboard return in the Home Assistant iframe, reserve dock clearance and retain touch scrolling, phone layouts and themes. Document touch-operated top-level browsing and return for separate kiosk review. [Wall and mobile previews](review/v0.4.1/README.md) · [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
+- Selectively verify Mountain configuration and the existing `release.txt` recovery record from a mixed Restic System snapshot. Preserve immutable staged releases, atomic activation, bounded rollback checks and the existing Home Assistant framing exception through the rollback window. [Pi runbook](deploy/pi/README.md)
+
+## v0.4.0 (merged and deployed, owner reported)
 
 - Add a selectable gallery for five Whitewater resort positions using original synthetic stills. Include enlarged viewing and labeled loading, stale and unavailable states. Preserve official camera shortcuts and the licensed DriveBC junction still.
 - Add an optional fixture-only 15-minute browser refresh demo to the local preview. Recheck the five resort JPEGs and record why ordinary top-level viewing, direct image integration and provider page framing have different constraints. [Webcam assessment](review/v0.4.0/whitewater-webcam-research.md)

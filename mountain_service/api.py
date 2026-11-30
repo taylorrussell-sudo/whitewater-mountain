@@ -15,6 +15,7 @@ from .sources import DISABLED, NELSON_CS, RESORT_SNOW, RESORT_WEATHER, SOURCES
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD = ROOT / "index.html"
 LIVE_SCRIPT = Path(__file__).with_name("dashboard.js")
+WHITEWATER_WEBCAM_SOURCE = "https://webcams.skiwhitewater.com/webcams/"
 CAMERA_FIXTURES = {
     f"/mountain_service/camera_fixtures/{camera}.webp":
         ROOT / "mountain_service" / "camera_fixtures" / f"{camera}.webp"
@@ -150,12 +151,14 @@ def camera_view(db, enabled, frame, now):
 class LocalAPI(ThreadingHTTPServer):
     timeout = 0.5
 
-    def __init__(self, port, path, enabled, collector_failed, clock, collector=None, origins=()):
+    def __init__(self, port, path, enabled, collector_failed, clock, collector=None, origins=(), frame_origins=(),
+                 *, whitewater_webcams=False):
         self.path = path
         self.enabled = enabled
         self.collector_failed = collector_failed
         self.clock = clock
         self.collector = collector
+        self.whitewater_webcams = whitewater_webcams
         super().__init__(("127.0.0.1", port), Handler)
         port = self.server_port
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -163,6 +166,12 @@ class LocalAPI(ThreadingHTTPServer):
             hosts.update(("127.0.0.1", "localhost"))
         self.origins = {origin.split("://", 1)[1]: origin for origin in origins}
         self.origins.update((host, "http://" + host) for host in hosts)
+        self.frame_parents = {}
+        for origin, parent in frame_origins:
+            if origin not in self.origins.values():
+                self.server_close()
+                raise ValueError("The dashboard frame origin must be an approved listener origin")
+            self.frame_parents.setdefault(origin, set()).add(parent)
 
     def handle_error(self, request, client_address):
         logging.warning("HTTP request failed")
@@ -182,12 +191,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
+        frame_parents = ()
+        webcam_source = ""
+        if status == 200 and content_type == "text/html; charset=utf-8":
+            frame_parents = self.server.frame_parents.get(self.listener_origin(), ())
+            if self.server.whitewater_webcams:
+                webcam_source = " " + WHITEWATER_WEBCAM_SOURCE
+        if not frame_parents:
+            self.send_header("X-Frame-Options", "DENY")
+        frame_ancestors = " ".join(sorted(frame_parents)) if frame_parents else "'none'"
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; script-src 'self' 'unsafe-inline'; "
-                         "style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; "
-                         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+                         f"style-src 'unsafe-inline'; connect-src 'self'{webcam_source}; "
+                         f"img-src 'self'{webcam_source}; "
+                         f"frame-ancestors {frame_ancestors}; base-uri 'none'; form-action 'none'")
         if retry_in:
             self.send_header("Retry-After", str(retry_in))
         self.end_headers()
@@ -199,10 +217,13 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, status, payload, retry_in=0):
         self.send_content(status, store.encode(payload).encode(), "application/json; charset=utf-8", retry_in)
 
-    def is_allowed(self, require_origin=False):
+    def listener_origin(self):
         host = self.headers.get_all("Host")
+        return self.server.origins.get(host[0]) if host and len(host) == 1 else None
+
+    def is_allowed(self, require_origin=False):
         origin = self.headers.get_all("Origin")
-        allowed_origin = self.server.origins.get(host[0]) if host and len(host) == 1 else None
+        allowed_origin = self.listener_origin()
         return bool(allowed_origin and
                     (origin == [allowed_origin] or (origin is None and not require_origin)))
 
@@ -283,8 +304,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/dashboard.js":
             self.send_content(200, LIVE_SCRIPT.read_bytes(), "text/javascript; charset=utf-8")
             return
+        body = "<body data-live data-whitewater-webcams>" if self.server.whitewater_webcams else "<body data-live>"
         html = DASHBOARD.read_text(encoding="utf-8").replace(
-            '<body>', '<body data-live>', 1).replace(
+            '<body>', body, 1).replace(
             '</body>', '<script src="/dashboard.js"></script></body>', 1)
         self.send_content(200, html.encode(), "text/html; charset=utf-8")
 

@@ -195,8 +195,9 @@ class LiveDashboardTest(unittest.TestCase):
         lodge.focus()
         page.keyboard.press("Enter")
         expect(lodge).to_be_focused()
-        expect(page.locator('#camhero')).to_contain_text("Synthetic sample")
+        expect(page.locator('#camhero')).to_contain_text("Synthetic sample · No current conditions")
         expect(image).to_have_attribute("src", "mountain_service/camera_fixtures/lodge.webp")
+        expect(image).to_be_visible()
         expect(page.locator('#camlink a')).to_have_attribute(
             'href', 'https://webcams.skiwhitewater.com/webcams/lodge/current.jpg'
         )
@@ -216,11 +217,11 @@ class LiveDashboardTest(unittest.TestCase):
 
         page.locator('[data-tab="webcams"]').click()
         expect(page.locator("#road-camera img")).to_be_visible()
-        expect(page.locator("#cameragrid img")).to_have_count(2)
-        expect(page.locator("#cameragrid")).to_contain_text("Weather Stick")
+        expect(page.locator("#cameragrid img[src]")).to_have_count(2)
+        expect(page.locator("#cameragrid")).to_contain_text("Snow Plot")
         page.set_viewport_size({"width": 390, "height": 844})
         gallery_url = "https://whitewatermountainresort.com/webcams/"
-        gallery = page.get_by_role("link", name="Open Whitewater webcam gallery (new tab)")
+        gallery = page.get_by_role("link", name="Open Whitewater webcam gallery", exact=True)
         expect(gallery).to_have_attribute("href", gallery_url)
         self.assertGreaterEqual(gallery.bounding_box()["height"], 44)
         page.context.route(gallery_url, lambda route: route.fulfill(body="Official gallery fixture"))

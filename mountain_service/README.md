@@ -1,4 +1,4 @@
-# Private mountain weather service v0.4.0 (candidate)
+# Private mountain weather service v0.4.1 candidate
 
 The service requires Python 3.10+ on Linux and uses Python's standard library and SQLite. It listens on IPv4 loopback. Open the service URL for the private dashboard. Opening the repository’s static index directly runs the standalone simulation.
 
@@ -29,13 +29,15 @@ Forecast polls each use a single two-point request. With all products enabled, t
 
 Whitewater checks use fixed public URLs and the same bounded response handling as other adapters. No requests are made sooner than the source interval, including after transport errors and during manual batches. Shared provider spacing is at least 10 seconds, and provider blocks apply to both sources. These intervals cover the observed one-hour cache lifetime. Requests use the normal URLs without cache-busting.
 
-The five Whitewater resort views in the dashboard use bundled synthetic stills and keep the official camera links. They add no source keys, collector work or database entries. [Resort webcam review](../review/v0.4.0/whitewater-webcam-research.md)
+Set `MOUNTAIN_WHITEWATER_WEBCAMS=1` on the approved private installation to allow direct browser display of the five official Whitewater stills. This adds no source keys, collector work or database entries. The service adds the official camera path to the enabled dashboard document's image and connection CSP directives. An installed proxy override must permit it too. [Pi setup](../deploy/pi/README.md#whitewater-camera-stills) · [Resort webcam review](../review/v0.4.1/whitewater-webcam-research.md)
 
 The DriveBC camera uses one roughly 1 KiB metadata response and downloads a still only when the source time advances or there is no cached frame. A newer source time with identical image bytes leaves the prior image age in place. The JPEG is capped at 256 KiB and dimensions at 1920 × 1080. Provider stop and cooldown rules apply. Other camera failures wait for the normal interval. At 20-minute intervals, the measured 60 KiB stills use about 4.2 MiB/day of upstream image bandwidth if every check has a new frame. At the 15-minute manual minimum, the corresponding upper estimate is 5.6 MiB/day. These estimates exclude HTTP overhead. The browser reuses the same private, versioned still in Overview, Webcams and the enlarged view. See the source review for the difference between the feed update and the image watermark. [Camera validation](../DATA_SOURCES.md#webcam-validation-in-v0321)
 
 ## Local API v1
 
 Direct requests must address `127.0.0.1` or `localhost` at the bound port. For the reviewed private proxy, pass each canonical HTTP(S) origin with `--allow-origin`. The listener stays on loopback. The API compares the request's Host and any Origin with the configured browser origin and ignores forwarded identity headers. Dashboard assets and JSON use `Cache-Control: no-store`. Camera stills use private browser caching for up to five minutes. The service serves only the dashboard, its live script and the documented endpoints. The dashboard reads same-origin cached data on a timer. Network access requires separate approval and the proxy and access controls in the [Pi package](../deploy/pi/README.md).
+
+Dashboard documents deny framing by default. The optional `--allow-frame DASHBOARD_ORIGIN=HOME_ASSISTANT_ORIGIN` pair gives one approved dashboard origin a Home Assistant ancestor policy. The framing option grants no API access to the parent origin. [Pi setup](../deploy/pi/README.md#optional-home-assistant-iframe)
 
 - **`GET /`** serves the live dashboard using the same HTML as the static simulation. The service marks the page as private and includes the live script.
 - **`GET /v1/refresh`** returns the current manual batch’s phase, per-source outcomes, remaining cooldown seconds and `weather_budget` (`limit`, `remaining` and UTC `resets_at`). Phases are `idle`, `queued`, `running`, `complete`, and `failed` (interrupted batch). A completed batch can contain individual failures or skips.
