@@ -543,6 +543,18 @@ class UpgradeTests(unittest.TestCase):
                 with upgrade.system_backup_lock(lock, os.geteuid()):
                     self.fail("lock should be held")
 
+    def test_scheduled_snapshot_during_acceptance_cannot_recover_prior_release(self):
+        plan = self.config_plan({"config/service.env": self.env.read_bytes() + b"MOUNTAIN_WHITEWATER_WEBCAMS=1\n"})
+        self.perform(plan=plan)
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
+        self.capture_system()
+        self.install.reject()
+
+        with self.assertRaisesRegex(upgrade.BackupMismatch, "config/service.env"):
+            self.make_receipt(restic=replace(self.backup, snapshot="2" * 64))
+        self.make_receipt(restic=replace(self.backup, snapshot=None))
+        self.assertEqual(upgrade.read_json(self.receipt)["restic"]["snapshot_id"], "1" * 64)
+
     def test_malformed_verification_evidence_mid_activation_rolls_back(self):
         probe = self.services.healthy
 
@@ -570,6 +582,65 @@ class UpgradeTests(unittest.TestCase):
 
 
 class ProbeTests(unittest.TestCase):
+    def test_root_sticky_backup_lock_parent_does_not_relax_credential_checks(self):
+        with tempfile.TemporaryDirectory(dir=TEST_ROOT) as scratch:
+            lock_dir = Path(scratch) / "lock"
+            lock_dir.mkdir()
+            lock_dir.chmod(0o1777)
+            lock = lock_dir / "existing.lock"
+            lock.touch(mode=0o600)
+            original = lock.stat()
+            # Only UID metadata is simulated. The mode checks, safe opens,
+            # symlinks and contention run against real local inodes.
+            operator = os.geteuid() or 1000
+            owners = {lock_dir.stat().st_ino: 0, original.st_ino: 0}
+            native_fstat = os.fstat
+
+            def fstat_with_owners(fd):
+                result = native_fstat(fd)
+                if result.st_ino in owners:
+                    values = list(result)
+                    values[4] = owners[result.st_ino]
+                    return os.stat_result(values)
+                return result
+
+            with patch.object(upgrade.os, "fstat", side_effect=fstat_with_owners):
+                with upgrade.system_backup_lock(lock, operator):
+                    with self.assertRaisesRegex(upgrade.UpgradeError, "lock is held"):
+                        with upgrade.system_backup_lock(lock, operator):
+                            self.fail("the existing inode should already be locked")
+                self.assertEqual(lock.stat().st_ino, original.st_ino)
+                self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o600)
+                with self.assertRaisesRegex(upgrade.UpgradeError, "ancestor directory is unsafe"):
+                    upgrade.credential_bytes(lock, "Password file", operator, operator_owned=True)
+
+                for dir_uid, dir_mode, file_uid, file_mode, message in (
+                    (operator, 0o1777, 0, 0o600, "ancestor directory is unsafe"),
+                    (0, 0o0777, 0, 0o600, "ancestor directory is unsafe"),
+                    (0, 0o1777, operator, 0o600, "unsafe file owner"),
+                    (0, 0o1777, 0, 0o664, "unsafe file owner"),
+                    (0, 0o1777, 0, 0o644, "unsafe file owner"),
+                ):
+                    with self.subTest(dir_uid=dir_uid, dir_mode=oct(dir_mode),
+                                      file_uid=file_uid, file_mode=oct(file_mode)):
+                        owners[lock_dir.stat().st_ino] = dir_uid
+                        owners[original.st_ino] = file_uid
+                        lock_dir.chmod(dir_mode)
+                        lock.chmod(file_mode)
+                        with self.assertRaisesRegex(upgrade.UpgradeError, message):
+                            with upgrade.system_backup_lock(lock, operator):
+                                self.fail("an unsafe lock should not be acquired")
+
+                lock.chmod(0o600)
+                link = lock_dir / "symlink"
+                link.symlink_to(lock.name)
+                dir_link = lock_dir.with_name("dir-link")
+                dir_link.symlink_to(lock_dir, target_is_directory=True)
+                for link_path in (link, dir_link / lock.name):
+                    with self.assertRaisesRegex(upgrade.UpgradeError, "could not open"):
+                        with upgrade.system_backup_lock(link_path, operator):
+                            self.fail("a symlink should not be followed")
+
     def test_restic_refuses_nonregular_or_missing_paths_before_restore(self):
         snapshot = "1" * 64
         restic = upgrade.ResticBackup(snapshot, "/snapshot/config", "/snapshot/units", None,

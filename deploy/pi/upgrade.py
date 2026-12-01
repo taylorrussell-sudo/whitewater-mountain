@@ -141,25 +141,31 @@ def run(command, *, timeout, cwd=None, stdout=subprocess.PIPE, account=None, env
         raise UpgradeError(f"{operation} could not start.") from None
 
 
-def open_local(path, owners, label, *, writable=False):
+def open_local(path, owners, label, *, backup_lock=False):
     """Open an existing regular file by descriptor without following path symlinks."""
     require(path.is_absolute() and ".." not in path.parts, f"{label}: use an absolute local path.")
     directory = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    sticky_lock_parent = False
     try:
         for index, part in enumerate(path.parts[1:-1], start=1):
             child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
             os.close(directory)
             directory = child
             info = os.fstat(directory)
-            sticky_ancestor = (index < len(path.parts) - 2 and info.st_uid == 0
-                               and bool(info.st_mode & stat.S_ISVTX))
-            require(info.st_uid in owners | {0} and (not info.st_mode & 0o022 or sticky_ancestor),
+            root_sticky = info.st_uid == 0 and bool(info.st_mode & stat.S_ISVTX)
+            parent = index == len(path.parts) - 2
+            # A shared sticky directory protects a root-owned lock from
+            # operator replacement. Credentials still need a trusted parent.
+            sticky_lock_parent = parent and backup_lock and root_sticky and bool(info.st_mode & 0o022)
+            require(info.st_uid in owners | {0} and (not info.st_mode & 0o022
+                    or (root_sticky and not parent) or sticky_lock_parent),
                     f"{label}: an ancestor directory is unsafe.")
-        fd = os.open(path.name, (os.O_RDWR if writable else os.O_RDONLY) | os.O_NOFOLLOW | os.O_NONBLOCK,
+        fd = os.open(path.name, (os.O_RDWR if backup_lock else os.O_RDONLY) | os.O_NOFOLLOW | os.O_NONBLOCK,
                      dir_fd=directory)
         info = os.fstat(fd)
-        if not (stat.S_ISREG(info.st_mode) and info.st_uid in owners
-                and not info.st_mode & (0o022 if writable else 0o077)):
+        file_owners = {0} if sticky_lock_parent else owners
+        forbidden = 0o022 if backup_lock and not sticky_lock_parent else 0o077
+        if not (stat.S_ISREG(info.st_mode) and info.st_uid in file_owners and not info.st_mode & forbidden):
             os.close(fd)
             raise UpgradeError(f"{label}: unsafe file owner, type or permissions.")
         return fd
@@ -1044,7 +1050,7 @@ class QuietParser(argparse.ArgumentParser):
 @contextmanager
 def system_backup_lock(path, operator_uid):
     require(path is not None, "Supply the existing System backup flock path.")
-    fd = open_local(path, {os.geteuid(), operator_uid}, "Existing System backup lock", writable=True)
+    fd = open_local(path, {os.geteuid(), operator_uid}, "Existing System backup lock", backup_lock=True)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

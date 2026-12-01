@@ -2,7 +2,7 @@
 
 ## Deployment utility candidate
 
-- Support the existing mixed-ownership Restic and Rclone context, automatic System snapshot and path discovery, and bounded verification.
+- Support the existing mixed-ownership Restic and Rclone context, the root-owned backup lock in a sticky directory, automatic System snapshot and path discovery, and bounded verification.
 - Separate reviewed activation from physical acceptance and verified finalization. Journal pending deployments and allow scoped configuration changes with rollback. [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release)
 
 ## v0.4.1 (merged and deployed, owner reported)

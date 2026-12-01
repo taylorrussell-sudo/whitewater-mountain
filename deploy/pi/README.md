@@ -209,6 +209,8 @@ Use [upgrade.py](upgrade.py) for an existing healthy installation with a reviewe
 
 Confirm privately that the named System backup is an existing repeatable systemd oneshot using the same existing, stable `flock` file. Give the canonical local path to that lock. Jobs that share it must keep its inode in place. The Mountain release lock serializes commands independently. The upgrader checks the separate backup lock during verification, activation, rejection and final verification. During finalization it gives the existing service the opportunity to acquire its own lock. Keep the approved schedule and retention policy in use.
 
+The backup lock can be a root-owned, mode-0600 regular file in a root-owned sticky directory such as mode-1777 `/run/lock`. The exception applies only to opening the existing backup lock. Within that shared directory the tool requires a root-owned lock with private permissions and rejects symlinks. Give it the established path and let the existing service manage the lock's lifecycle.
+
 Keep this wrapper in private operator configuration. Values below are shell variables filled locally. The optional snapshot and exact layout flags go before the subcommand if needed.
 
 ```sh
@@ -243,6 +245,14 @@ run_mountain_upgrader() {
    Finalization rechecks the active release and configuration, updates `release.txt` atomically, runs the existing System backup service, and restores the allowed Mountain paths from the new snapshot to verify the record and configuration. It clears the pending state only after that verification and records the private result in `.last-finalized.json` under the app root. The previous immutable release and earlier snapshot remain available under existing retention.
 
 If finalization stops, the durable state retains both the previous and accepted records. The accepted record may already be installed. Retry the same command after the service is idle. It can verify a completed result without re-running the backup or redeploying. If several new matching-tag snapshots appeared, independently identify the intended result and use `finalize --result-snapshot FULL_ID`. If the backup produced an unusable snapshot, explicitly start a new attempt with `finalize --retry-backup` after diagnosis. The service wait defaults to 900 seconds with `--backup-timeout` available. A systemd job can outlive the command timeout. Check its state before recovery. Snapshots already created by existing jobs stay subject to existing retention. An interrupted approval never authorizes a new deployment.
+
+##### Choose a consistent recovery snapshot
+
+A scheduled System backup can run while physical acceptance is pending or after an interrupted activation releases its lock. Such a snapshot can contain the previous `release.txt` alongside candidate or partially applied configuration. A matching release record alone gives insufficient evidence that the configuration is consistent.
+
+- For a rejected or interrupted activation, use `status` and `reject` while the local journal is intact. If recovery requires Restic, select the full pre-activation snapshot ID under `restic.snapshot_id` in the private pending journal or in the previously verified receipt. If neither is available, use the last independently verified snapshot for the intended known-good release.
+- Restore the selected Mountain files into private scratch. Check that the record identifies the intended reviewed commit and that the complete configuration and unit set matches its known-good contents, ownership and modes. Recover the record and configuration from the same verified snapshot. If the recorded snapshot is unavailable, search the existing System history for another snapshot whose complete set passes those checks.
+- For an accepted release, use the verified snapshot ID in the private `.last-finalized.json` when it identifies that release. For interrupted finalization, wait for the backup service to go idle and let the pending finalization verify a result. Select an exact result ID if there are multiple new snapshots. Preserve the existing backup schedule and retention.
 
 ##### Reviewed configuration changes
 

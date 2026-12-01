@@ -17,7 +17,7 @@ Independent selective recovery used the existing encrypted System backup, with n
 
 Run the utility suite as the unprivileged checkout owner with Restic and Rclone available. It uses Debian 13 x86-64, synthetic files, scratch Git histories, an encrypted Restic repository through a local Rclone backend, and simulated systemd services. No production backup, credential, installation or service was accessed.
 
-The final development runs passed 32 upgrade tests, 32 service and Nginx tests, and 32 Chromium tests. The native Restic/Rclone integration ran with Restic 0.18 and Rclone 1.60 on the scratch host.
+The original candidate passed 32 upgrade tests, 32 service and Nginx tests, and 32 Chromium tests. The sticky-lock follow-up passed all 34 upgrade tests. The rerun included the native encrypted snapshot integration with Restic 0.18 and Rclone 1.60 on the scratch host. Service and browser code were outside the follow-up scope.
 
 ```sh
 RESTIC_PATH=/usr/bin/restic python -B -m unittest discover -s deploy/pi/tests -v
@@ -37,4 +37,8 @@ The earlier test attempts caught expectations tied to the old record-publication
 
 ## Pending Pi checks
 
-Verify the existing lock path and System service contract locally. The service must be a repeatable systemd oneshot that uses the same stable flock file and produces the configured System tag. Confirm that the reviewed credential paths are canonical and the Pi's `/run` is volatile. Then run the documented non-disruptive preflight with the actual timing and snapshot layout. Keep the manual deployment and rollback procedure available until a separately approved activation, physical acceptance and finalization run succeeds. [Pi runbook](README.md#one-command-activation-for-a-reviewed-release)
+The owner confirmed that the existing System backup service is a loaded, repeatable oneshot with `RemainAfterExit=no`, was inactive during the check, and uses an existing root-owned mode-0600 regular lock in a root-owned mode-1777 `/run/lock`. The Pi's `/run` is tmpfs. The operator can use the same lock path and backup service without configuration or permission changes.
+
+The sticky-parent regression uses real 1777 and 0600 modes and real inodes and lock contention, with the root UID simulated at the descriptor check. It rejects unsafe directory and file ownership, a writable non-sticky directory, a lock with group or other permissions, symlink paths, and credential access through the shared parent. A scheduled-snapshot regression verifies that the candidate configuration paired with the prior record during pending acceptance fails exact recovery of the prior release. Discovery then selects the verified pre-activation snapshot. [Snapshot recovery guidance](README.md#choose-a-consistent-recovery-snapshot)
+
+Run the documented non-disruptive production preflight against the existing credentials, timing and snapshot layout after approval. Keep the manual deployment and rollback procedure available until a separately approved activation, physical acceptance and finalization run succeeds. [Pi runbook](README.md#one-command-activation-for-a-reviewed-release)
