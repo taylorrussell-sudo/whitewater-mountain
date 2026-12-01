@@ -1,10 +1,12 @@
 """Exercise the release transaction against real scratch Git trees and simulated services."""
 
+from contextlib import nullcontext
 import hashlib
 import http.server
 import json
 from pathlib import Path
 import os
+import stat
 import shutil
 import subprocess
 import sys
@@ -18,6 +20,9 @@ from deploy.pi import upgrade
 from mountain_service import store
 
 
+TEST_ROOT = Path(__file__).resolve().parents[3]
+
+
 class SimulatedServices:
     def __init__(self, root, units):
         self.root = root
@@ -28,6 +33,16 @@ class SimulatedServices:
         self.failed_starts = set()
         self.interrupt = False
         self.fail_reset = False
+        self.backup_action = None
+        self.backup_busy = False
+
+    def backup_idle(self, name):
+        if self.backup_busy:
+            raise upgrade.UpgradeError("The System backup service is still running.")
+
+    def backup(self, name, timeout):
+        self.events.append(("backup", name))
+        self.backup_action()
 
     def units(self):
         return self.config.copy()
@@ -76,6 +91,13 @@ class SimulatedServices:
 
 
 class FixtureRestic(upgrade.ResticBackup):
+    def repository_id(self):
+        return "a" * 64
+
+    def snapshots(self):
+        parent = self.password_file.parent
+        return [{"id": "2" * 64}, {"id": "1" * 64}] if (parent / "result-ready").exists() else [{"id": "1" * 64}]
+
     def verify_snapshot(self):
         return {"repository_id": "a" * 64, "snapshot_id": self.snapshot, "config_prefix": self.config_prefix,
                 "unit_prefix": self.unit_prefix, "release_path": self.release_path}
@@ -85,13 +107,14 @@ class FixtureRestic(upgrade.ResticBackup):
             path = name.lstrip("/")
             destination = target / path
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(self.password_file.parent / "system-snapshot" / path, destination)
+            directory = "result-snapshot" if self.snapshot == "2" * 64 else "system-snapshot"
+            shutil.copy2(self.password_file.parent / directory / path, destination)
 
 
 @unittest.skipIf(os.geteuid() == 0, "run scratch integration tests as the unprivileged operator")
 class UpgradeTests(unittest.TestCase):
     def setUp(self):
-        private = tempfile.TemporaryDirectory()
+        private = tempfile.TemporaryDirectory(dir=TEST_ROOT)
         self.addCleanup(private.cleanup)
         self.work = Path(private.name)
         self.repo = self.directory("repo")
@@ -128,7 +151,7 @@ class UpgradeTests(unittest.TestCase):
         self.env.chmod(0o600)
         for name in ("nginx.conf", "proxy.conf", "firewall.nft"):
             (self.config / name).write_text("synthetic " + name + "\n")
-        (self.config / "firewall.nft").chmod(0o600)
+        (self.config / "firewall.nft").chmod(0o644)
         self.directory("etc/ingress")
         (self.config / "ingress/lan.conf").write_text("synthetic LAN policy")
         dropin_dir = self.directory(f"units/{upgrade.EDGE}.d")
@@ -189,10 +212,32 @@ class UpgradeTests(unittest.TestCase):
             self.install.verify_backup(self.release_io, restic or self.backup, template or self.template,
                                        self.receipt, self.initial, "0.3.4")
 
-    def perform(self, *, preflight=False, sha=None, version="0.4.0", lan="default", restic=None):
+    def perform(self, *, preflight=False, sha=None, version="0.4.0", lan="default", restic=None, plan=None):
         with self.install.lock():
             self.install.upgrade(self.release_io, sha or self.candidate, version, restic or self.backup,
-                                 self.template, self.receipt, self.lan if lan == "default" else lan, preflight)
+                                 self.template, self.receipt, self.lan if lan == "default" else lan, preflight, plan)
+
+    def capture_system(self):
+        for name, path in self.install.files(self.baseline).items():
+            destination = self.private_backup / "result-snapshot" / self.selected[name].lstrip("/")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+        (self.private_backup / "result-ready").touch()
+
+    def finalize(self, **kwargs):
+        with self.install.lock():
+            self.install.finalize(self.release_io, self.backup, self.template, "system-backup.service",
+                                  900, nullcontext, **kwargs)
+
+    def config_plan(self, changes):
+        entries = {}
+        for index, (target, content) in enumerate(changes.items()):
+            name = f"approved-{index}"
+            upgrade.write_private(self.private_backup / name, content)
+            entries[target] = {"source": name, "sha256": hashlib.sha256(content).hexdigest()}
+        plan = self.private_backup / "plan.json"
+        upgrade.write_json(plan, {"commit": self.candidate, "files": entries})
+        return plan
 
     def assert_preserved(self, *, activated=False):
         installed = self.install.file_manifest(self.baseline)
@@ -201,7 +246,7 @@ class UpgradeTests(unittest.TestCase):
         previous = before.pop("config/release.txt")
         self.assertEqual((record["mode"], record["group"]), (previous["mode"], previous["group"]))
         self.assertEqual(installed, before)
-        self.assertEqual(self.install.metadata.read_bytes(), self.new_record if activated else self.old_record)
+        self.assertEqual(self.install.metadata.read_bytes(), self.new_record if activated and not self.install.transaction() else self.old_record)
         self.assertFalse((self.config / "release.json").exists())
         self.assertEqual(self.services.units(), self.baseline)
         self.assertEqual(hashlib.sha256(self.db.read_bytes()).hexdigest(), self.db_before)
@@ -225,7 +270,8 @@ class UpgradeTests(unittest.TestCase):
         self.perform()
         self.assertTrue(self.old_release.is_dir())
         self.assertEqual(self.current.resolve(), self.new_release)
-        self.assertEqual(self.install.metadata.read_bytes(), self.new_record)
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
+        self.assertEqual(self.install.transaction()["phase"], "acceptance")
         actions = [event for event in self.services.events if event[0] in ("stop", "start")]
         self.assertEqual(actions, [("stop", upgrade.EDGE), ("stop", upgrade.APP),
                                    ("start", upgrade.APP), ("start", upgrade.EDGE)])
@@ -289,7 +335,8 @@ class UpgradeTests(unittest.TestCase):
         with patch.object(upgrade, "RESTIC_EXECUTABLE", executable), patch.dict(
             os.environ, {"RESTIC_REPOSITORY": locator, "RCLONE_CONFIG_PASS": ""}
         ):
-            self.make_receipt(restic=restic)
+            self.make_receipt(restic=replace(restic, snapshot=None, config_prefix=None, unit_prefix=None,
+                                             release_path=None))
             proof = upgrade.read_json(self.receipt)["restic"]
             self.assertEqual(proof["snapshot_id"], snapshot)
             self.assertRegex(proof["repository_id"], r"^[0-9a-f]{64}$")
@@ -297,10 +344,30 @@ class UpgradeTests(unittest.TestCase):
 
             self.perform(preflight=True, restic=restic)
             self.assert_not_activated()
-            with self.assertRaisesRegex(upgrade.UpgradeError, "Restic failed"):
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Restic cat snapshot.*failed"):
                 self.perform(restic=replace(restic, snapshot="2" * 64))
             self.assert_not_activated()
             self.perform(restic=restic)
+
+            lock = self.private_backup / "native-backup.lock"
+            lock.touch(mode=0o600)
+
+            def backup_lock():
+                return upgrade.system_backup_lock(lock, os.geteuid())
+
+            def run_system_job():
+                with backup_lock():
+                    for name, path in self.install.files(self.baseline).items():
+                        shutil.copy2(path, self.snapshot / self.selected[name].lstrip("/"))
+                    subprocess.check_output([*command, "backup", "--json", "--tag", "System", "."],
+                                            cwd=self.snapshot, timeout=25, env=environment)
+
+            self.services.backup_action = run_system_job
+            self.install.finalize(self.release_io, restic, self.template, "system-backup.service",
+                                  900, backup_lock)
+            result = upgrade.read_json(self.app / ".last-finalized.json")["restic"]
+            self.assertNotEqual(result["snapshot_id"], snapshot)
+            self.assertEqual(result["repository_id"], proof["repository_id"])
 
         self.assertEqual(self.current.resolve(), self.new_release)
         self.assert_preserved(activated=True)
@@ -350,19 +417,131 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(os.readlink(self.current), self.original_link)
         self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
 
-    def test_metadata_publication_failure_restores_exact_authoritative_record(self):
+    def test_finalization_publication_failure_is_retryable_without_redeployment(self):
+        self.perform()
+        self.services.backup_action = self.capture_system
+
         def fail_after_write(path, data, **permissions):
-            write_metadata(path, data, **permissions)
+            publish(path, data, **permissions)
             if data == self.new_record:
                 raise OSError("synthetic fsync error")
 
-        write_metadata = upgrade.write_private
+        publish = upgrade.write_private
         with patch.object(upgrade, "write_private", side_effect=fail_after_write):
-            with self.assertRaisesRegex(upgrade.UpgradeError, "previous release was restored"):
-                self.perform()
+            with self.assertRaises(OSError):
+                self.finalize()
+        self.assertEqual(self.install.transaction()["phase"], "finalizing")
+        self.assertEqual(self.install.metadata.read_bytes(), self.new_record)
+        events = list(self.services.events)
+        self.finalize()
+        self.assertIsNone(self.install.transaction())
+        self.assertEqual(self.current.resolve(), self.new_release)
+        self.assert_preserved(activated=True)
+        self.assertTrue((self.app / ".last-finalized.json").is_file())
+        self.assertFalse(any(action in ("start", "stop") for action, _ in self.services.events[len(events):]))
+
+    def test_pending_survives_new_process_and_reject_restores_config(self):
+        old_env = self.env.read_bytes()
+        proxy = self.config / "proxy.conf"
+        old_proxy = proxy.read_bytes()
+        plan = self.config_plan({"config/service.env": old_env + b"MOUNTAIN_WHITEWATER_WEBCAMS=1\n",
+                                 "config/proxy.conf": old_proxy + b"# reviewed fixture\n"})
+        self.perform(preflight=True, plan=plan)
+        self.assert_not_activated()
+        self.assertEqual(self.env.read_bytes(), old_env)
+        self.perform(plan=plan)
+        self.assertNotEqual(self.env.read_bytes(), old_env)
+        self.assertNotEqual(proxy.read_bytes(), old_proxy)
+        self.install = upgrade.Installation(self.app, self.config, self.unit_dir,
+                                            SimulatedServices(self.current, self.baseline.copy()))
+        self.assertEqual(self.install.transaction()["phase"], "acceptance")
+        with self.assertRaisesRegex(upgrade.UpgradeError, "deployment is pending"):
+            self.perform()
+        self.install.reject()
+        self.assertIsNone(self.install.transaction())
+        self.assertEqual(self.env.read_bytes(), old_env)
+        self.assertEqual(proxy.read_bytes(), old_proxy)
         self.assertEqual(os.readlink(self.current), self.original_link)
         self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
+
+    def test_config_start_failure_restores_settings_and_rejects_unsafe_plan(self):
+        original = self.env.read_bytes()
+        plan = self.config_plan({"config/service.env": original.replace(b"8765", b"8766")})
+        with self.assertRaisesRegex(upgrade.UpgradeError, "backend port"):
+            self.perform(plan=plan)
+        self.assert_not_activated()
+        plan = self.config_plan({"config/firewall.nft": b"unreviewed firewall"})
+        with self.assertRaisesRegex(upgrade.UpgradeError, "unsupported config target"):
+            self.perform(plan=plan)
+        self.assert_not_activated()
+        plan = self.config_plan({"config/service.env": original + b"MOUNTAIN_WHITEWATER_WEBCAMS=1\n"})
+        self.services.failed_starts.add((self.new_release, upgrade.EDGE))
+        with self.assertRaisesRegex(upgrade.UpgradeError, "previous release was restored"):
+            self.perform(plan=plan)
+        self.assertEqual(self.env.read_bytes(), original)
         self.assert_preserved()
+
+    def test_interrupted_activation_stays_pending_until_explicit_rejection(self):
+        class PowerLoss(BaseException):
+            pass
+
+        with patch.object(self.install, "start_release", side_effect=PowerLoss):
+            with self.assertRaises(PowerLoss):
+                self.perform()
+        self.assertEqual(self.install.transaction()["phase"], "activating")
+        with self.assertRaisesRegex(upgrade.UpgradeError, "interrupted activation"):
+            self.finalize()
+        self.install.reject()
+        self.assertIsNone(self.install.transaction())
+        self.assert_preserved()
+
+    def test_backup_failure_keeps_pending_and_retry_uses_completed_snapshot(self):
+        self.perform()
+
+        def interrupted_backup():
+            self.capture_system()
+            self.services.backup_busy = True
+            raise upgrade.UpgradeError("Synthetic backup timeout.")
+
+        self.services.backup_action = interrupted_backup
+        with self.assertRaisesRegex(upgrade.UpgradeError, "backup timeout"):
+            self.finalize()
+        self.assertEqual(self.install.transaction()["phase"], "finalizing")
+        with self.assertRaisesRegex(upgrade.UpgradeError, "still running"):
+            self.finalize()
+        self.services.backup_busy = False
+        self.finalize()
+        self.assertEqual(self.services.events.count(("backup", "system-backup.service")), 1)
+        self.assert_preserved(activated=True)
+
+    def test_ambiguous_finalization_requires_exact_new_snapshot(self):
+        self.perform()
+        self.services.backup_action = self.capture_system
+        known = FixtureRestic.snapshots
+
+        def overlapping(backup):
+            latest = known(backup)
+            return [{"id": "3" * 64}, *latest] if len(latest) == 2 else latest
+
+        with patch.object(FixtureRestic, "snapshots", overlapping):
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Resolve ambiguity"):
+                self.finalize()
+            with self.assertRaisesRegex(upgrade.UpgradeError, "outside this finalization"):
+                self.finalize(result_snapshot="1" * 64)
+            self.finalize(result_snapshot="2" * 64)
+        self.assertEqual(self.services.events.count(("backup", "system-backup.service")), 1)
+        self.assert_preserved(activated=True)
+
+    def test_backup_lock_uses_existing_inode_and_refuses_overlap(self):
+        lock = self.private_backup / "system.lock"
+        with self.assertRaisesRegex(upgrade.UpgradeError, "could not open"):
+            with upgrade.system_backup_lock(lock, os.geteuid()):
+                self.fail("missing lock should never be created")
+        lock.touch(mode=0o600)
+        with upgrade.system_backup_lock(lock, os.geteuid()):
+            with self.assertRaisesRegex(upgrade.UpgradeError, "lock is held"):
+                with upgrade.system_backup_lock(lock, os.geteuid()):
+                    self.fail("lock should be held")
 
     def test_malformed_verification_evidence_mid_activation_rolls_back(self):
         probe = self.services.healthy
@@ -425,17 +604,107 @@ class ProbeTests(unittest.TestCase):
                     command.assert_not_called()
 
     def test_restic_reuses_file_context_without_inheriting_other_environment(self):
-        restic = upgrade.ResticBackup("1" * 64, "/snapshot/config", "/snapshot/units", None,
-                                      Path("/unused/repository"), Path("/unused/password"), Path("/unused/rclone"))
-        with patch.dict(os.environ, {"RESTIC_PASSWORD_COMMAND": "unused", "RCLONE_CONFIG_PASS": "fixture"}), patch.object(
-            upgrade, "run", return_value=b"{}"
-        ) as runner:
-            restic.command("cat", "config")
-            command = runner.call_args.args[0]
-            self.assertIn("/unused/repository", command)
-            self.assertEqual(runner.call_args.kwargs["environment"]["RCLONE_CONFIG"], "/unused/rclone")
-            self.assertEqual(runner.call_args.kwargs["environment"]["RCLONE_CONFIG_PASS"], "fixture")
-            self.assertNotIn("RESTIC_PASSWORD_COMMAND", runner.call_args.kwargs["environment"])
+        with tempfile.TemporaryDirectory(dir=TEST_ROOT) as scratch:
+            password, repository, rclone = (Path(scratch) / file for file in ("password", "repository", "rclone"))
+            for file in (password, repository, rclone):
+                upgrade.write_private(file, b"test context")
+            restic = upgrade.ResticBackup("1" * 64, "/snapshot/config", "/snapshot/units", None,
+                                          repository, password, rclone)
+            captured = {}
+
+            def inspect(command, **kwargs):
+                staged = Path(kwargs["environment"]["RCLONE_CONFIG"])
+                self.assertEqual(staged.read_bytes(), b"test context")
+                self.assertEqual(stat.S_IMODE(staged.stat().st_mode), 0o600)
+                self.assertNotIn(str(rclone), command)
+                self.assertNotIn(str(repository), command)
+                captured["parent"] = staged.parent
+                captured.update(kwargs)
+                return b"{}"
+
+            with patch.dict(os.environ, {"RESTIC_PASSWORD_COMMAND": "unused", "RCLONE_CONFIG_PASS": "fixture"}), patch.object(
+                upgrade, "run", side_effect=inspect
+            ):
+                restic.command("cat", "config")
+            self.assertEqual(captured["timeout"], 120)
+            self.assertEqual(captured["environment"]["RCLONE_CONFIG_PASS"], "fixture")
+            self.assertNotIn("RESTIC_PASSWORD_COMMAND", captured["environment"])
+            self.assertFalse(captured["parent"].exists())
+            self.assertEqual(rclone.read_bytes(), b"test context")
+
+    def test_credential_owner_type_checks_use_open_descriptors(self):
+        with tempfile.TemporaryDirectory(dir=TEST_ROOT) as scratch:
+            path = Path(scratch) / "test-credential"
+            upgrade.write_private(path, b"fixture credential")
+            native_fstat = os.fstat
+            uid = os.geteuid()
+            operator = uid + 1
+            inode = path.stat().st_ino
+
+            def owner(file):
+                result = native_fstat(file)
+                if result.st_ino != inode:
+                    return result
+                values = list(result)
+                values[4] = operator
+                return os.stat_result(values)
+
+            with patch.object(upgrade.os, "fstat", side_effect=owner):
+                self.assertEqual(upgrade.credential_bytes(path, "Password file", operator, operator_owned=True),
+                                 b"fixture credential")
+                with self.assertRaisesRegex(upgrade.UpgradeError, "root ownership"):
+                    upgrade.credential_bytes(path, "Rclone config", operator)
+            link = path.with_name("link")
+            link.symlink_to(path)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "could not open"):
+                upgrade.credential_bytes(link, "Password file", uid, operator_owned=True)
+            path.chmod(0o644)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "unsafe file"):
+                upgrade.credential_bytes(path, "Password file", uid, operator_owned=True)
+
+    def test_command_failure_and_timeout_have_distinct_redacted_diagnostics(self):
+        with self.assertRaisesRegex(upgrade.UpgradeError, r"Listing timed out after 1 seconds[.]"):
+            upgrade.run(["/bin/sleep", "10"], timeout=1, operation="Listing")
+        with self.assertRaisesRegex(upgrade.UpgradeError, r"Listing failed [(]exit 7[)][.]") as error:
+            upgrade.run(["/bin/sh", "-c", "echo private-fixture >&2; exit 7"], timeout=2, operation="Listing")
+        self.assertNotIn("private-fixture", str(error.exception))
+
+    def test_snapshot_path_discovery_fails_safely_on_missing_or_ambiguous_matches(self):
+        files = {"config/service.env": {}, "config/nginx.conf": {}, "config/release.txt": {},
+                 "units/whitewater-mountain.service": {}}
+        restic = upgrade.ResticBackup("1" * 64, None, None, None, None, Path("/unused/password"))
+        paths = ["/synthetic/config/service.env", "/synthetic/config/nginx.conf",
+                 "/synthetic/records/release.txt", "/synthetic/units/whitewater-mountain.service"]
+
+        def discover(entries):
+            with patch.object(upgrade.ResticBackup, "listing",
+                              return_value=[{"type": "file", "path": path} for path in entries]):
+                return restic.discover_paths(files)
+
+        found = discover(paths)
+        self.assertEqual(found.config_prefix, "/synthetic/config")
+        self.assertEqual(found.unit_prefix, "/synthetic/units")
+        self.assertEqual(found.release_path, "/synthetic/records/release.txt")
+        with self.assertRaisesRegex(upgrade.UpgradeError, "missing the Mountain config"):
+            discover(paths[1:])
+        with self.assertRaisesRegex(upgrade.UpgradeError, "ambiguous Mountain config"):
+            discover(paths + ["/extra/service.env", "/extra/nginx.conf"])
+
+    def test_restic_restore_uses_its_own_configurable_budget(self):
+        snapshot = "1" * 64
+        file = "/fixture/release.txt"
+        restic = upgrade.ResticBackup(snapshot, "/fixture", "/fixture", None,
+                                      None, Path("/unused/password"))
+        listing = b'\n'.join(json.dumps(node).encode() for node in (
+            {"id": snapshot}, {"path": file, "type": "file", "size": 12}
+        ))
+        for candidate, seconds in ((restic, 300), (replace(restic, restore_timeout=460), 460)):
+            with patch.object(upgrade.ResticBackup, "command", side_effect=[listing, None]) as command:
+                candidate.restore_configuration(Path("/unused/restore"),
+                                                {"config/release.txt": file},
+                                                {"config/release.txt": {"size": 12}})
+                self.assertEqual(command.call_args.kwargs["timeout"], seconds)
+                self.assertIn(f"--include={file}", command.call_args.args)
 
     @unittest.skipUnless(shutil.which("curl"), "curl required for loopback HTTP probe")
     def test_health_checks_require_200_and_expected_body_without_redirects(self):

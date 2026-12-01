@@ -1,6 +1,8 @@
 # Development backlog
 
 ## Next
+
+- [ ] Independently review and run the reusable deployment utility’s non-disruptive Pi preflight with the existing System backup lock, service and credentials. v0.4.1 is operational and accepted. [Validation evidence](deploy/pi/upgrade-validation.md)
 - [x] Publish unchanged v0.1 demo for family review; GitHub Pages deployment succeeded and user confirmed website loads.
 - [ ] Complete physical-device acceptance checks and family design feedback; Chromium desktop and narrow viewport checks were performed during the baseline audit.
 - [x] Codex read-only baseline audit completed and independently reviewed; [timestamped report](handoffs/2026-11-26_0845_baseline-audit.md). Browser tests reported by Codex, not independently rerun.
@@ -28,7 +30,7 @@
 - [x] Implement opt-in browser display for the five official Whitewater stills under owner-confirmed verbal permission. Verify JPEG display and conditional refresh in Chromium development tests. [Webcam review](review/v0.4.1/whitewater-webcam-research.md)
 - [ ] Verify the installed webcam CSP and touch workflow on the private Pi after approval. Confirm capture-clock semantics and seasonal availability if the provider supplies evidence. Obtain written confirmation if the owner pursues it. [Device acceptance](review/v0.4.1/acceptance.md)
 - [ ] Complete targeted v0.4.0 System snapshot restore verification and reboot acceptance. Keep the established manual upgrade and rollback procedure available. [Pi acceptance](review/v0.4.1/acceptance.md)
-- [ ] Independently review the revised v0.4.1 candidate and wall/mobile previews. Verify the selected Mountain paths and recovery record in the existing System snapshot, wall and phone usability, and the authorized iframe exception before an approved upgrade. [Candidate review](review/v0.4.1/README.md)
+- [x] The owner reports v0.4.1 deployed and accepted for normal use. Independently restored the selected Mountain files and matched their installed contents, ownership and permissions. [Deployment utility follow-up](deploy/pi/upgrade-validation.md)
 - [ ] Review the proposed touch-only external viewer and return flow with the Pi kiosk owner. Approve any launcher or Home Assistant change separately. [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
 - [ ] Validate Nordic and DriveBC road reports and Avalanche Canada region/API and expiry semantics before enabling real ratings. Family/physical-device acceptance and wall navigation integration.
 

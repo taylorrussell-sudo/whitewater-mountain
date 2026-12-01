@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.4.1 candidate
+## Deployment utility candidate
+
+- Support the existing mixed-ownership Restic and Rclone context, automatic System snapshot and path discovery, and bounded verification.
+- Separate reviewed activation from physical acceptance and verified finalization. Journal pending deployments and allow scoped configuration changes with rollback. [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release)
+
+## v0.4.1 (merged and deployed, owner reported)
 
 - Enable opt-in private display of all five official Whitewater stills under owner-confirmed verbal permission. Check the selected camera on entry, return, selection or manual refresh with a ten-minute per-camera interval. Preserve enlargement, last-good display, official links and simulation-only previews. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
 - Handle dashboard return in the Home Assistant iframe, reserve dock clearance and retain touch scrolling, phone layouts and themes. Document touch-operated top-level browsing and return for separate kiosk review. [Wall and mobile previews](review/v0.4.1/README.md) · [Wall navigation proposal](deploy/pi/wall-external-viewing.md)
