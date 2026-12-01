@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Whitewater Mountain v0.4.1 authorized webcam integration](2026-11-29_1442_v0-4-1-authorized-webcams.md)
+[System backup lock compatibility](2026-12-01_0517_system-backup-lock.md)

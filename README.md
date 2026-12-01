@@ -39,7 +39,7 @@ The intended architecture is a lightweight local service with independent server
 
 ## Next steps
 
-The owner reports that v0.4.0 is operational in the private Home Assistant wall iframe. Its targeted backup restore and reboot acceptance are outstanding. The revised v0.4.1 candidate requires independent review. Keep the proven manual upgrade and rollback procedure while the existing System snapshot layout, recovery record and production Restic context are being verified. [Pi acceptance](review/v0.4.1/acceptance.md) · [Data source validation](DATA_SOURCES.md)
+The owner reports that v0.4.1 is operational and accepted for normal use. The reusable upgrader is a separate candidate that preserves the current System backup and adds pending physical acceptance and verified finalization. Its production preflight and full workflow require independent review. [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release) · [Validation evidence](deploy/pi/upgrade-validation.md)
 
 ## Logic
 In the static dashboard’s six scenarios, simulated daily snow totals are distributed uniformly over hourly bins for illustrative rolling 24-hour forecast windows (starts 0–48 hours inclusive). Actual alerts use the last 24h; forecast alerts use the maximum 24h total ending within 72h. Values are illustrative, not a calibrated forecast. Real data needs hourly timing, model provenance and validation. Alert levels: 0–4, 5–9, 10–14, 15–24, 25–39, 40+ cm. A qualitative powder interpretation is scenario-defined rather than a numerical scientific score. No safety rating is computed from powder conditions.

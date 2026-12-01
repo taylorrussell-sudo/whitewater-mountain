@@ -1,6 +1,6 @@
 # Private Raspberry Pi installation
 
-The owner reports that production v0.4.0 is running at `ee0f271d1226459e3a48583e659bf13323003474` in a fullscreen Home Assistant wall interface. v0.4.1 is a development candidate. The target is a Raspberry Pi 5 with 4 GB RAM, NVMe, Raspberry Pi OS (Debian 13, ARM64), and a 1920 × 1080 Chromium touchscreen. Follow these stages after the owner approves the exact release and a maintenance window.
+The owner reports that production v0.4.1 is operational and accepted for normal use. The reusable deployment utility is a separate review candidate. The target is a Raspberry Pi 5 with 4 GB RAM, NVMe, Raspberry Pi OS (Debian 13, ARM64), and a 1920 × 1080 Chromium touchscreen. Follow these stages after the owner approves the exact release and a maintenance window.
 
 The Python service binds to IPv4 loopback. An optional dedicated, unprivileged Nginx instance provides trusted household LAN access. It can also receive traffic on a second loopback port from authenticated Tailscale Serve. There is no public ingress. The wall browser can use the direct loopback URL on the Pi. Keep the standalone simulation and existing simulated GitHub Pages preview until private operation is verified and the owner separately approves Pages retirement.
 
@@ -175,19 +175,15 @@ Mountain's backup exclusions cover reproducible application code and release tre
 
 ### Selective System recovery for the upgrader
 
-Use the existing System job and select its exact full 64-character snapshot ID privately. In the established root recovery context, use Restic's snapshot listing and `ls` to identify the Mountain paths inside that snapshot. The tool accepts two literal absolute snapshot prefixes, one for the installed Mountain configuration hierarchy and one for installed unit files and their drop-ins. They can refer to existing staging directories anywhere in the snapshot. Supply `--restic-release-path` if the recovery record is staged separately. All paths select exact files. The tool confirms the listed files, restores only those files to a private temporary directory, and checks their bytes, modes and group ownership against the installed state. Other System material and the other backup categories stay in the repository. [Restic restore documentation](https://restic.readthedocs.io/en/stable/050_restore.html)
+The tool checks up to the five newest snapshots with the existing System tag and selects the first that restores the exact installed Mountain files. It infers the config and unit prefixes from the full required filename sets and prefers a `release.txt` alongside the installed configuration. Missing layouts and content mismatches can advance discovery. Ambiguous paths stop it. Use `--restic-system-tag` for the existing case-sensitive tag, `--restic-snapshot` for an exact full snapshot ID, and `--restic-config-prefix`, `--restic-unit-prefix` or `--restic-release-path` for ambiguous staging paths. Prefixes and overrides are literal absolute paths inside the archive. Restic restores and verifies only the chosen files in private scratch. [Restic restore documentation](https://restic.readthedocs.io/en/stable/050_restore.html)
 
-Use the trusted `/usr/bin/restic` and standard Rclone executable with the existing root-owned private credential files. The upgrader accepts an established `RESTIC_REPOSITORY` locator or `RESTIC_REPOSITORY_FILE` and `RESTIC_PASSWORD_FILE`. It also accepts `RCLONE_CONFIG` for an existing non-default config and `RCLONE_CONFIG_PASS` if already made available by the approved root context. The example in section 7 passes explicit paths to the installed files. Keep values and repository details private. If the established context relies on a password command, a custom Rclone option or a different execution account, use the manual procedure until that context can be reviewed.
+Use the installed Restic and Rclone executables. A mode-0600 Restic password file may belong to root or the verified unprivileged checkout owner. The Rclone config and an optional explicit repository locator file must remain root-owned and private. They may be under the trusted operator's private directory. File access uses verified descriptors and rejects symlinks, unsafe ancestors and unexpected file owners. The tool stages the vetted credential bytes in a short-lived root-only directory under the Pi's volatile `/run`. Rclone token rewrites during verification affect only that copy. The original files and permissions stay in place, and the existing service uses its normal credential context when it runs. A force-kill can leave private scratch under `/run` until reboot. After confirming no operation is running, remove any abandoned scratch privately.
 
-For automated activation, provide a root-owned mode-0600 literal template outside installed Mountain paths. It must contain `{{commit}}` for the full reviewed Git SHA. It may contain `{{version}}` for the CLI version and `{{target}}` for the absolute immutable release target. Preserve the existing record's literal text, whitespace and line endings. The installed and restored record must match the template rendering byte for byte. This deliberately narrow format requires review if the record also includes a short SHA, changing date or another field the tool cannot update. It updates the same `release.txt` only after successful activation. Keep the reviewed template and receipt in private maintenance storage.
+The upgrader accepts the established `RESTIC_REPOSITORY` locator or `RESTIC_REPOSITORY_FILE`, `RESTIC_PASSWORD_FILE`, `RCLONE_CONFIG` and, for a preapproved root context, optional `RCLONE_CONFIG_PASS`. Keep all values local. Metadata and listing commands default to 120 seconds each, and verified restore defaults to 300 seconds. Adjust with `--metadata-timeout` or `--restore-timeout` as needed. Command timeouts and exit failures are reported separately. Restic subprocess output, locator details and credential values are suppressed.
 
-Confirm these non-sensitive compatibility details locally before relying on automation.
+Provide a root-owned mode-0600 recovery template outside installed Mountain paths. It must contain `{{commit}}` for the full reviewed Git SHA. It may contain `{{version}}` and `{{target}}`. Preserve the installed record's literal text, whitespace and line endings. For layouts without a version placeholder, pass `--active-version` during deployment. The installed and restored record must match byte for byte. Finalization updates the existing `release.txt` after acceptance.
 
-- Identify the two in-snapshot directory prefixes, any separate `release.txt` path, and whether staged filenames, modes and ownership match the installed files. Redacted paths and a representative tree of filenames are sufficient for review.
-- Provide the field names and structure of a redacted `release.txt`, including which values change at upgrade. Keep private identifiers and actual path values local.
-- Identify the existing Restic/Rclone invocation mechanism, execution account and configuration option or environment-variable names. Keep credentials, remote names, repository URLs and snapshot IDs in the private operation.
-
-The automated recovery path was exercised with Restic 0.18 and a local Rclone backend on a synthetic mixed snapshot. The household snapshot layout, record format and Google Drive context require local verification. Use the proven manual deployment and rollback procedure until those checks pass.
+The owner verified selective recovery against the existing encrypted System backup on the Pi. The previous utility failed before generating a valid receipt. This revision has development validation only. Keep the proven manual procedure available while reviewing the actual lock, oneshot service and non-disruptive Pi preflight. [Validation evidence](upgrade-validation.md)
 
 ### Optional SQLite recovery drill
 
@@ -209,36 +205,72 @@ Follow the source windows for stored data and backups. The live cache keeps fore
 
 #### One-command activation for a reviewed release
 
-Use [upgrade.py](upgrade.py) for an existing, healthy installation with a reviewed backward-compatible SQLite release. The tool stages only `index.html`, `mountain_service/` and `poc/` from the approved commit. This path supports the standard app and unit names above, an operator-owned Git checkout containing both reviewed commits, and owner-controlled installation and private backup directories. Supply alternate app, config or unit directories only if already installed at those locations. The runtime files of the active release must match its reviewed Git tree. The existing `service.env` uses the assignments shown in the example, and an active edge requires its existing approved RFC 1918 IPv4 HTTP origin in `MOUNTAIN_EDGE_ARGS`. Keep the console available and record the current pointer and boot settings in the private operations handoff.
+Use [upgrade.py](upgrade.py) for an existing healthy installation with a reviewed backward-compatible SQLite release. The operator-owned Git checkout must contain both reviewed commits. The tool verifies the full approved SHA, archived runtime tree and CLI version, stages the immutable release, checks the running services, and verifies applicable System recovery before any service downtime.
 
-1. Review the [selective System recovery inputs](#selective-system-recovery-for-the-upgrader) and keep the approved fallback procedure available. Use a root-only receipt with an absolute path in a mode-0700 directory outside the installed app, configuration and units. Run the utility from a trusted checkout after verifying the release approval and the utility's review. The utility uses the checkout's unprivileged owner account for Git commands and the staged CLI version check.
+Confirm privately that the named System backup is an existing repeatable systemd oneshot using the same existing, stable `flock` file. Give the canonical local path to that lock. Jobs that share it must keep its inode in place. The Mountain release lock serializes commands independently. The upgrader checks the separate backup lock during verification, activation, rejection and final verification. During finalization it gives the existing service the opportunity to acquire its own lock. Keep the approved schedule and retention policy in use.
 
-2. Verify the existing System snapshot with the active release's reviewed SHA and CLI version. The receipt binds the repository and snapshot IDs, selected layout, template, verified installed file manifest, release identity and current boot enablement. The receipt is verification evidence for that release. The installed `release.txt` remains the authoritative recovery record. Use the existing private credential files and omit `--rclone-config` if the default works for the approved root context. Append `--restic-release-path "$RECORD_SNAPSHOT_PATH"` to the common flags if the snapshot stores the record separately.
+The backup lock can be a root-owned, mode-0600 regular file in a root-owned sticky directory such as mode-1777 `/run/lock`. The exception applies only to opening the existing backup lock. Within that shared directory the tool requires a root-owned lock with private permissions and rejects symlinks. Give it the established path and let the existing service manage the lock's lifecycle.
 
-   ```sh
-   run_mountain_upgrader() {
-       sudo /usr/bin/python3 -IB "$TRUSTED_UPGRADER" \
-           --repo "$CHECKOUT" --receipt "$BACKUP_RECEIPT" --restic-snapshot "$SNAPSHOT_ID" \
-           --restic-config-prefix "$CONFIG_SNAPSHOT_PREFIX" --restic-unit-prefix "$UNIT_SNAPSHOT_PREFIX" \
-           --release-record-template "$RELEASE_RECORD_TEMPLATE" \
-           --restic-repository-file "$RESTIC_REPOSITORY_FILE" --restic-password-file "$RESTIC_PASSWORD_FILE" \
-           --rclone-config "$RCLONE_CONFIG_FILE" "$@"
-   }
-   run_mountain_upgrader verify-backup --active-sha "$ACTIVE_SHA" --active-version "$ACTIVE_VERSION"
-   ```
+Keep this wrapper in private operator configuration. Values below are shell variables filled locally. The optional snapshot and exact layout flags go before the subcommand if needed.
 
-3. Run the release command once with `--preflight`. This checks the current release and verified snapshot, stages the reviewed SHA in scratch under the release directory, verifies the files and CLI version, and checks the running backend and active LAN edge. Then run the same command without `--preflight` in the approved window. Omit `--lan-origin` if the edge was intentionally stopped. The tool resolves the verified repository and snapshot before downtime and uses the receipt and installed state during activation.
+```sh
+run_mountain_upgrader() {
+    sudo /usr/bin/python3 -IB "$TRUSTED_UPGRADER" \
+        --repo "$CHECKOUT" --backup-lock "$SYSTEM_BACKUP_LOCK" --backup-service "$SYSTEM_BACKUP_SERVICE" \
+        --release-record-template "$RELEASE_RECORD_TEMPLATE" --restic-system-tag "$SYSTEM_TAG" \
+        --restic-repository-file "$RESTIC_REPOSITORY_FILE" --restic-password-file "$RESTIC_PASSWORD_FILE" \
+        --rclone-config "$RCLONE_CONFIG_FILE" "$@"
+}
+```
+
+1. For the first approved use or an installation change, run the deployment command below with `--preflight` appended. It performs the recovery and staging checks without stopping services, changing the active pointer or writing a pending deployment. A persistent verification receipt is optional. Use `--receipt` with an approved private path if one is needed, or use the standalone `verify-backup` command.
+
+2. Deploy the exact approved commit. Omit `--lan-origin` for an intentionally inactive edge. If the recovery template omits version, give the installed version with `--active-version`. The command verifies the prior release and applicable System snapshot as part of the same operation.
 
    ```sh
    run_mountain_upgrader upgrade --sha "$APPROVED_SHA" --version "$APPROVED_VERSION" \
-       --lan-origin "$LAN_ORIGIN" --preflight
+       --lan-origin "$LAN_ORIGIN"
    ```
 
-   The activation retains the known-good release and serializes release operations. It stops the active edge and backend, confirms the backend is stopped, switches `current` atomically, and probes the backend and active LAN edge with bounded GET requests. It verifies that the running backend uses the selected release directory, checks the existing Mountain firewall when active, and atomically updates the existing `release.txt` with its original mode and group only after success. Configuration, source flags, units, boot settings and the SQLite database path carry forward. It reports fixed messages without displaying paths, service configuration or subprocess output. On failure it restores the previous pointer and runtime state, rechecks health and restores the exact old record if publication started. A verified failed activation can be retried after diagnosis using the same approved SHA and receipt. Retained staged releases are reused only if their file contents still match.
+   The utility writes a root-private durable transaction before stopping services. It applies reviewed config changes only while the app and active edge are stopped, atomically switches `current`, and checks both readiness endpoints and the firewall state. On an activation error or ordinary interrupt, it attempts automatic rollback. On success, it leaves the previous release and `release.txt` in place and displays that physical acceptance is pending. A second deployment is blocked while that state exists.
 
-4. Repeat the physical and network gates in section 8, including the allowed household client and an out-of-scope client. Verify the real phone, wall, boot and optional private remote access. After acceptance, verify the new record and configuration in the next approved System backup and keep the pre-upgrade snapshot and release through the rollback window. A new candidate needs a receipt verified against the then-active release.
+3. At the physical wall, check that the intended Home Assistant view loads, navigation and touch work, and the active private iframe and data sources match the approved configuration. Check an allowed LAN client and the expected denial from an out-of-scope client. If the operator rejects the deployment, run `run_mountain_upgrader reject`. This restores the previous pointer, exact configuration and recovery record and rechecks readiness. If a reboot or uncatchable kill interrupts activation, use `run_mountain_upgrader status` and reject the incomplete activation. An already activated pending deployment can be accepted after rechecking physical operation. Leave the journal in place if recovery fails.
 
-Prefer the proven manual procedure until the installed System snapshot layout, credential context and record have passed a private restore drill and review. Use that procedure for unsupported layouts and reviewed SQLite migration or restore work. If activation reports rollback failure, the host loses power, or the utility is force-killed, inspect the private pointer, release record and service state locally before any retry. Restore the previously recorded target and verify health and isolation. Pointer and record replacement are distinct operations, so an uncatchable interruption can leave them out of sync.
+4. After physical acceptance, finalize once.
+
+   ```sh
+   run_mountain_upgrader finalize
+   ```
+
+   Finalization rechecks the active release and configuration, updates `release.txt` atomically, runs the existing System backup service, and restores the allowed Mountain paths from the new snapshot to verify the record and configuration. It clears the pending state only after that verification and records the private result in `.last-finalized.json` under the app root. The previous immutable release and earlier snapshot remain available under existing retention.
+
+If finalization stops, the durable state retains both the previous and accepted records. The accepted record may already be installed. Retry the same command after the service is idle. It can verify a completed result without re-running the backup or redeploying. If several new matching-tag snapshots appeared, independently identify the intended result and use `finalize --result-snapshot FULL_ID`. If the backup produced an unusable snapshot, explicitly start a new attempt with `finalize --retry-backup` after diagnosis. The service wait defaults to 900 seconds with `--backup-timeout` available. A systemd job can outlive the command timeout. Check its state before recovery. Snapshots already created by existing jobs stay subject to existing retention. An interrupted approval never authorizes a new deployment.
+
+##### Choose a consistent recovery snapshot
+
+A scheduled System backup can run while physical acceptance is pending or after an interrupted activation releases its lock. Such a snapshot can contain the previous `release.txt` alongside candidate or partially applied configuration. A matching release record alone gives insufficient evidence that the configuration is consistent.
+
+- For a rejected or interrupted activation, use `status` and `reject` while the local journal is intact. If recovery requires Restic, select the full pre-activation snapshot ID under `restic.snapshot_id` in the private pending journal or in the previously verified receipt. If neither is available, use the last independently verified snapshot for the intended known-good release.
+- Restore the selected Mountain files into private scratch. Check that the record identifies the intended reviewed commit and that the complete configuration and unit set matches its known-good contents, ownership and modes. Recover the record and configuration from the same verified snapshot. If the recorded snapshot is unavailable, search the existing System history for another snapshot whose complete set passes those checks.
+- For an accepted release, use the verified snapshot ID in the private `.last-finalized.json` when it identifies that release. For interrupted finalization, wait for the backup service to go idle and let the pending finalization verify a result. Select an exact result ID if there are multiple new snapshots. Preserve the existing backup schedule and retention.
+
+##### Reviewed configuration changes
+
+Use `upgrade --config-plan "$PRIVATE_PLAN"` when the reviewed release also changes the existing environment or ingress. The private root-owned mode-0600 JSON file names the approved full SHA and maps an existing target to a mode-0600 sibling payload and its SHA-256.
+
+```json
+{
+  "commit": "<approved-full-sha>",
+  "files": {
+    "config/service.env": {"source": "reviewed.env", "sha256": "<full-payload-digest>"},
+    "config/ingress/lan.conf": {"source": "reviewed-lan.conf", "sha256": "<full-payload-digest>"}
+  }
+}
+```
+
+Use the exact reviewed payloads. Supported existing targets are `service.env`, `nginx.conf`, `proxy.conf` and a named `ingress/*.conf` file. Environment changes are limited to Mountain edge arguments, collector arguments and webcam opt-in. The database path, backend port, unit files, firewall, new files and arbitrary paths are excluded. Review LAN binding, private access and CSP policy in the actual diff. The edge's existing startup validation checks the applied Nginx configuration during activation. Preflight validates the plan and active installation with the running files in place. Config payloads and the recovery journal contain private data and stay off GitHub.
+
+Use the manual procedure for unsupported layouts or SQLite migration. Ask for separate approval before running either real activation or finalization.
 
 #### Manual upgrade
 
