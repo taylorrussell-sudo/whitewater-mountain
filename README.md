@@ -1,4 +1,4 @@
-# Whitewater Mountain Conditions — v0.4.1 candidate
+# Whitewater Mountain Conditions — v0.4.2 candidate
 
 The private Python/SQLite service serves the existing dashboard with ECMWF IFS HRES, Canadian HRDPS, measured Nelson CS temperatures and derived NOAA GFS freezing levels. This independent household dashboard includes a static simulation for design review and regression testing.
 
@@ -30,6 +30,8 @@ python -B -m unittest discover -s tests -v
 ```
 
 Set `CHROMIUM_PATH` to use an installed Chromium build. The regression record gives the browser, service, ingress, upgrade and proof-of-concept commands and results. The Pi runbook describes recovery evidence, preflight, activation and rollback. [Regression record](review/v0.4.1/qa.md) · [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release) · [Device acceptance backlog](BACKLOG.md)
+
+For v0.4.2, Home Assistant can synchronize the embedded dashboard to its effective theme. Standalone browsers save their own Light, Dark or Auto preference. Auto uses browser-local daylight hours from 07:00 to 19:00. [Wall theme integration](deploy/pi/home-assistant.md#wall-theme-synchronization) · [Latest verification](handoffs/LATEST.md)
 
 ## Deployment direction (approved 2026-11-26)
 

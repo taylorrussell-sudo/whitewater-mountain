@@ -219,7 +219,7 @@ html[data-embedded] :is(#camera-dialog,#external-link-dialog){
   html[data-embedded] [data-live] #overview .profile{max-height:212px}
   html[data-embedded] [data-live] #overview .orb{width:100px;margin-block:7px 8px}
 }
-</style></head><body><div id="dashboard-scroll"><header><div class="brand"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M4 48 21 23 29 35 41 9 57 48Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/><path d="m34 24 7-15 7 17-7-5Z" fill="currentColor"/><path d="M6 53h49" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><div><div class="kicker">Nelson · British Columbia</div><h1>Whitewater<span style="font-weight:350"> / Mountain</span></h1><small>Conditions dashboard · v0.4.1</small></div></div><div class="toolbar"><label class="simulation-only"><span class="kicker">Scenario </span><select id="scenario"><option value="powder">Powder day</option><option value="storm">Incoming storm</option><option value="normal">Normal winter day</option><option value="warm">Warm / rain-on-snow</option><option value="exceptional">Exceptional snowfall</option><option value="inversion">Valley temperature inversion</option></select></label><label for="theme"><span class="kicker">Theme </span><select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Auto</option></select></label><button class="live-only" id="refresh-button" aria-describedby="weather-budget" disabled>Refresh Data</button></div></header><main><div class="demo simulation-only"><strong>Simulated weather and avalanche data.</strong> For travel decisions, consult the <a href="https://avalanche.ca/" target="_blank" rel="noopener">official Avalanche Canada forecast</a>.</div><div class="demo live-only">
+</style></head><body><div id="dashboard-scroll"><header><div class="brand"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M4 48 21 23 29 35 41 9 57 48Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/><path d="m34 24 7-15 7 17-7-5Z" fill="currentColor"/><path d="M6 53h49" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><div><div class="kicker">Nelson · British Columbia</div><h1>Whitewater<span style="font-weight:350"> / Mountain</span></h1><small>Conditions dashboard · v0.4.2</small></div></div><div class="toolbar"><label class="simulation-only"><span class="kicker">Scenario </span><select id="scenario"><option value="powder">Powder day</option><option value="storm">Incoming storm</option><option value="normal">Normal winter day</option><option value="warm">Warm / rain-on-snow</option><option value="exceptional">Exceptional snowfall</option><option value="inversion">Valley temperature inversion</option></select></label><label for="theme"><span class="kicker">Theme </span><select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto" selected>Auto</option></select></label><button class="live-only" id="refresh-button" aria-describedby="weather-budget" disabled>Refresh Data</button></div></header><main><div class="demo simulation-only"><strong>Simulated weather and avalanche data.</strong> For travel decisions, consult the <a href="https://avalanche.ca/" target="_blank" rel="noopener">official Avalanche Canada forecast</a>.</div><div class="demo live-only">
   <strong>Private weather</strong> · <span role="status"><span id="live-summary">Loading weather…</span><span id="live-summary-compact">Loading weather…</span></span>
   <button class="live-source-button" data-go="info">Source details</button>
   <small id="weather-budget"></small>
@@ -287,7 +287,7 @@ html[data-embedded] :is(#camera-dialog,#external-link-dialog){
   <h3>What this could mean for skiing</h3>
   <p>Subzero air can be milder at the lodge than in the valley. Wind and clothing affect comfort. Above-freezing air can contribute to snow softening or thaw. Snow history, radiation, wind and precipitation also affect the snow surface. The station difference alone cannot predict powder quality, sunshine, visibility, road conditions or avalanche danger.</p>
   <p>The inversion example includes a mock observation of valley fog and clear lodge skies at scenario start. The ski context reports the valley-fog and clear-lodge contrast when valid sky readings match the temperature pair in time and type. The forecast sky comparison is unavailable in the demo. The dissipation bracket estimates when the station-temperature difference becomes zero or negative. Valley cloud or inversions at other elevations may persist.</p>
-</article></div></section></main><footer><span>Independent family dashboard concept · not affiliated with Whitewater Mountain Resort.</span><span class="simulation-only">All conditions simulated · v0.4.1</span><span class="live-only">Private weather service · v0.4.1</span></footer></div>
+</article></div></section></main><footer><span>Independent family dashboard concept · not affiliated with Whitewater Mountain Resort.</span><span class="simulation-only">All conditions simulated · v0.4.2</span><span class="live-only">Private weather service · v0.4.2</span></footer></div>
 <dialog id="camera-dialog" aria-labelledby="camera-dialog-title">
   <div class="cardhead"><h2 id="camera-dialog-title">Camera still</h2><button type="button" data-close-camera autofocus>Close</button></div>
   <div id="dialog-frame"></div>
@@ -301,6 +301,91 @@ html[data-embedded] :is(#camera-dialog,#external-link-dialog){
   <button type="button" id="external-link-copy">Copy link</button>
   <p id="external-link-status" class="muted" role="status"></p>
 </dialog>
+<script>
+(() => {
+  const themeSelect = document.getElementById('theme');
+  const themeControl = themeSelect.closest('label');
+  const root = document.documentElement;
+  const storageKey = 'whitewater-mountain-theme-v1';
+  const standaloneModes = ['auto', 'light', 'dark'];
+  const homeOrigin = 'http://127.0.0.1:8123';
+  const protocolVersion = 1;
+  const readyIntervalMs = 15_000;
+  const authorityMs = 60_000;
+  const wallParent = window.parent === window ? null : window.parent;
+  // The ID belongs to this document, even when navigation reuses the iframe window.
+  const sessionId = wallParent && Array.from(
+    crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')
+  ).join('');
+  let parentDeadline = null;
+  let standaloneMode = 'auto';
+
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (standaloneModes.includes(saved)) standaloneMode = saved;
+  } catch {
+    // Storage can be blocked in an iframe or when opening the simulation from disk.
+  }
+  themeSelect.value = standaloneMode;
+
+  function applyStandaloneTheme() {
+    const hour = new Date().getHours();
+    root.dataset.theme = standaloneMode === 'auto'
+      ? (hour >= 7 && hour < 19 ? 'light' : 'dark')
+      : standaloneMode;
+  }
+
+  function refreshTheme() {
+    if (parentDeadline !== null && performance.now() >= parentDeadline) {
+      parentDeadline = null;
+      themeSelect.value = standaloneMode;
+      themeControl.hidden = false;
+    }
+    if (parentDeadline === null) applyStandaloneTheme();
+    wallParent?.postMessage({
+      type: 'russell-wall-theme-ready',
+      version: protocolVersion,
+      sessionId,
+    }, homeOrigin);
+  }
+
+  themeSelect.addEventListener('change', () => {
+    if (parentDeadline !== null || !standaloneModes.includes(themeSelect.value)) return;
+    standaloneMode = themeSelect.value;
+    try {
+      localStorage.setItem(storageKey, standaloneMode);
+    } catch {
+      // Keep the selected mode for this document if persistence is unavailable.
+    }
+    applyStandaloneTheme();
+  });
+
+  if (wallParent) {
+    window.addEventListener('message', event => {
+      if (event.origin !== homeOrigin || event.source !== wallParent) return;
+      const state = event.data;
+      if (!state || typeof state !== 'object' || Array.isArray(state)
+          || state.type !== 'russell-wall-theme-state'
+          || state.version !== protocolVersion
+          || state.sessionId !== sessionId
+          || (state.effectiveTheme !== 'light' && state.effectiveTheme !== 'dark')) return;
+      parentDeadline = performance.now() + authorityMs;
+      root.dataset.theme = state.effectiveTheme;
+      themeControl.hidden = true;
+    });
+  }
+
+  refreshTheme();
+  setInterval(refreshTheme, readyIntervalMs);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshTheme();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refreshTheme();
+  });
+})();
+</script>
 <script>
 const dashboardIsEmbedded = window.self !== window.top;
 if (dashboardIsEmbedded) {
@@ -944,7 +1029,7 @@ function show(tab) {
   }
   (dashboardIsEmbedded ? $('dashboard-scroll') : window).scrollTo(0, 0);
 }
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tab)show(b.dataset.tab);if(b.dataset.go){show(b.dataset.go);const heading=$(b.dataset.go).querySelector('h2');heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}});$('scenario').addEventListener('change',e=>{active=e.target.value;render();renderCam();if($('webcams').classList.contains('active'))renderGallery()});const setTheme=()=>{let v=$('theme').value;document.documentElement.dataset.theme=v==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v};$('theme').addEventListener('change',setTheme);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',setTheme);$('motion').addEventListener('change',e=>document.documentElement.classList.toggle('no-motion',e.target.checked));$('thresholds').innerHTML=['0–4','5–9','10–14','15–24','25–39','40+'].map((v,i)=>`<tr><td>${v} cm</td><td>${levels[i]}</td><td>${['Static','Highlight','Soft glow','Pulse','Strong glow','Enhanced glow'][i]}</td></tr>`).join('');function demoFreeze(){let f=+$('freezeDemo').value;$('freezeValue').textContent=f+' m';$('infoprofile').innerHTML=profile(f,'info')}function demoSnow(){let n=+$('snowDemo').value;$('snowValue').textContent=n+' cm';$('snowDemoCard').innerHTML=ring(n)}$('freezeDemo').addEventListener('input',demoFreeze);$('snowDemo').addEventListener('input',demoSnow);if(!document.body.hasAttribute('data-live'))render();renderCam();demoFreeze();demoSnow();
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tab)show(b.dataset.tab);if(b.dataset.go){show(b.dataset.go);const heading=$(b.dataset.go).querySelector('h2');heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}});$('scenario').addEventListener('change',e=>{active=e.target.value;render();renderCam();if($('webcams').classList.contains('active'))renderGallery()});$('motion').addEventListener('change',e=>document.documentElement.classList.toggle('no-motion',e.target.checked));$('thresholds').innerHTML=['0–4','5–9','10–14','15–24','25–39','40+'].map((v,i)=>`<tr><td>${v} cm</td><td>${levels[i]}</td><td>${['Static','Highlight','Soft glow','Pulse','Strong glow','Enhanced glow'][i]}</td></tr>`).join('');function demoFreeze(){let f=+$('freezeDemo').value;$('freezeValue').textContent=f+' m';$('infoprofile').innerHTML=profile(f,'info')}function demoSnow(){let n=+$('snowDemo').value;$('snowValue').textContent=n+' cm';$('snowDemoCard').innerHTML=ring(n)}$('freezeDemo').addEventListener('input',demoFreeze);$('snowDemo').addEventListener('input',demoSnow);if(!document.body.hasAttribute('data-live'))render();renderCam();demoFreeze();demoSnow();
 </script>
 <script>
 (() => {

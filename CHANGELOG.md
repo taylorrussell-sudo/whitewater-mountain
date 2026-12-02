@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.2 candidate
+
+- Follow the Home Assistant Home tab's effective theme through Russell Wall theme protocol v1. Keep the local selector available until trusted state arrives and restore it after the parent stops responding.
+- Save the standalone theme choice per browser. Auto is the default and applies Light from 07:00 inclusive to 19:00 exclusive in browser-local time. [Wall integration](deploy/pi/home-assistant.md#wall-theme-synchronization)
+
 ## Deployment utility candidate
 
 - Support the existing mixed-ownership Restic and Rclone context, the root-owned backup lock in a sticky directory, automatic System snapshot and path discovery, and bounded verification.
