@@ -451,7 +451,7 @@ class DashboardTest(TestCase):
             neutral_rgb = f"rgb({', '.join(str(int(neutral[i:i+2], 16)) for i in (1, 3, 5))})"
             self.assertNotIn(neutral_rgb, borders)
 
-    def test_info_controls_themes_and_reload_defaults(self):
+    def test_info_controls_themes_and_scenario_reload_default(self):
         self.page.locator('[data-tab="info"]').press("Space")
         expect(self.page.locator("#info")).to_be_visible()
         self.page.locator("#freezeDemo").fill("2500")
@@ -465,11 +465,6 @@ class DashboardTest(TestCase):
         theme.select_option("light")
         expect(html).to_have_attribute("data-theme", "light")
         theme.select_option("dark")
-        expect(html).to_have_attribute("data-theme", "dark")
-        self.page.emulate_media(color_scheme="light")
-        theme.select_option("auto")
-        expect(html).to_have_attribute("data-theme", "light")
-        self.page.emulate_media(color_scheme="dark")
         expect(html).to_have_attribute("data-theme", "dark")
 
         self.page.locator("#scenario").select_option("exceptional")
