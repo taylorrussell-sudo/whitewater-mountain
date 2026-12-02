@@ -71,12 +71,13 @@ class WallThemeTest(TestCase):
         self.assertEqual(len(messages), count)
         message = messages[-1]
         self.assertEqual(message, {"type": READY, "version": 1, "sessionId": message["sessionId"]})
+        self.assertIs(type(message["version"]), int)
         self.assertIsNotNone(re.fullmatch(r"[0-9a-f]{32}", message["sessionId"]))
         return message["sessionId"]
 
-    def state(self, session, theme="light", **overrides):
+    def state(self, session, theme="light"):
         return {"type": STATE, "version": 1, "sessionId": session,
-                "effectiveTheme": theme, **overrides}
+                "effectiveTheme": theme}
 
     def send(self, *messages):
         self.page.evaluate(
@@ -138,6 +139,7 @@ class WallThemeTest(TestCase):
 
         self.send(self.state(session))
         self.assert_theme(frame, "light")
+        self.assertEqual(frame.evaluate("key => localStorage.getItem(key)", STORAGE_KEY), "dark")
         self.page.clock.run_for(30_000)
         self.assertEqual(self.ready(4), session)
         self.send(self.state(session, "dark"))
@@ -161,7 +163,7 @@ class WallThemeTest(TestCase):
         valid = self.state(session)
         invalid = [
             None, [valid], STATE, {**valid, "type": READY},
-            {**valid, "version": "1"}, {**valid, "version": 2},
+            {**valid, "version": "1"}, {**valid, "version": 2}, {**valid, "version": True},
             {**valid, "sessionId": session.upper()}, {**valid, "sessionId": "0" * 32},
             {**valid, "sessionId": None}, {**valid, "effectiveTheme": "auto"},
             {**valid, "effectiveTheme": "Light"}, {**valid, "effectiveTheme": None},

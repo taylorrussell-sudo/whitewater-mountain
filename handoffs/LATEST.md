@@ -1,3 +1,3 @@
 # Latest handoff
 
-[System backup lock compatibility](2026-12-01_0517_system-backup-lock.md)
+[Whitewater Mountain v0.4.2 wall theme integration](2026-12-02_0745_wall-theme-v0-4-2.md)
