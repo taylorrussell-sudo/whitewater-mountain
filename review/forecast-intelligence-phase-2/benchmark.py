@@ -1,6 +1,6 @@
 """Measure isolated archive costs with full-horizon, invented weather.
 
-Run as a module from the checkout, one mode per process.
+Run from the checkout, one mode per process.
 """
 
 import argparse

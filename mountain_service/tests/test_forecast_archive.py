@@ -324,6 +324,9 @@ class ArchiveTest(unittest.TestCase):
                              ["--tag", "System", "--exclude", archive_backup.MANIFEST, str(config)]),
                              archive_system.ARCHIVE_FAILED)
             self.assertTrue(json.loads(status_file.read_text())["status"].startswith("verification_failed"))
+            self.assertEqual(archive_system.backup(self.path, self.root / "missing-scratch", lock,
+                                                  holder.fileno(), command, ["--tag", "System", str(config)]),
+                             archive_system.ARCHIVE_FAILED)
         missing = self.root / "missing.sqlite"
         with lock.open("r") as holder:
             fcntl.flock(holder, fcntl.LOCK_EX)
@@ -341,5 +344,5 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(failed["last_verified"], verified)
         snapshots = json.loads(subprocess.check_output([*command, "snapshots", "--json"], timeout=30))
         self.assertCountEqual([snapshot["tags"][0] for snapshot in snapshots],
-                              ["Calendar", "Music", "Home Assistant", "System", "System", "System"])
+                              ["Calendar", "Music", "Home Assistant", "System", "System", "System", "System"])
         self.assertEqual(list(self.root.glob(".system-archive-*")), [])

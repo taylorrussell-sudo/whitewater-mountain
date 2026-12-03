@@ -82,12 +82,18 @@ def recover(restic_cmd, snapshot_id, paths, scratch, timeout, lock_fd):
 
 def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="System", timeout=300):
     require_lock(lock, lock_fd)
-    archive.private(scratch, directory=True)
     status_file = scratch / "backup-status.json"
+    scratch_ready = False
     try:
+        if not scratch.is_absolute() or scratch != scratch.resolve():
+            raise ValueError("Use a canonical System scratch path")
+        archive.private(scratch, directory=True)
+        scratch_ready = True
         archive.private(status_file)
         prior = json.loads(status_file.read_text()).get("last_verified")
     except FileNotFoundError:
+        if not scratch_ready:
+            print("Archive backup scratch is missing; check the private scratch directory", file=sys.stderr)
         prior = None
     except (OSError, ValueError, AttributeError):
         prior = None
@@ -95,6 +101,8 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
               file=sys.stderr)
 
     def status(state, verified=prior):
+        if not scratch_ready:
+            return False
         try:
             archive.atomic_json(status_file, {"status": state, "checked_at": store.iso(time.time()),
                                               "last_verified": verified})
@@ -111,6 +119,8 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
     stage_dir = None
     try:
         try:
+            if not scratch_ready or not source.is_absolute() or source != source.resolve():
+                raise ValueError("Archive source or scratch path is unavailable or unsafe")
             stage_dir = TemporaryDirectory(prefix=".system-archive-", dir=source.parent)
             directory = Path(stage_dir.name)
             owner, manifest = stage(source, directory, min(90, timeout))
@@ -171,13 +181,12 @@ def main():
     os.umask(0o077)
     try:
         if (not 1 <= args.timeout <= 3600 or args.backup_args[:1] != ["--"]
-                or len(args.backup_args) < 2 or not all(
-                    p.is_absolute() and p == p.resolve() for p in (args.source, args.scratch, args.lock))):
+                or len(args.backup_args) < 2 or not args.lock.is_absolute() or args.lock != args.lock.resolve()):
             raise ValueError
         return backup(args.source, args.scratch, args.lock, args.lock_fd,
                       [args.restic, *args.restic_arg], args.backup_args[1:], tag=args.tag, timeout=args.timeout)
     except (OSError, TypeError, ValueError):
-        print("System archive callout requires canonical private paths, the existing held lock, "
+        print("System archive callout requires the canonical existing held lock, "
               "a valid timeout and the job's backup arguments", file=sys.stderr)
         return SYSTEM_FAILED
 
