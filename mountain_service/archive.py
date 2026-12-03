@@ -18,6 +18,7 @@ from .sources import ARCHIVE_FORECASTS
 
 APP_ID = 0x574D4641  # WMFA
 VERSION = 1
+HANDOFF_CONTRACT = 1
 BUDGET = 512 * 1024**2
 FREE_FLOOR = 256 * 1024**2
 WAL_RESERVE = 1024**2   # Headroom for a single bounded transaction.
@@ -46,11 +47,12 @@ class Paused(ValueError):
     pass
 
 
-def private(path, *, directory=False, owner=None):
+def private(path, *, directory=False, owner=None, group=None):
     info = path.lstat()
     owner = os.geteuid() if owner is None else owner
     kind, mode = (stat.S_ISDIR, 0o700) if directory else (stat.S_ISREG, 0o600)
     if (not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != owner
+            or (group is not None and info.st_gid != group)
             or (not directory and info.st_nlink != 1)):
         raise ValueError("Expected owner-only archive directory or file")
     return info
@@ -163,7 +165,7 @@ def envelope(source, request, data, retrieved_us):
         "source": source.key,
         "retrieved_us": retrieved_us,
         "revision": {
-            "contract": 1, "path": "live", "provider": source.provider,
+            "contract": HANDOFF_CONTRACT, "path": "live", "provider": source.provider,
             "source": source.key, "provenance": source.metadata(), "request": request,
             "vertical_adjustment": "requested_elevation",
             "valid_intervals": {
@@ -181,7 +183,8 @@ def record(db, path, message, *, budget=BUDGET, free_floor=FREE_FLOOR, clock=tim
         capture = json.loads(message)
         source = SOURCES[capture["source"]]
         retrieved = capture["retrieved_us"]
-        if type(retrieved) is not int or retrieved <= 0 or capture["revision"]["source"] != source.key:
+        if (type(retrieved) is not int or retrieved <= 0 or capture["revision"]["source"] != source.key
+                or capture["revision"]["contract"] != HANDOFF_CONTRACT):
             raise ValueError("Invalid capture identity or timestamp")
         canonical = store.encode(capture["revision"]).encode()
     except (KeyError, TypeError, ValueError, RecursionError) as exc:

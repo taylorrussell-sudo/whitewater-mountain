@@ -333,6 +333,7 @@ class ArchiveTest(unittest.TestCase):
             # Enter through the same CLI and inherited descriptor used by the candidate job.
             run = subprocess.run([sys.executable, "-B", "-m", "mountain_service.archive_system",
                                   "--source", str(missing), "--scratch", str(scratch), "--lock", str(lock),
+                                  "--timeout", "30", "--configuration-root", str(self.root),
                                   "--lock-fd", str(holder.fileno()), "--restic", RESTIC,
                                   *("--restic-arg=" + arg for arg in command[1:]),
                                   "--", "--tag", "System", str(config)], capture_output=True,
