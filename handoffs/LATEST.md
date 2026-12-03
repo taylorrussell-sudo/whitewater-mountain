@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Whitewater Mountain v0.5.0 visual redesign](2026-12-03_0935_visual-redesign-v0-5-0.md)
+[Whitewater Mountain Forecast Intelligence Phase 1](2026-12-03_1230_forecast-intelligence-phase-1.md)
