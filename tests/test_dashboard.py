@@ -18,7 +18,7 @@ SCENARIOS = {
     "exceptional": (48, [30, 28, 14, 5, 1, 0, 2], 0, 550, [4, 4, 3]),
     "inversion": (1, [0, 1, 0, 0, 1, 0, 2], 24, 500, [2, 2, 1]),
 }
-TABS = ("overview", "powder", "webcams", "avalanche", "info")
+TABS = ("overview", "forecast", "webcams", "avalanche", "sources")
 CAMERAS = {
     "Lodge": "https://webcams.skiwhitewater.com/webcams/lodge/current.jpg",
     "Summit": "https://webcams.skiwhitewater.com/webcams/summit/current.jpg",
@@ -86,93 +86,65 @@ class DashboardTest(TestCase):
             with self.subTest(scenario=scenario):
                 self.tab("overview")
                 self.page.locator("#scenario").select_option(scenario)
-                expect(self.page.locator("#powdercards .powder strong").first).to_have_text(f"{reported} cm")
-                profile_label = f"Schematic mountain elevations and freezing level {freeze} metres"
-                if scenario == "inversion":
-                    profile_label += ", with a schematic cold valley air layer"
-                expect(self.page.locator("#profile svg")).to_have_attribute("aria-label", profile_label)
-                peak = max(snow[:3])
-                expect(self.page.locator("#powdersummary")).to_contain_text(
-                    f"Peak forecast: {peak} cm from +{start}h to +{start + 24}h."
-                )
-                self.assertTrue(self.page.locator("#overview .card").evaluate_all(
-                    "(cards) => cards.every(card => card.getBoundingClientRect().bottom <= innerHeight)"
-                ))
+                expect(self.page.locator("#reported-snow dd").nth(1)).to_have_text(f"{reported} cm")
+                expect(self.page.locator("#forecast-snow dd")).to_have_text([f"{snow[0]} cm", f"{sum(snow[:2])} cm"])
+                expect(self.page.locator("#profile-valid")).to_contain_text(f"{freeze:,} m")
+                expect(self.page.locator("#dailystrip .outlook-snow strong")).to_have_text(
+                    [f"{n} cm" for n in snow])
                 self.assertTrue(self.page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
-                self.page.get_by_role("button", name="Explore powder outlook →").press("Enter")
-                expect(self.page.locator("#powder")).to_be_visible()
-                expect(self.page.locator("#powder h2").first).to_be_focused()
+                self.tab("forecast")
+                peak = max(snow[:3])
+                expect(self.page.locator("#timing")).to_contain_text(
+                    f"Peak {peak} cm from +{start}h to +{start + 24}h.")
                 expect(self.page.locator("#totals strong")).to_have_text(
-                    [f"{sum(snow[:n])} cm" for n in (1, 2, 3)]
-                )
-                expect(self.page.locator("#powdercards2 .pred strong")).to_have_text(f"{peak} cm")
-                for chart in ("overviewchart", "powderchart"):
-                    expect(self.page.locator(f"#{chart} svg")).to_have_attribute(
-                        "aria-label", f"Seven day snowfall: {', '.join(map(str, snow))} centimetres"
-                    )
+                    [f"{sum(snow[:n])} cm" for n in (1, 2, 3)])
+                expect(self.page.locator("#powdercards .pred strong")).to_have_text(f"{peak} cm")
+                expect(self.page.locator("#powderchart svg")).to_have_attribute(
+                    "aria-label", f"Seven day snowfall: {', '.join(map(str, snow))} centimetres")
                 expect(self.page.locator("#freezechart circle")).to_have_count(7)
                 self.tab("avalanche")
-                for where in ("dangerOverview", "dangerDetail"):
-                    expect(self.page.locator(f"#{where} .danger strong")).to_have_text(
-                        [f"{n} · {ratings[n]}" for n in danger]
-                    )
-                    expect(self.page.locator(f"#{where} .warn")).to_contain_text("Simulated ratings only.")
+                expect(self.page.locator("#dangerDetail .danger strong")).to_have_text(
+                    [f"{n} · {ratings[n]}" for n in danger])
+                expect(self.page.locator("#dangerDetail .warn")).to_contain_text("Simulated ratings only.")
 
     def test_inversion_overview_states_and_theme(self):
         self.page.locator("#scenario").select_option("normal")
+        brief = self.page.locator("#inversion-brief")
+        expect(brief).to_contain_text("-5°C · No positive signal")
+        expect(brief).to_contain_text("Unavailable")
+        self.page.locator("#scenario").select_option("inversion")
+        expect(brief).to_contain_text("+8°C · Strong")
+        expect(brief).to_contain_text("+9°C · Strong")
+        self.tab("forecast")
         observed = self.page.locator(".inversion-indicator.observed")
         forecast = self.page.locator(".inversion-indicator.forecast")
         timing = self.page.locator("#inversion-timing")
-        key = self.page.locator("#cold-air-key")
-        band = self.page.locator("#profile .cold-air-layer")
         expect(observed).to_contain_text("Observed · simulated")
-        expect(observed).to_contain_text("-5°C · No positive inversion signal")
-        expect(forecast).to_contain_text("Forecast · simulated")
-        expect(forecast).to_contain_text("Unavailable")
-        expect(band).to_have_count(0)
-        expect(timing).to_be_hidden()
-
-        self.page.locator("#scenario").select_option("inversion")
-        expect(observed).to_contain_text("+8°C · Strong")
         expect(observed).to_contain_text("Valley -10°C · Lodge -2°C")
-        expect(forecast).to_contain_text("+9°C · Strong")
+        expect(forecast).to_contain_text("Forecast · simulated")
         expect(forecast).to_contain_text("Valley -11°C · Lodge -2°C")
         expect(forecast).to_contain_text("Peak difference · +6h")
         expect(timing).to_have_text(
-            "Illustrative timing · Onset +0h to +3h · Duration 6–12h · Dissipation +9h to +12h"
-        )
-        expect(key).to_have_text("Cold valley air · schematic")
-        expect(key).to_be_visible()
+            "Illustrative timing · Onset +0h to +3h · Duration 6–12h · Dissipation +9h to +12h")
         expect(self.page.locator("#temperature-plot svg")).to_have_accessible_name(
             "Temperature by elevation at Whitewater Lodge and Nelson valley. "
-            "Circles show observations and diamonds show forecasts. Exact temperatures follow."
-        )
+            "Circles show observations and diamonds show forecasts. Exact temperatures follow.")
         expect(self.page.locator("#temperature-plot .observed-point")).to_have_count(2)
         expect(self.page.locator("#temperature-plot .forecast-point")).to_have_count(2)
-        freeze = self.page.locator("#profile .freeze")
-        expect(freeze).to_have_count(1)
         self.page.emulate_media(reduced_motion="reduce")
         for theme in ("dark", "light"):
             self.page.locator("#theme").select_option(theme)
-            expect(band).to_be_visible()
-            expect(band).to_have_css("animation-name", "none")
             expect(observed).to_have_css("animation-name", "none")
             expect(forecast).to_have_css("border-left-style", "dashed")
-            self.assertNotEqual(band.evaluate("el => getComputedStyle(el).fill"),
-                                freeze.evaluate("el => getComputedStyle(el).stroke"))
-
         self.page.locator("#scenario").select_option("normal")
-        expect(band).to_have_count(0)
-        expect(key).to_be_hidden()
         expect(timing).to_be_hidden()
         expect(self.page.locator("#temperature-plot .forecast-point")).to_have_count(0)
-        self.tab("info")
-        expect(self.page.locator("#info")).to_contain_text("These provisional thresholds")
-        expect(self.page.locator("#info")).to_contain_text("0°C or less")
-        expect(self.page.locator("#info")).to_contain_text("3°C to below 6°C")
-        expect(self.page.locator("#info")).to_contain_text("6°C or greater")
+        self.tab("sources")
+        for text in ("These provisional thresholds", "0°C or less", "3°C to below 6°C", "6°C or greater"):
+            expect(self.page.locator("#sources")).to_contain_text(text)
 
     def test_inversion_ski_context(self):
+        self.tab("forecast")
         self.page.locator("#scenario").select_option("normal")
         panel = self.page.locator("#inversion-ski-context")
         expect(panel).to_be_hidden()
@@ -263,7 +235,7 @@ class DashboardTest(TestCase):
 
     def test_forecast_signal_is_independent_of_observations_and_other_indicators(self):
         self.page.locator("#scenario").select_option("inversion")
-        unrelated = ("#powdercards", "#dangerOverview", "#profile .freeze")
+        unrelated = ("#powdercards", "#dangerDetail", "#profile svg")
         before = [self.page.locator(selector).evaluate("el => el.outerHTML") for selector in unrelated]
         self.page.evaluate("""() => {
             sc.inversion.valley = undefined;
@@ -272,7 +244,7 @@ class DashboardTest(TestCase):
         }""")
         expect(self.page.locator(".inversion-indicator.observed")).to_contain_text("Unavailable")
         expect(self.page.locator(".inversion-indicator.forecast")).to_contain_text("+9°C · Strong")
-        expect(self.page.locator("#profile .cold-air-layer")).to_have_count(0)
+        expect(self.page.locator("#inversion-brief")).to_contain_text("Unavailable")
         expect(self.page.locator("#inversion-timing")).to_contain_text(
             "Onset unavailable · Duration unavailable · Dissipation +9h to +12h"
         )
@@ -318,7 +290,7 @@ class DashboardTest(TestCase):
             with self.subTest(width=width, height=height):
                 page.set_viewport_size({"width": width, "height": height})
                 page.goto(self.origin + "index.html")
-                self.assertLess(page.locator("#powdercards").bounding_box()["y"],
+                self.assertLess(page.locator("#reported-snow").bounding_box()["y"],
                                 page.locator("#profile").bounding_box()["y"])
                 for name in TABS:
                     with self.subTest(tab=name):
@@ -351,7 +323,7 @@ class DashboardTest(TestCase):
                             .map(el => el.id || el.querySelector('h2')?.textContent || el.className || el.tagName);
                     }""")
                     self.assertEqual(clipped, [])
-                    if tab in ("overview", "powder", "info"):
+                    if tab in ("forecast", "sources"):
                         self.assertTrue(self.page.locator(".section.active .orb").evaluate_all(
                             """orbs => orbs.every(orb => {
                                 const card = orb.parentElement;
@@ -381,6 +353,7 @@ class DashboardTest(TestCase):
                 expect(page.locator("#webcams")).to_be_visible()
 
     def test_powder_thresholds_and_motion(self):
+        self.tab("forecast")
         reported = self.page.locator("#powdercards .powder").first.locator(".orb")
         forecast = self.page.locator("#powdercards .pred .orb")
         expect(reported).to_have_css("border-top-style", "solid")
@@ -390,7 +363,7 @@ class DashboardTest(TestCase):
             forecast.evaluate("orb => getComputedStyle(orb).borderTopColor"),
         )
 
-        self.tab("info")
+        self.tab("sources")
         slider = self.page.locator("#snowDemo")
         card = self.page.locator("#snowDemoCard .powder")
         orb = card.locator(".orb")
@@ -452,13 +425,12 @@ class DashboardTest(TestCase):
             self.assertNotIn(neutral_rgb, borders)
 
     def test_info_controls_themes_and_scenario_reload_default(self):
-        self.page.locator('[data-tab="info"]').press("Space")
-        expect(self.page.locator("#info")).to_be_visible()
+        self.page.locator('[data-tab="sources"]').press("Space")
+        expect(self.page.locator("#sources")).to_be_visible()
         self.page.locator("#freezeDemo").fill("2500")
-        expect(self.page.locator("#freezeValue")).to_have_text("2500 m")
-        expect(self.page.locator("#infoprofile svg")).to_have_attribute(
-            "aria-label", "Schematic mountain elevations and freezing level 2500 metres"
-        )
+        expect(self.page.locator("#freezeValue")).to_have_text("2,500 m")
+        expect(self.page.locator("#infoprofile .freeze-offscale.above")).to_be_visible()
+        expect(self.page.locator("#freeze-demo-note")).to_contain_text("2,500 m (above scale)")
 
         theme = self.page.locator("#theme")
         html = self.page.locator("html")

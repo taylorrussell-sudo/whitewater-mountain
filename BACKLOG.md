@@ -2,6 +2,8 @@
 
 ## Next
 
+- [ ] After v0.5.0 approval, check Overview clearance and touch readability in the installed wall frame, live station/report provenance, camera swiping and dock return, and perform the existing upgrade acceptance and finalization procedure. [Candidate evidence](handoffs/LATEST.md)
+
 - [ ] Independently review and run the reusable deployment utility’s non-disruptive Pi preflight with the existing System backup lock, service and credentials. v0.4.1 is operational and accepted. [Validation evidence](deploy/pi/upgrade-validation.md)
 - [x] Publish unchanged v0.1 demo for family review; GitHub Pages deployment succeeded and user confirmed website loads.
 - [ ] Complete physical-device acceptance checks and family design feedback; Chromium desktop and narrow viewport checks were performed during the baseline audit.

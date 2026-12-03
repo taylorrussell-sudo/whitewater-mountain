@@ -26,6 +26,7 @@ from test_home_assistant_view import WallShellHandler
 HOST = "webcams.skiwhitewater.com"
 LODGE = "/webcams/lodge/current.jpg"
 SUMMIT = "/webcams/summit/current.jpg"
+RAVEN = "/webcams/raven/current.jpg"
 INTERVAL = 600_001
 
 
@@ -84,7 +85,7 @@ class WhitewaterBrowserTest(TestCase):
             wall.dashboard_url = origin + "/index.html"
             provider.socket = tls.wrap_socket(provider.socket, server_side=True)
             initial = (ROOT / "review/v0.4.0/road-fixture.jpg").read_bytes()
-            provider.frames = {url: (initial, "image/jpeg") for url in (LODGE, SUMMIT)}
+            provider.frames = {url: (initial, "image/jpeg") for url in (LODGE, SUMMIT, RAVEN)}
             provider.failures = set()
             provider.requests = []
             servers = (provider, api, wall)
@@ -103,7 +104,7 @@ class WhitewaterBrowserTest(TestCase):
             args=[f"--host-resolver-rules={resolver}", f"--ignore-certificate-errors-spki-list={pin}",
                   "--no-proxy-server"],
         ) as browser:
-            page = browser.new_page(viewport={"width": 1920, "height": 1080})
+            page = browser.new_page(viewport={"width": 1920, "height": 1080}, has_touch=True)
             page.clock.install()
             page.goto(home)
             frame = page.frame(url=dashboard)
@@ -183,3 +184,43 @@ class WhitewaterBrowserTest(TestCase):
             page.clock.fast_forward(INTERVAL * 2)
             expect(recreated.locator("#gallery-frame .live-camera-date[data-stale]")).to_contain_text("Stale display")
             self.assertEqual(len(provider.requests), count)
+
+            # Exercise a real browser touch sequence while the selected fixture stays enlarged.
+            recreated.locator("#gallery-frame [data-enlarge]").tap()
+            modal = recreated.locator("#camera-dialog")
+            expect(modal.get_by_role("heading", name="Summit")).to_be_visible()
+            bounds = modal.locator("img").bounding_box()
+            x = bounds["x"] + bounds["width"] * 0.65
+            y = bounds["y"] + bounds["height"] * 0.5
+            touch = page.context.new_cdp_session(page)
+            touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            for step in range(1, 6):
+                touch.send("Input.dispatchTouchEvent",
+                           {"type": "touchMove", "touchPoints": [{"x": x - step * 22, "y": y + 2}]})
+            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            expect(modal.get_by_role("heading", name="Raven")).to_be_visible()
+            expect(modal.locator("img")).to_be_visible()
+            self.assertEqual([(RAVEN, 200)], [(path, code) for path, _, code, _ in provider.requests[count:]])
+
+            modal.locator("#dialog-refresh").tap()
+            self.assertEqual(len(provider.requests), count + 1)
+            modal.get_by_role("button", name="Previous camera").tap()
+            expect(modal.get_by_role("heading", name="Summit")).to_be_visible()
+            expect(modal.locator("img")).to_be_visible()
+            modal.get_by_role("button", name="Next camera").tap()
+            expect(modal.get_by_role("heading", name="Raven")).to_be_visible()
+            modal.get_by_role("button", name="Raven", exact=True).press("ArrowLeft")
+            expect(modal.get_by_role("heading", name="Summit")).to_be_visible()
+            modal.get_by_role("button", name="Raven", exact=True).tap()
+            expect(modal.get_by_role("button", name="Raven", exact=True)).to_have_attribute("aria-pressed", "true")
+            expect(modal.locator("img")).to_be_visible()
+            expect(modal.get_by_role("link", name="Official camera still")).to_have_attribute(
+                "href", f"https://{HOST}{RAVEN}")
+            self.assertTrue(all(path in (RAVEN, SUMMIT) for path, *_ in provider.requests[count:]))
+            self.assertEqual([200], [code for path, _, code, _ in provider.requests[count:] if path == RAVEN])
+            scroll_height, client_height = modal.evaluate("node => [node.scrollHeight, node.clientHeight]")
+            self.assertLessEqual(scroll_height, client_height + 1)
+            modal.get_by_role("button", name="Close").tap()
+            expect(modal).to_be_hidden()
+            expect(recreated.locator("#gallery-frame [data-enlarge]")).to_be_focused()
+            expect(recreated.locator("#gallery-camera-title")).to_have_text("Raven")

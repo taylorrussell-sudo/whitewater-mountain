@@ -179,7 +179,7 @@ class HomeAssistantViewTest(TestCase):
                 page, frame = self.open_shell(width, height, fragment, is_mobile=width < 640)
                 frame.locator("#theme").select_option("light")
                 expect(frame.locator("html")).to_have_attribute("data-theme", "light")
-                frame.get_by_role("button", name="Info").click()
+                frame.get_by_role("button", name="Sources").click()
                 scroller = frame.locator("#dashboard-scroll")
                 self.assertAlmostEqual(scroller.bounding_box()["height"], height - clearance, delta=1)
                 self.assertTrue(scroller.evaluate("node => node.scrollHeight > node.clientHeight"))
@@ -193,6 +193,24 @@ class HomeAssistantViewTest(TestCase):
                 self.assertEqual(scroller.evaluate("node => node.scrollTop"), 0)
                 page.get_by_role("button", name="Home", exact=True).click()
                 expect(page.locator("#view")).to_be_hidden()
+
+    def test_overview_full_wall_and_short_frames_scroll_inside_dock(self):
+        for height in (1080, 900, 720):
+            with self.subTest(height=height):
+                page, frame = self.open_shell(1920, height)
+                scroller = frame.locator("#dashboard-scroll")
+                expect(frame.locator("#reported-snow dd")).to_have_count(3)
+                sizes = scroller.evaluate("node => [node.scrollHeight, node.clientHeight, node.scrollWidth, node.clientWidth]")
+                self.assertLessEqual(sizes[2], sizes[3])
+                if height == 1080:
+                    self.assertLessEqual(sizes[0], sizes[1])
+                if height == 720:
+                    self.assertGreater(sizes[0], sizes[1])
+                scroller.evaluate("node => node.scrollTop = node.scrollHeight")
+                dock_y = page.get_by_role("navigation", name="Home Assistant fixture dock").bounding_box()["y"]
+                footer = frame.locator("footer").bounding_box()
+                self.assertLessEqual(footer["y"] + footer["height"], dock_y)
+                self.assertEqual(page.evaluate("window.scrollY"), 0)
 
     def test_enlarged_camera_touch_and_dock_clearance(self):
         for width, height, theme in ((1920, 1080, "dark"), (390, 844, "light"), (844, 390, "dark")):
@@ -221,6 +239,9 @@ class HomeAssistantViewTest(TestCase):
                 image_button.tap()
                 modal = frame.locator("#camera-dialog")
                 expect(modal.locator("img")).to_be_visible()
+                self.assertTrue(modal.evaluate("node => node.scrollHeight <= node.clientHeight + 1"))
+                for button in modal.locator("button:visible").all():
+                    self.assertGreaterEqual(button.bounding_box()["height"], 44)
                 if width == 1920:
                     enlarged_dimensions = modal.locator("img").evaluate(image_dimensions)
                     for enlarged, preview in zip(enlarged_dimensions, preview_dimensions):
