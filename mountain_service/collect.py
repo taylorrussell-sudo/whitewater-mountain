@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import __version__, cameras, store, whitewater
-from .sources import RESORT_SOURCES
+from .sources import ARCHIVE_FORECASTS, RESORT_SOURCES
 
 MAX_BODY = 1024 * 1024
 HTTP_TIMEOUT = 8
@@ -105,20 +105,27 @@ def fetch_html(url):
 
 
 def sample(source, start, clock, fetch):
-    payload = fetch(source.url(start))
+    return sample_received(source, start, clock, fetch)[0]
+
+
+def sample_received(source, start, clock, fetch):
+    request = source.url(start)
+    payload = fetch(request)
+    received = clock()
     try:
-        return source.normalize(payload, datetime.fromtimestamp(clock(), timezone.utc))
+        return source.normalize(payload, datetime.fromtimestamp(received, timezone.utc)), received, request
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
         raise FetchError("unexpected_schema", "interval") from None
 
 
 class Collector:
     def __init__(self, path, sources, clock=time.time, fetch=fetch_json, monotonic=time.monotonic,
-                 fetch_image=None, fetch_resort=fetch_html):
+                 fetch_image=None, fetch_resort=fetch_html, archive_sender=None):
         self.path = path
         self.sources = sources
         self.clock = clock
         self.fetch = fetch
+        self.archive_sender = archive_sender
         self.fetch_resort = fetch_resort
         self.fetch_image = fetch_image or (lambda url: fetch_body(url, ("image/jpeg",), cameras.MAX_IMAGE))
         self.camera_frame = None
@@ -216,7 +223,8 @@ class Collector:
                 payload = self.fetch(cameras.METADATA_URL)
                 data = cameras.update(payload, self.camera_frame, int(self.clock()), self.fetch_image)
             else:
-                data = sample(source, start, self.clock, self.fetch_resort if is_resort else self.fetch)
+                data, received, request = sample_received(
+                    source, start, self.clock, self.fetch_resort if is_resort else self.fetch)
             if data is None:
                 error = "no_data"
         except cameras.InvalidCamera as exc:
@@ -233,6 +241,8 @@ class Collector:
                 cooldown = (False, resume)
         completed = int(self.clock())
         store.save(db, source, completed, data, error, failures, completed + delay, cooldown)
+        if self.archive_sender is not None and error is None and source in ARCHIVE_FORECASTS:
+            self.archive_sender.offer(source, request, data, int(received * 1_000_000))
         if source.kind == "camera" and error is None:
             with self.lock:
                 self.camera_frame = data
@@ -263,5 +273,7 @@ class Collector:
                         for key, outcome in self.outcomes.items():
                             if outcome in ("queued", "checking"):
                                 self.outcomes[key] = "interrupted"
+            if self.archive_sender is not None:
+                self.archive_sender.report_drops()
             if not stop.is_set():
                 self.wake.wait(30 if cycle_failed else 5)

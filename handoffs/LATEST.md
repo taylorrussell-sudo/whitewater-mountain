@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Whitewater Mountain Forecast Intelligence Phase 1](2026-12-03_1230_forecast-intelligence-phase-1.md)
+[Whitewater Mountain forecast archive infrastructure follow-up](2026-12-03_1405_forecast-archive-infrastructure-review.md)

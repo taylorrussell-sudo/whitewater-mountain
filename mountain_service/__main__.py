@@ -63,12 +63,17 @@ def frame_origin_pair(value):
     return edge_origin(dashboard), edge_origin(parent)
 
 
-def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=False):
+def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=False, archive_socket=None):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with service_lock(path):
         store.prepare(path)
         stop, failed = Event(), Event()
-        collector = Collector(path, [source for key, source in COLLECTABLE.items() if key in enabled])
+        sender = None
+        if archive_socket:
+            from .archive_writer import Sender
+            sender = Sender(archive_socket)
+        collector = Collector(path, [source for key, source in COLLECTABLE.items() if key in enabled],
+                              archive_sender=sender)
 
         def stop_service(signum, frame):
             stop.set()
@@ -146,7 +151,8 @@ def main():
     try:
         if args.command == "serve":
             serve(private_path(args.db), args.port, set(args.collect), args.allow_origin, args.allow_frame,
-                  whitewater_webcams=os.environ.get("MOUNTAIN_WHITEWATER_WEBCAMS") == "1")
+                  whitewater_webcams=os.environ.get("MOUNTAIN_WHITEWATER_WEBCAMS") == "1",
+                  archive_socket=os.environ.get("MOUNTAIN_FORECAST_ARCHIVE_SOCKET"))
         elif args.command == "probe":
             return probe(SOURCES[args.source])
         elif args.command == "resume":

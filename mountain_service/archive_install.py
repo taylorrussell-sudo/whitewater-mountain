@@ -1,0 +1,125 @@
+"""Record and verify the archive configuration set in existing System staging."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from . import __version__, archive, store
+
+BUNDLE = "mountain-archive"
+RECORD = "installation.json"
+FILES = {"writer": "writer.service", "opt_in": "collector.conf", "system_job": "system-backup"}
+RUNTIME_ROOT = Path("/opt/whitewater-mountain/archive-releases")
+
+
+def fingerprint(path):
+    info = path.lstat()
+    mode = stat.S_IMODE(info.st_mode)
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1
+            or mode & 0o7022 or info.st_size > 1024**2):
+        raise ValueError("Expected a protected configuration file owned by the System job")
+    # Configuration inputs are bounded; never log their contents.
+    return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "mode": mode, "uid": info.st_uid, "gid": info.st_gid}
+
+
+def runtime(commit):
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("Use the reviewed full pinned runtime commit")
+    return {"commit": commit, "path": str(RUNTIME_ROOT / commit), "version": __version__,
+            "schema_version": archive.VERSION, "application_id": archive.APP_ID,
+            "handoff_contract": archive.HANDOFF_CONTRACT}
+
+
+def record(directory, commit, writer, opt_in, system_job, writer_at_boot):
+    """Create one configuration set under the existing fresh System stage."""
+    archive.private(directory.parent, directory=True)
+    pin = runtime(commit)
+    if os.path.lexists(directory):
+        raise FileExistsError(directory)
+    with TemporaryDirectory(prefix='.archive-config-', dir=directory.parent) as scratch:
+        staged = Path(scratch) / BUNDLE
+        staged.mkdir(mode=0o700)
+        entries = {}
+        for key, source in (("writer", writer), ("opt_in", opt_in), ("system_job", system_job)):
+            if not source.is_absolute() or source != source.resolve():
+                raise ValueError("Use canonical installed configuration paths")
+            try:
+                metadata = fingerprint(source)
+            except FileNotFoundError:
+                if key != "opt_in":
+                    raise
+                metadata = None
+            if metadata:
+                target = staged / FILES[key]
+                shutil.copyfile(source, target)
+                if target.stat().st_gid != metadata["gid"]:
+                    os.chown(target, -1, metadata["gid"])
+                target.chmod(metadata["mode"])
+            entries[key] = {"installed_path": str(source), "file": metadata}
+        evidence = {"format": 1, "runtime": pin, "writer_at_boot": writer_at_boot, "files": entries}
+        archive.atomic_json(staged / RECORD, evidence)
+        verify(staged)
+        os.rename(staged, directory)
+        archive.sync_directory(directory.parent)
+        return evidence
+
+
+def verify(directory):
+    archive.private(directory, directory=True)
+    if archive.private(directory / RECORD).st_size > 16 * 1024:
+        raise ValueError("Oversized archive installation record")
+    evidence = json.loads((directory / RECORD).read_text())
+    if (evidence["format"] != 1 or evidence["runtime"] != runtime(evidence["runtime"]["commit"])
+            or type(evidence["writer_at_boot"]) is not bool or set(evidence["files"]) != set(FILES)):
+        raise ValueError("Archive installation record is incompatible with this runtime")
+    expected = {RECORD}
+    for key, name in FILES.items():
+        entry = evidence["files"][key]
+        installed = Path(entry["installed_path"])
+        if not installed.is_absolute() or ".." in installed.parts:
+            raise ValueError("Invalid installed configuration destination")
+        if key == "opt_in" and entry["file"] is None:
+            continue
+        expected.add(name)
+        if fingerprint(directory / name) != entry["file"]:
+            raise ValueError("Recovered archive configuration contents or ownership differ")
+    if {path.name for path in directory.iterdir()} != expected:
+        raise ValueError("Unexpected archive configuration contents")
+    working_directory = "WorkingDirectory=" + evidence["runtime"]["path"]
+    if working_directory not in (directory / FILES["writer"]).read_text().splitlines():
+        raise ValueError("Writer unit and backup runtime are pinned to different paths")
+    return evidence
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    stage = commands.add_parser("record")
+    stage.add_argument("directory", type=Path)
+    stage.add_argument("--commit", required=True)
+    stage.add_argument("--writer", required=True, type=Path)
+    stage.add_argument("--opt-in", required=True, type=Path)
+    stage.add_argument("--system-job", required=True, type=Path)
+    stage.add_argument("--writer-at-boot", action="store_true")
+    commands.add_parser("verify").add_argument("directory", type=Path)
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        if args.action == "record":
+            record(args.directory, args.commit, args.writer, args.opt_in, args.system_job, args.writer_at_boot)
+        else:
+            print(store.encode(verify(args.directory)))
+    except (OSError, ValueError, KeyError, TypeError):
+        parser.exit(1, "Archive installation record failed; check pin, paths, contents and permissions\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
