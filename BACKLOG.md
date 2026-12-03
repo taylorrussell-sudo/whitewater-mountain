@@ -2,6 +2,8 @@
 
 ## Next
 
+- Review the disabled-by-default forecast archive candidate and complete physical v0.5.0 acceptance before scheduling migration. Qualify the installed System job, ARM64 resources, selective restore and opt-in separately. [Phase 2 procedure](deploy/pi/forecast-archive.md)
+
 - [ ] After v0.5.0 approval, check Overview clearance and touch readability in the installed wall frame, live station/report provenance, camera swiping and dock return, and perform the existing upgrade acceptance and finalization procedure. [Candidate evidence](handoffs/LATEST.md)
 
 - [ ] Independently review and run the reusable deployment utility’s non-disruptive Pi preflight with the existing System backup lock, service and credentials. v0.4.1 is operational and accepted. [Validation evidence](deploy/pi/upgrade-validation.md)

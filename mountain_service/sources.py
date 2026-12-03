@@ -213,6 +213,7 @@ HRDPS = Forecast("hrdps", "Canadian HRDPS Continental 2.5 km", "forecast", "shor
                  "open-meteo", "Open-Meteo / Environment and Climate Change Canada",
                  "https://open-meteo.com/en/docs/gem-api", OPEN_METEO_LICENCE,
                  3 * 3600, 9 * 3600, "gem_hrdps_continental", 2.5, 48)
+ARCHIVE_FORECASTS = (IFS, HRDPS)
 NELSON_CS = Valley("nelson_cs", "Environment Canada Nelson CS", "measured", "valley_temperature",
                    "eccc", "Environment and Climate Change Canada", VALLEY_ENDPOINT,
                    MSC_LICENCE, 3600, 2 * 3600)

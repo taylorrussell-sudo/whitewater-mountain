@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.1 forecast archive candidate
+
+- Add a private, opt-in prospective forecast archive with as-of replay, revision and sighting history, and local health reporting.
+- Stage a checked online SQLite snapshot and manifest for the existing encrypted System category. Document separate installation, recovery and rollback gates. [Archive evidence](review/forecast-intelligence-phase-2/README.md)
+
 ## v0.5.0 candidate
 
 - Prioritize reported and forecast snow, integrate the seven-day outlook, and simplify the Whitewater station profile and Overview inversion indicators.
