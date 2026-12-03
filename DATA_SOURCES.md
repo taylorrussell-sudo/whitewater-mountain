@@ -18,6 +18,12 @@ The v0.2.1 dashboard is simulated. The v0.3.0 proof of concept (PoC) uses synthe
 
 A fresh installation starts with every source disabled. Upgrades retain the existing service settings and source opt-ins. Record the owner's explicit continuous-use decisions in the private operations handoff, then pass approved source keys individually through `--collect`. Confirm cache and backup retention before enabling sources. The Whitewater household decision applies to factual snow and station data. Resort webcam links, the eligible DriveBC still and deferred sources keep their documented policies. [Activation procedure](deploy/pi/README.md#4-activate-collection-explicitly)
 
+## v0.5.0 presentation
+
+Overview displays the snow report’s existing `base_depth` field from the 1,950 m Summit snow plot. The 2,002 m Summit Top weather station supplies separate air and wind observations. The GFS graphic uses a shared elevation scale for station locations and valid forecast 0°C crossings or layers. Overview shows off-scale levels in text, and Forecast retains the hourly table. A stale report retains its report timestamp and suppresses its snowfall and depth values.
+
+Enlarged resort navigation selects one still at a time through the existing browser loader. DriveBC retains its separate image and attribution. Source opt-ins, collection schedules, manual budgets and cache behavior are unchanged.
+
 ## Whitewater webcam integration in v0.4.1
 
 On the opted-in private dashboard, the browser displays the official images from Whitewater and keeps links for ordinary provider viewing. Selected-camera checks use stable URLs and browser caching. Whitewater's response validators and capture time are unavailable to the page. The UI distinguishes its browser load and check times and flags retained images after a known failure. The service adds no resort imagery to SQLite, caches or backups. DriveBC follows its existing licence and collector cadence. [Provider findings](review/v0.4.1/whitewater-webcam-research.md)
@@ -138,7 +144,7 @@ Each model was requested individually at both points. Every response had 169 mat
 
 Every scenario includes a mock Nelson valley temperature paired with the existing simulated lodge value at scenario start. The inversion scenario also has paired mock forecast temperatures at +0, +3, +6, +9, and +12 hours. The other scenarios currently provide upper-mountain outlooks without a comparable valley forecast. The inversion comparison keeps observations and forecast samples separate and treats missing, invalid, or time-mismatched pairs as unavailable.
 
-The source elevations are provisional. A future implementation needs station and model provenance, comparable valid times, freshness checks, and validated elevations. The layer artwork is illustrative. Neither the sample values nor the forecast 0°C level establishes the shape or depth of a cold-air layer.
+The source elevations are provisional. A future implementation needs station and model provenance, comparable valid times, freshness checks, and validated elevations. Neither the sample values nor the forecast 0°C level establishes the shape or depth of a cold-air layer.
 
 The inversion scenario has one mock sky comparison (observed at scenario start: Nelson fog, lodge clear). The skiing context uses this only if its type and valid hour match the temperature pair. No forecast sky samples are supplied. Future sky/visibility, wind, precipitation and snow-surface inputs require separate validated sources and timestamps; an inversion alone cannot establish sunshine or snow quality.
 

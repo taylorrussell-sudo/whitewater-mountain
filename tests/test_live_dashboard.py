@@ -134,29 +134,33 @@ class LiveDashboardTest(unittest.TestCase):
         page = self.page
         page.set_viewport_size({"width": 390, "height": 844})
         expect(page.locator("#live-summary-compact")).to_have_text("Loading weather…")
-        expect(page.locator("#metrics .metrics-loading")).to_be_visible()
+        expect(page.locator("#metrics")).to_have_attribute("aria-busy", "true")
         expect(page.locator("#refresh-button")).to_be_disabled()
         self.assertEqual(len(self.initial_weather), 1)
         self.initial_weather[0].continue_()
         expect(page.locator("#live-summary-compact")).not_to_have_text("Loading weather…")
-        expect(page.locator("#metrics .metrics-loading")).to_have_count(0)
-        expect(page.locator("#metrics .metric")).to_have_count(6)
+        expect(page.locator("#metrics")).not_to_have_attribute("aria-busy", "true")
+        expect(page.locator("#metrics dd")).to_have_count(5)
         expect(page.locator("#refresh-button")).to_be_enabled()
 
     def test_live_sources_layout_and_multiple_crossings(self):
         self.start()
         page = self.page
         expect(page.locator("#scenario")).to_be_hidden()
-        expect(page.locator("#metrics .metric").nth(0)).to_contain_text("-6.1°C")
+        expect(page.locator("#forecast-reference")).to_contain_text("-6.1°C")
+        expect(page.locator("#reported-snow dd")).to_have_text(["Unavailable"] * 3)
+        expect(page.locator("#forecast-snow dd")).to_have_text(["0 cm", "16.2 cm"])
+        expect(page.locator("#dangerDetail .danger")).to_have_count(0)
         expect(page.locator("#hrdps-summary")).to_contain_text("Next 24 h snow 6 cm")
         expect(page.locator("#powdercards .pred strong")).to_have_text("21.6 cm")
         expect(page.locator("#powdercards .powder").first).to_contain_text("Unavailable")
         expect(page.locator("#profile .freeze")).to_have_count(2)
-        expect(page.locator("#profile-valid")).to_contain_text("1300 m, 1533 m")
+        expect(page.locator("#profile-valid")).to_contain_text("1,300 m · 1,533 m")
+        expect(page.locator("#profile-valid")).to_contain_text("Valid Jan 15")
         expect(page.locator("#inversion-comparison")).to_contain_text("+5.5°C · Notable")
         expect(page.locator("#inversion-timing")).to_contain_text("Duration 1–3 h")
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
-        page.locator('[data-tab="powder"]').click()
+        page.locator('[data-tab="forecast"]').click()
         expect(page.locator("#totals strong")).to_have_text(["0 cm", "16.2 cm", "21.6 cm"])
         page.locator("#hrdps-hourly summary").click()
         expect(page.locator("#hrdps-hourly tbody tr")).to_have_count(45)
@@ -165,7 +169,7 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#freezechart tbody")).to_contain_text("Unavailable")
         for width in (320, 390, 768):
             page.set_viewport_size({"width": width, "height": 844})
-            for tab in ("overview", "powder", "webcams", "avalanche", "info"):
+            for tab in ("overview", "forecast", "webcams", "avalanche", "sources"):
                 with self.subTest(width=width, tab=tab):
                     page.locator(f'[data-tab="{tab}"]').click()
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
@@ -176,6 +180,45 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#live-sources")).to_contain_text("Unavailable · collection disabled")
         page.locator("#theme").select_option("light")
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
+
+    def test_freezing_profile_uses_one_scale_and_preserves_edge_states(self):
+        self.start(resort=True)
+        page = self.page
+        weather = page.request.get(self.origin + "/v1/weather").json()
+        source = weather["sources"]["freezing_profile"]
+        anchor = source["data"]["times"][0]
+        page.route("**/v1/weather", lambda route: route.fulfill(json=weather))
+        cases = [
+            ([(1630, 1630)], "1,630 m", (1, 0, 0, 0)),
+            ([(1540, 1710)], "1,540–1,710 m layer", (1, 1, 0, 0)),
+            ([(1100, 1300), (2002, 2002), (2400, 2400)],
+             "1,100–1,300 m layer (below scale) · 2,002 m · 2,400 m (above scale)", (2, 1, 1, 1)),
+            ([(2400, 2600)], "2,400–2,600 m layer (above scale)", (0, 0, 1, 0)),
+            ([], "No crossing detected in sampled layers", (0, 0, 0, 0)),
+            (None, "Unavailable", (0, 0, 0, 0)),
+        ]
+        for levels, description, counts in cases:
+            with self.subTest(levels=levels):
+                source["data"]["times"] = [anchor]
+                source["data"]["crossings"] = [None if levels is None else [
+                    {"lower_m": bottom, "upper_m": top} for bottom, top in levels]]
+                page.reload()
+                expect(page.locator("#profile-valid")).to_contain_text(description)
+                expect(page.locator("#profile-valid")).to_contain_text("Valid Nov 26")
+                for selector, count in zip((".freeze", ".freeze-layer", ".above", ".below"), counts):
+                    expect(page.locator(f"#profile {selector}")).to_have_count(count)
+                if levels == [(1630, 1630)]:
+                    self.assertTrue(page.locator("#profile svg").evaluate("""plot => {
+                      const line = plot.querySelector('.freeze');
+                      const lodge = plot.querySelector('.station-dot');
+                      return Math.abs(line.getBBox().y - Number(lodge.getAttribute('cy'))) < .001;
+                    }"""))
+        source["status"] = "stale"
+        source["data"]["crossings"] = [[{"lower_m": 1630, "upper_m": 1630}]]
+        page.reload()
+        expect(page.locator("#profile-valid")).to_contain_text("Stale")
+        expect(page.locator("#profile-valid")).to_contain_text("Unavailable")
+        expect(page.locator("#profile .freeze")).to_have_count(0)
 
     def test_camera_selection_enlarge_refresh_and_stale_still(self):
         self.start()
@@ -292,27 +335,26 @@ class LiveDashboardTest(unittest.TestCase):
         self.now += 3 * 3600
         button.click()
         expect(page.locator("#live-summary")).to_contain_text("Nelson CS stale")
-        stale_tile = page.locator("#metrics .metric").filter(has_text="Nelson CS · measured")
-        expect(stale_tile).to_have_attribute("data-status", "stale")
-        expect(stale_tile.locator("strong")).to_have_text("Unavailable")
-        expect(stale_tile.locator(".stale-label")).to_have_text("Stale")
+        expect(page.locator("#forecast-reference")).to_contain_text("Unavailable · Stale")
         expect(page.locator("#inversion-comparison")).to_contain_text("Forecast")
 
     def test_whitewater_reports_mountain_conditions_and_measured_inversion(self):
         self.start(resort=True)
         page = self.page
-        expect(page.locator("#metrics")).to_contain_text("Wind N 0 km/h")
-        expect(page.locator("#metrics")).to_contain_text("Wind W 9.7 km/h")
-        expect(page.locator("#metrics")).to_contain_text("22 cm")
+        expect(page.locator("#mountain-stations")).to_contain_text("Wind N 0 km/h")
+        expect(page.locator("#mountain-stations")).to_contain_text("Wind W 9.7 km/h")
+        expect(page.locator("#reported-snow dd")).to_have_text(["17 cm", "22 cm", "65 cm"])
+        expect(page.locator("#report-meta")).to_contain_text("Updated Nov 26")
+        expect(page.locator("#report-meta")).to_contain_text("Fresh")
         expect(page.locator("#powdercards .powder").first).to_have_attribute("data-level", "3")
         expect(page.locator("#powdercards .pred strong")).to_have_text("21.6 cm")
         observed = page.locator("#inversion-comparison .observed")
         expect(observed).to_contain_text("+5.6°C · Notable")
         expect(observed).to_contain_text("Valley Nov 26")
-        expect(page.locator("#profile .cold-air-layer")).to_be_visible()
+        expect(page.locator("#inversion-brief")).to_contain_text("+5.6°C · Notable")
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
 
-        page.locator('[data-tab="powder"]').click()
+        page.locator('[data-tab="forecast"]').click()
         report = page.locator("#resort-report")
         expect(report.locator("strong")).to_have_text(
             ["17 cm", "22 cm", "26 cm", "33 cm", "52 cm", "108 cm", "65 cm"])
@@ -328,10 +370,13 @@ class LiveDashboardTest(unittest.TestCase):
         self.now += 31 * 3600
         expect(page.locator("#refresh-button")).to_be_enabled()
         page.locator("#refresh-button").click()
-        expect(page.locator("#powdercards2 .powder").first).to_contain_text("Unavailable")
+        expect(page.locator("#powdercards .powder").first).to_contain_text("Unavailable")
         expect(report).to_contain_text("Stale")
         page.locator('[data-tab="overview"]').click()
         expect(observed).to_contain_text("Unavailable")
-        expect(page.locator("#profile .cold-air-layer")).to_have_count(0)
+        expect(page.locator("#inversion-brief .brief-row").first).to_contain_text("Unavailable")
+        expect(page.locator("#reported-snow dd")).to_have_text(["Unavailable"] * 3)
+        expect(page.locator("#report-meta")).to_contain_text("Updated Nov 26")
+        expect(page.locator("#report-meta")).to_contain_text("Stale")
         page.set_viewport_size({"width": 320, "height": 844})
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))

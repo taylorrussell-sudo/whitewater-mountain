@@ -1,4 +1,4 @@
-# Whitewater Mountain Conditions — v0.4.2 candidate
+# Whitewater Mountain Conditions — v0.5.0 candidate
 
 The private Python/SQLite service serves the existing dashboard with ECMWF IFS HRES, Canadian HRDPS, measured Nelson CS temperatures and derived NOAA GFS freezing levels. This independent household dashboard includes a static simulation for design review and regression testing.
 
@@ -31,7 +31,7 @@ python -B -m unittest discover -s tests -v
 
 Set `CHROMIUM_PATH` to use an installed Chromium build. The regression record gives the browser, service, ingress, upgrade and proof-of-concept commands and results. The Pi runbook describes recovery evidence, preflight, activation and rollback. [Regression record](review/v0.4.1/qa.md) · [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release) · [Device acceptance backlog](BACKLOG.md)
 
-For v0.4.2, Home Assistant can synchronize the embedded dashboard to its effective theme. Standalone browsers save their own Light, Dark or Auto preference. Auto uses browser-local daylight hours from 07:00 to 19:00. [Wall theme integration](deploy/pi/home-assistant.md#wall-theme-synchronization) · [Latest verification](handoffs/LATEST.md)
+Home Assistant can synchronize the embedded dashboard to its effective theme. Standalone browsers save their own Light, Dark or Auto preference. Auto uses browser-local daylight hours from 07:00 to 19:00. [Wall theme integration](deploy/pi/home-assistant.md#wall-theme-synchronization) · [Latest verification](handoffs/LATEST.md)
 
 ## Deployment direction (approved 2026-11-26)
 
@@ -39,17 +39,17 @@ One application, one codebase, one private household deployment on the Raspberry
 
 The intended architecture is a lightweight local service with independent server-side weather adapters, a validated cache, local history storage where permitted, and the existing responsive frontend. LAN access for the wall and family devices; optional authenticated private Tailscale access subject to verification and approval. No public Funnel or new paid service. The [local collection service](mountain_service/README.md) defines the loopback API, SQLite retention and backup, and per-source schedules. The [Pi runbook](deploy/pi/README.md) provides installation preflight, private ingress templates, encrypted configuration recovery, a staged upgrade utility and physical acceptance gates. Production installation and physical-device checks require separate approval.
 
-## Next steps
+## Release review
 
-The owner reports that v0.4.1 is operational and accepted for normal use. The reusable upgrader is a separate candidate that preserves the current System backup and adds pending physical acceptance and verified finalization. Its production preflight and full workflow require independent review. [Pi runbook](deploy/pi/README.md#one-command-activation-for-a-reviewed-release) · [Validation evidence](deploy/pi/upgrade-validation.md)
+v0.5.0 starts from the owner-accepted v0.4.2 installation. Overview gives priority to five snowfall and snowpack figures, then the seven-day outlook, station profile, inversion signals and camera preview. Forecast contains the detailed report, model guidance and analysis. [Synthetic visual review](review/v0.5.0/README.md) · [Latest handoff](handoffs/LATEST.md)
 
 ## Logic
 In the static dashboard’s six scenarios, simulated daily snow totals are distributed uniformly over hourly bins for illustrative rolling 24-hour forecast windows (starts 0–48 hours inclusive). Actual alerts use the last 24h; forecast alerts use the maximum 24h total ending within 72h. Values are illustrative, not a calibrated forecast. Real data needs hourly timing, model provenance and validation. Alert levels: 0–4, 5–9, 10–14, 15–24, 25–39, 40+ cm. A qualitative powder interpretation is scenario-defined rather than a numerical scientific score. No safety rating is computed from powder conditions.
 
 ### Temperature inversion
 
-Choose **Valley temperature inversion** in Overview to see the schematic cold-air layer and compare simulated temperatures at Nelson valley (~535 m) and Whitewater Lodge (~1,630 m). The observed indicator compares the scenario-start pair. The forecast indicator uses the largest comparable lodge-minus-valley difference and shows its valid hour. Forecast onset and dissipation are bracketed by consecutive comparable samples three hours apart. A duration range is available when both transitions bound the same positive run.
+Choose **Valley temperature inversion** in Overview to compare simulated temperatures at Nelson valley (~535 m) and Whitewater Lodge (~1,630 m). The observed indicator compares the scenario-start pair. The forecast indicator uses the largest comparable lodge-minus-valley difference and shows its valid hour. Forecast onset and dissipation are bracketed by consecutive comparable samples three hours apart. A duration range is available when both transitions bound the same positive run.
 
-Info explains the provisional dashboard thresholds. Two station readings indicate a temperature contrast and cannot establish the vertical profile or any layer boundaries. The inversion graphics use their own station comparison, independent of the freezing level, powder alerts, and avalanche ratings.
+Sources explains the provisional dashboard thresholds. Two station readings indicate a temperature contrast and cannot establish the vertical profile or any layer boundaries. The inversion indicators use their own station comparison, independent of the freezing level, powder alerts, and avalanche ratings.
 
 The inversion ski-context panel adds conditional temperature implications, separates observations and forecast peaks, and displays a simulated valley-fog / clear-lodge contrast only with matching sky data. No sky, snow-quality, or safety inference is made from temperature difference alone. Dissipation brackets describe the end of the positive station difference, not a guarantee of cloud clearance.

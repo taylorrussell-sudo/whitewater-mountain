@@ -1,6 +1,12 @@
 # Changelog
 
-## v0.4.2 candidate
+## v0.5.0 candidate
+
+- Prioritize reported and forecast snow, integrate the seven-day outlook, and simplify the Whitewater station profile and Overview inversion indicators.
+- Move weather detail to Forecast, preserve source status in Sources, and keep simulated avalanche ratings confined to the public demonstration.
+- Navigate enlarged resort images by touch, keyboard, Previous and Next, or direct camera selection. Preserve the separate DriveBC view and selected-image checks.
+
+## v0.4.2 (merged and deployed, owner reported)
 
 - Follow the Home Assistant Home tab's effective theme through Russell Wall theme protocol v1. Keep the local selector available until trusted state arrives and restore it after the parent stops responding.
 - Save the standalone theme choice per browser. Auto is the default and applies Light from 07:00 inclusive to 19:00 exclusive in browser-local time. [Wall integration](deploy/pi/home-assistant.md#wall-theme-synchronization)

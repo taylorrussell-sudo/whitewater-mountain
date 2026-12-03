@@ -55,13 +55,6 @@
     if ($(id).textContent !== value) $(id).textContent = value;
   };
   const row = (label, value) => `<div class="row"><span>${label}</span><strong>${value}</strong></div>`;
-  function metric(label, value, note, status, kind = 'observed') {
-    const state = status === 'Stale' ? '<span class="stale-label">Stale</span>'
-      : status === 'Collection disabled' ? status : '';
-    return `<div class="metric" data-kind="${kind}"${status === 'Stale' ? ' data-status="stale"' : ''}>
-      <strong${value === 'Unavailable' ? ' class="missing"' : ''}>${value}</strong>
-      <span class="metric-label">${label}</span><small>${[note, state].filter(Boolean).join(' · ')}</small></div>`;
-  }
   const box = (label, value) => `<div><strong>${value}</strong><span>${label}</span></div>`;
   const hour = 3600;
   const timeSeries = (point, field) => new Map(
@@ -99,6 +92,7 @@
     const range = bounds => bounds ? bounds.map(at => time(at * hour)).join(' – ') : 'unavailable';
     const validTime = pair => pair ? `Peak · ${time(pair.hour * hour)}` : null;
     const primary = forecast.pair;
+    html('inversion-brief', inversionBrief([['Observed', measured], ['IFS forecast peak', primary]]));
     html('temperature-plot', temperaturePlot(measured, primary));
     html('inversion-comparison',
       inversionIndicator(measured, false, {source: 'Nelson CS / Lodge', validTime: measured?.validTime}) +
@@ -116,21 +110,15 @@
     html('inversion-ski-context', ski.map(([label, detail]) => `<p>${label} · ${detail.thermal} ${detail.skyNote}</p>`).join(''));
   }
 
-  function crossingsText(crossings) {
-    if (!crossings) return 'Unavailable';
-    if (!crossings.length) return 'No crossing detected in sampled layers';
-    return crossings.map(({lower_m, upper_m}) => lower_m === upper_m
-      ? `${Math.round(lower_m)} m`
-      : `${Math.round(lower_m)}–${Math.round(upper_m)} m`).join(', ');
-  }
-
-  function renderFreezing(source, anchor, coldAir) {
+  function renderFreezing(source, anchor) {
     const data = fresh(source);
-    const current = data?.crossings[data.times.indexOf(anchor)] ?? null;
-    html('profile', profile(current, 'main', coldAir));
-    $('cold-air-key').hidden = !coldAir;
-    const stale = source?.status === 'stale' ? ' · <span class="stale-label">Stale</span>' : '';
-    html('profile-valid', `GFS derived · <strong>${crossingsText(current)}</strong>${stale}${current ? ` · Valid ${time(anchor)}` : ''}${source ? `<br>${credit(source)}` : ''}`);
+    const index = data?.times.indexOf(anchor) ?? -1;
+    const current = data?.crossings[index] ?? null;
+    html('profile', profile(current));
+    const status = sourceStatus(source);
+    const statusNote = status === 'Stale' || status === 'Collection disabled' ? ` · ${status}` : '';
+    const valid = index >= 0 ? ` · Valid ${time(anchor)}` : '';
+    html('profile-valid', `<strong>0°C · ${crossingsText(current, true)}</strong><span class="profile-source"> · GFS derived${valid}${statusNote}</span>`);
     const rows = data?.times.map((at, i) => at >= anchor
       ? `<tr><th scope="row">${time(at)}</th><td>${crossingsText(data.crossings[i])}</td></tr>` : '').join('');
     html('freezechart', rows ? `<details><summary>Hourly crossings · ${time(data.times.at(-1))} horizon</summary>
@@ -139,15 +127,14 @@
       `<p>${sourceStatus(source)}</p>${source ? `<p class="smallnote">${credit(source)}</p>` : ''}`);
   }
 
-  function stationMetric(label, reading, source) {
+  function measuredStation(label, reading, source) {
     const current = reading?.status === 'fresh' ? reading : null;
     const wind = current && Number.isFinite(current.wind_kmh) ? units(current.wind_kmh, 'km/h') : null;
-    const direction = current?.wind_from;
-    const windText = [direction, wind].filter(Boolean).join(' ');
+    const windText = [escape(current?.wind_from ?? ''), wind].filter(Boolean).join(' ');
+    const status = sourceStatus(reading ?? (source?.status === 'disabled' ? source : null));
     const valid = reading ? ` · ${time(reading.valid_at)}` : '';
-    const note = windText ? `Wind ${windText}${valid}` : reading ? `Wind unavailable${valid}` : '';
-    return metric(`${label} · Whitewater measured`, temperature(current?.temperature_c),
-      `${note}`, sourceStatus(reading ?? (source?.status === 'disabled' ? source : null)));
+    return stationSummary(label, temperature(current?.temperature_c),
+      windText ? `Wind ${windText}` : 'Wind unavailable', `Whitewater · ${status}${valid}`);
   }
 
   function renderWeather(weather) {
@@ -179,40 +166,36 @@
     const chart = bars({snow: daily.map(value => value === null ? null : rounded(value))}, chartDays);
     const lodgeTemps = timeSeries(lodge, 'temperature_2m');
 
-    html('metrics', [
-      metric('Nelson CS · measured', temperature(reading?.temperature_c), reading ?
-        `Valid ${time(reading.valid_at)}` : '', sourceStatus(nelson)),
-      metric(report ? link(report.link, 'Whitewater · reported 24 h') : 'Whitewater · reported 24 h', units(reported?.['24h'], 'cm'), report?.data ?
-        `Report ${time(report.data.report_updated_at)}` : '', sourceStatus(report), 'reported'),
-      metric('Snow · IFS next 24 h', units(next?.[24], 'cm'), Number.isFinite(next?.[24]) ?
-        `Ends ${time(snow.start + 24 * hour)}` : '', sourceStatus(ifs), 'forecast'),
-      stationMetric('Lodge', stations?.lodge, mountain),
-      stationMetric('Summit', stations?.summit, mountain),
-      metric('Lodge · IFS forecast', temperature(temp.value), temp.at ? `Valid ${time(temp.at)}` : '', sourceStatus(ifs), 'forecast'),
+    html('reported-snow', snowNumbers([
+      ['Overnight', reported?.overnight], ['Last 24 h', reported?.['24h']], ['Snowpack depth', reported?.base_depth],
+    ]));
+    html('forecast-snow', snowNumbers([['Next 24 h', next?.[24]], ['Next 48 h', next?.[48]]]));
+    html('report-meta', `${report?.data ? `Updated ${time(report.data.report_updated_at)} · ` : ''}
+      <strong class="${report?.status === 'stale' ? 'stale-label' : ''}">${sourceStatus(report)}</strong>`);
+    text('forecast-model', 'ECMWF IFS HRES · Lodge');
+    text('forecast-meta', `${Number.isFinite(snow?.start) ? `From ${time(snow.start)} · ` : ''}${sourceStatus(ifs)}`);
+    text('outlook-model', 'IFS HRES · Lodge');
+    html('mountain-stations', [
+      measuredStation('Lodge', stations?.lodge, mountain),
+      measuredStation('Summit Top', stations?.summit, mountain),
     ].join(''));
-    const rings = `<div class="powderpair">${ring(reported?.['24h'] ?? null, false, 'LAST 24 HOURS', 'Whitewater', report?.status)}
-      ${ring(peak?.cm ?? null, true, 'PEAK 24H', 'IFS HRES', ifs?.status)}</div>`;
-    html('powdercards', rings);
-    html('powdercards2', rings);
-    text('powdersummary', peak ? `IFS peak · ${time(peak.start)} – ${time(peak.end)}`
-      : ifs?.status === 'stale' ? 'IFS forecast stale. A fresh run is required for a peak.'
-      : 'Peak forecast unavailable. A complete 72-hour window is required.');
+    html('forecast-reference',
+      row('Nelson CS · measured', `${temperature(reading?.temperature_c)} · ${sourceStatus(nelson)}${reading ? ` · Valid ${time(reading.valid_at)}` : ''}`)
+      + row('Lodge · IFS forecast', `${temperature(temp.value)} · ${sourceStatus(ifs)}${temp.at ? ` · Valid ${time(temp.at)}` : ''}`));
+    html('powdercards', `<div class="powderpair">${ring(reported?.['24h'] ?? null, false, 'LAST 24 HOURS', 'Whitewater', report?.status)}
+      ${ring(peak?.cm ?? null, true, 'PEAK 24H', 'IFS HRES', ifs?.status)}</div>`);
     html('resort-report', `<p class="smallnote">${report ? credit(report) + ' · ' : ''}Summit snow plot · 1,950 m
       · ${sourceStatus(report)}${report?.data ? ' · Updated ' + time(report.data.report_updated_at) : ''}</p>
       <div class="details">${[
         ['overnight', 'Overnight'], ['24h', 'Last 24 h'], ['48h', 'Last 48 h'], ['3d', 'Last 3 days'],
         ['7d', 'Last 7 days'], ['season', 'Season snowfall'], ['base_depth', 'Snowpack depth'],
       ].map(([key, label]) => box(label, units(reported?.[key], 'cm'))).join('')}</div>`);
-    html('overviewchart', chart);
     html('powderchart', chart);
-    html('dailystrip', daily.map((value, i) => {
-      const start = snow?.start + i * 24 * hour;
-      const firstTemp = lodgeTemps.get(start);
-      return `<div><span>${Number.isFinite(start) ? day(start) : chartDays[i]}</span>
-        <strong>${Number.isFinite(firstTemp) ? temperature(firstTemp) : '—'}</strong>
-        <span>${Number.isFinite(value) ? units(value, 'cm') : '—'} snow</span></div>`;
-    }).join(''));
-    html('ifs-credit', ifs ? `${credit(ifs)} · 24 h blocks from ${time(snow?.start)} · Temperature at start.` : '');
+    const starts = daily.map((_, i) => snow?.start + i * 24 * hour);
+    html('dailystrip', sevenDayOutlook(daily.map(value => value === null ? null : rounded(value)),
+      starts.map(start => lodgeTemps.has(start) && Number.isFinite(lodgeTemps.get(start)) ? rounded(lodgeTemps.get(start)) : null),
+      starts.map((start, i) => Number.isFinite(start) ? day(start) : chartDays[i])));
+    html('ifs-credit', ifs ? `${credit(ifs)} · Snow per 24 h block. Air temperature at block start.` : '');
     const short = hrdpsData?.lodge_snowfall_windows;
     html('hrdps-summary', `<strong>Canadian HRDPS Continental · Short range</strong> · ${sourceStatus(hrdps)}
       ${shortPoint ? `<br>Lodge ${temperature(shortTemp.value)}${shortTemp.at ? ` · valid ${time(shortTemp.at)}` : ''}
@@ -240,9 +223,8 @@
       : 'Forecast timing unavailable.');
     html('powder-credit', ifs ? `${credit(ifs)} · ${sourceStatus(ifs)} · Adapted snowfall windows` : '');
     html('quality', row('Lodge temperature', temperature(temp.value)) + row('Lodge wind', units(wind.value, 'km/h')));
-    html('dangerOverview', '<p class="warn">Avalanche ratings unavailable.</p>');
     text('nordictemp', 'Unavailable');
-    renderFreezing(freezing, anchor, measured?.delta > 0);
+    renderFreezing(freezing, anchor);
     renderLiveInversion(ifs, hrdps, anchor, measured);
   }
 
@@ -358,8 +340,8 @@
   });
 
   $('metrics').setAttribute('aria-busy', 'true');
-  html('metrics', '<p class="metrics-loading">Loading current conditions…</p>');
+  text('report-meta', 'Loading current conditions…');
+  text('forecast-meta', 'Loading snowfall outlook…');
   html('powdercards', '<p class="metrics-loading">Loading snowfall outlook…</p>');
-  html('powdercards2', '<p class="metrics-loading">Loading snowfall outlook…</p>');
   poll();
 })();
