@@ -112,34 +112,133 @@
     html('inversion-ski-context', ski.map(([label, detail]) => `<p>${label} · ${detail.thermal} ${detail.skyNote}</p>`).join(''));
   }
 
-  function renderFreezing(source, anchor) {
-    const data = fresh(source);
-    const index = data?.times.indexOf(anchor) ?? -1;
-    const current = data?.crossings[index] ?? null;
-    html('profile', profile(current));
-    const status = sourceStatus(source);
-    const statusNote = status === 'Stale' || status === 'Collection disabled' ? ` · ${status}` : '';
-    const valid = index >= 0 ? ` · Valid ${time(anchor)}` : '';
-    const summary = current?.length > 3 ? `${current.length} crossings or layers · See freezing outlook` : crossingsText(current, true);
-    const profileStatus = `<strong>0°C · ${summary}</strong><span class="profile-source"> · GFS derived${valid}${statusNote}</span>`;
-    html('profile-valid', profileStatus);
-    html('forecast-freezing', profileStatus);
-    const rows = data?.times.map((at, i) => at >= anchor
-      ? `<tr><th scope="row">${time(at)}</th><td>${crossingsText(data.crossings[i])}</td></tr>` : '').join('');
-    html('freezechart', rows ? `<details><summary>Hourly crossings · ${time(data.times.at(-1))} horizon</summary>
-      <table class="live-table"><thead><tr><th scope="col">Valid time</th><th scope="col">Detected 0°C levels</th></tr></thead>
-      <tbody>${rows}</tbody></table></details><p class="smallnote">${credit(source)}</p>` :
-      `<p>${sourceStatus(source)}</p>${source ? `<p class="smallnote">${credit(source)}</p>` : ''}`);
+  const stationNames = {nelson: 'Nelson CS', lodge: 'Lodge', summit: 'Summit Top'};
+  const stationPair = ids => ids.map(id => stationNames[id]).join('–');
+  const approximate = meters => `≈${elevationText(Math.round(meters / 100) * 100)}`;
+  const freezingLine = (label, summary, detail = '') =>
+    `<span class="freezing-line"><strong>${label}</strong> · ${summary}${detail ? ' · ' + detail : ''}</span>`;
+  const temperatureReading = reading => ['fresh', 'stale', 'time_mismatch'].includes(reading?.status) &&
+    Number.isFinite(reading.temperature_c) ? reading : null;
+
+  function surfaceFeature(feature, brief = false) {
+    const pair = stationPair(feature.station_ids);
+    if (feature.type === 'sampled_zero') return `0°C at ${pair}`;
+    if (feature.type === 'zero_endpoint_interval') return `0°C at both stations · ${pair}`;
+    if (brief) return feature.near_zero ? `Near 0°C · ${pair}` : approximate(feature.lower_m);
+    const direction = feature.direction === 'cold_to_warm' ? 'Warms uphill' : 'Cools uphill';
+    const sensitivity = feature.sensitivity_range_m
+      ? `±0.5°C endpoint sensitivity ${feature.sensitivity_range_m.map(elevationText).join('–')}`
+      : 'Sensitivity unresolved within the bracket';
+    return `${approximate(feature.lower_m)} · ${pair} (${elevationText(feature.bracket_lower_m)}–${elevationText(feature.bracket_upper_m)})
+      · ${direction}${feature.flags.includes('broad_bracket') ? ' · Broad bracket' : ''}${feature.near_zero ? ' · Near-zero endpoint' : ''}
+      · ${sensitivity}`;
   }
 
-  function measuredStation(label, reading, source) {
+  function surfaceSummary(observed) {
+    if (observed?.state === 'disabled') return observed.reason_codes.includes('whitewater_clock_unconfirmed')
+      ? 'Awaiting station clock confirmation' : 'Station collection disabled';
+    if (observed?.state === 'no_crossing_in_assessed_pairs') return 'No crossing in assessed station pairs';
+    if (observed?.state === 'resolved') return observed.features.length > 1
+      ? `${observed.features.length} levels or intervals` : surfaceFeature(observed.features[0], true);
+    return observed ? 'Insufficient station coverage' : 'Unavailable';
+  }
+
+  function surfaceDetails(observed, summary) {
+    if (!observed) return `<h3>Surface 0°C estimate</h3><p>${summary}</p>`;
+    const status = {fresh: 'Fresh', stale: 'Stale', invalid: 'Invalid', future: 'Future timestamp',
+      missing: 'Unavailable', disabled: 'Collection disabled', time_mismatch: 'Outside selected time window'};
+    const states = {assessed: 'Assessed', time_mismatch: 'No matching time window',
+      missing_eligible_station: 'Missing eligible station', disabled: 'Estimate inactive'};
+    const thermal = {all_above_zero: 'Sampled stations above 0°C', all_below_zero: 'Sampled stations below 0°C'};
+    const window = observed.valid_from ? ` · ${time(observed.valid_from)}${observed.valid_through === observed.valid_from
+      ? '' : ' – ' + time(observed.valid_through)}` : '';
+    const stations = observed.stations.map(station => `<li>${stationNames[station.id]} · ${elevationText(station.elevation_m)}
+      · ${temperature(temperatureReading(station)?.temperature_c)} · ${status[station.status]}
+      ${station.valid_at ? ' · Valid ' + time(station.valid_at) : ''}${station.used ? ' · Used' : ''}</li>`).join('');
+    const segments = observed.segments.map(segment => `<li>${stationPair(segment.station_ids)}
+      · ${states[segment.status]}${segment.flags.includes('broad_bracket') ? ' · Broad bracket' : ''}
+      ${segment.flags.includes('near_zero') ? ' · Endpoint within ±0.5°C' : ''}</li>`).join('');
+    const features = observed.features.map(feature => `<li>${surfaceFeature(feature)}</li>`).join('');
+    return `<h3>Surface 0°C estimate</h3><p>${summary}${window}${observed.coverage === 'partial' ? ' · Partial coverage' : ''}
+      ${thermal[observed.sampled_temperature_state] ? ' · ' + thermal[observed.sampled_temperature_state] : ''}</p>
+      ${features ? `<ul>${features}</ul>` : ''}
+      <details><summary>Stations and brackets</summary><ul>${stations}</ul><ul>${segments}</ul>
+      <p class="smallnote">Whitewater station times are interpreted as local Pacific time · Clock
+      ${observed.whitewater_clock.confirmed ? 'confirmed' : 'unconfirmed'} · Maximum observation spread 30 minutes</p>
+      <p class="smallnote">${observed.source_refs.map(credit).join(' · ')}</p></details>`;
+  }
+
+  function gfsDescription(crossings, diagnostics, brief = false) {
+    if (crossings?.length) return brief && crossings.length > 3
+      ? `${crossings.length} levels or layers` : crossingsText(crossings, brief);
+    if (crossings) return 'No crossing in sampled layers';
+    return diagnostics?.state === 'unavailable' ? 'Forecast unavailable' : 'Insufficient coverage';
+  }
+
+  function gfsCoverage(diagnostics) {
+    if (!diagnostics) return 'Coverage details unavailable';
+    if (diagnostics.reason === 'non_monotonic_heights') return 'Non-monotonic model heights';
+    if (diagnostics.state === 'unavailable') return 'No model samples for this hour';
+    if (!diagnostics.intervals.length) return 'No usable above-terrain samples';
+    const signs = {all_above_zero: 'above 0°C', all_below_zero: 'below 0°C', contains_zero_or_mixed: 'mixed or 0°C'};
+    return diagnostics.intervals.map(interval => interval.sample_count === 1
+      ? `${elevationText(interval.lower_m)} (isolated)`
+      : `${elevationText(interval.lower_m)}–${elevationText(interval.upper_m)} · sampled ${signs[interval.sampled_temperature_state]}`).join('<br>');
+  }
+
+  function renderFreezing(source, observed, nelson, anchor) {
+    const data = fresh(source);
+    const index = data?.times.indexOf(anchor) ?? -1;
+    const current = index >= 0 ? data.crossings[index] : null;
+    const diagnostics = data?.hourly_coverage?.[index];
+    const state = source?.status === 'stale' ? 'Stale forecast' : source?.status === 'disabled' ? 'Collection disabled'
+      : index < 0 ? 'Forecast unavailable' : gfsDescription(current, diagnostics, true);
+    const bottom = diagnostics?.lowest_sampled_m;
+    const coverage = Number.isFinite(bottom) ? `Lowest sample ${elevationText(bottom)}`
+      : index >= 0 && !diagnostics ? 'Lowest sample unavailable' : '';
+    const surface = surfaceSummary(observed);
+    const detail = [index >= 0 ? `Valid ${time(anchor)}` : '', coverage].filter(Boolean).join(' · ');
+    const surfaceTime = observed?.valid_from && (observed.valid_from === observed.valid_through
+      ? time(observed.valid_from) : `${time(observed.valid_from)}–${time(observed.valid_through)}`);
+    const profileStatus = freezingLine('Surface 0°C estimate', surface,
+      [observed?.coverage === 'partial' ? 'Partial' : '', surfaceTime].filter(Boolean).join(' · '))
+      + freezingLine('Atmospheric 0°C · GFS', state, detail);
+    html('profile', profile(current, {surface: observed?.features, nelson: temperatureReading(nelson), status: state}));
+    html('profile-valid', profileStatus);
+    html('forecast-freezing', profileStatus);
+    html('surface-detail', surfaceDetails(observed, surface));
+
+    const next = !current && data?.times.find((at, i) => at > anchor && data.crossings[i] != null);
+    const rows = data?.times.map((at, i) => at >= anchor
+      ? `<tr><th scope="row">${time(at)}</th><td>${gfsDescription(data.crossings[i], data.hourly_coverage?.[i])}</td>
+        <td>${gfsCoverage(data.hourly_coverage?.[i])}</td></tr>` : '').join('');
+    const grid = data?.returned_grid_point;
+    const provenance = [grid ? `Model terrain ${elevationText(grid.elevation)}` : '',
+      source?.snapshot_retrieved_at ? `Retrieved ${time(source.snapshot_retrieved_at)}` : '',
+      source?.last_success_at ? `Last successful check ${time(source.last_success_at)}` : '',
+      data?.model_issued_at ? `Issued ${time(data.model_issued_at)}` : 'Exact model initialization unavailable',
+    ].filter(Boolean).join(' · ');
+    html('freezechart', `<h3>Atmospheric 0°C · GFS</h3><p>${[state, detail, next ? `Next assessed hour ${time(next)}` : '']
+      .filter(Boolean).join(' · ')}</p>
+      ${rows ? `<details><summary>Hourly crossings · through ${time(data.times.at(-1))}</summary>
+        <table class="live-table"><thead><tr><th scope="col">Valid time</th><th scope="col">Detected 0°C levels</th>
+        <th scope="col">Sampled intervals</th></tr></thead><tbody>${rows}</tbody></table></details>` : ''}
+      <p class="smallnote">${provenance} · ${credit(source)}</p>
+      <p class="smallnote">Heights use geopotential metres above sea level. Levels below model terrain are excluded.
+        Gaps and layers below the lowest sample can hide a crossing.</p>`);
+  }
+
+  function measuredStation(label, reading, source, creditLabel) {
     const current = reading?.status === 'fresh' ? reading : null;
     const wind = current && Number.isFinite(current.wind_kmh) ? units(current.wind_kmh, 'km/h') : null;
     const windText = [escape(current?.wind_from ?? ''), wind].filter(Boolean).join(' ');
     const status = sourceStatus(reading ?? (source?.status === 'disabled' ? source : null));
-    const valid = reading ? ` · ${time(reading.valid_at)}` : '';
-    return stationSummary(label, temperature(current?.temperature_c),
-      windText ? `Wind ${windText}` : 'Wind unavailable', `Whitewater · ${status}${valid}`);
+    const shown = temperatureReading(reading);
+    const heading = shown && status === 'Stale' ? '<b class="stale-label">Stale</b>' : status;
+    const valid = (shown || current) ? ` · ${time(reading.valid_at)}` : '';
+    return stationSummary(label, temperature(shown?.temperature_c),
+      creditLabel === 'Whitewater' ? (windText ? `Wind ${windText}` : 'Wind unavailable') : creditLabel,
+      `${heading}${valid}`);
   }
 
   function renderWeather(weather) {
@@ -158,7 +257,7 @@
     const lodge = fresh(ifs)?.points.lodge;
     const hrdpsData = fresh(hrdps);
     const shortPoint = hrdpsData?.points.lodge;
-    const reading = fresh(nelson);
+    const reading = nelson?.data ? {...nelson.data, status: nelson.status} : null;
     const temp = nextValue(lodge, 'temperature_2m', anchor);
     const shortTemp = nextValue(shortPoint, 'temperature_2m', anchor);
     const shortWind = nextValue(shortPoint, 'wind_speed_10m', anchor);
@@ -180,11 +279,12 @@
     text('forecast-meta', `${Number.isFinite(snow?.start) ? `From ${time(snow.start)} · ` : ''}${sourceStatus(ifs)}`);
     text('outlook-model', 'IFS HRES · Lodge');
     html('mountain-stations', [
-      measuredStation('Lodge', stations?.lodge, mountain),
-      measuredStation('Summit Top', stations?.summit, mountain),
+      measuredStation('Nelson CS', reading, nelson, 'ECCC'),
+      measuredStation('Lodge', stations?.lodge, mountain, 'Whitewater'),
+      measuredStation('Summit Top', stations?.summit, mountain, 'Whitewater'),
     ].join(''));
     html('forecast-reference',
-      row('Nelson CS · measured', `${temperature(reading?.temperature_c)} · ${sourceStatus(nelson)}${reading ? ` · Valid ${time(reading.valid_at)}` : ''}`)
+      row('Nelson CS · measured', `${temperature(temperatureReading(reading)?.temperature_c)} · ${sourceStatus(nelson)}${reading ? ` · Valid ${time(reading.valid_at)}` : ''}`)
       + row('Lodge · IFS forecast', `${temperature(temp.value)} · ${sourceStatus(ifs)}${temp.at ? ` · Valid ${time(temp.at)}` : ''}`));
     html('powdercards', powderMetrics(reported?.['24h'], peak?.cm, report?.status));
     html('resort-report', `<p class="smallnote">${report ? credit(report) + ' · ' : ''}Summit snow plot · 1,950 m
@@ -195,7 +295,7 @@
       ].map(([key, label]) => box(label, units(reported?.[key], 'cm'))).join('')}</div>`);
     html('powderchart', chart);
     const starts = daily.map((_, i) => snow?.start + i * 24 * hour);
-    html('dailystrip', sevenDayOutlook(daily.map(value => value === null ? null : rounded(value)),
+    html('dailystrip', sevenDayOutlook(daily.map(value => value === null ? null : Math.round(value)),
       starts.map(start => lodgeTemps.has(start) && Number.isFinite(lodgeTemps.get(start)) ? rounded(lodgeTemps.get(start)) : null),
       starts.map((start, i) => Number.isFinite(start) ? day(start) : chartDays[i])));
     html('ifs-credit', ifs ? `${credit(ifs)} · Snow per 24 h block. Air temperature at block start.` : '');
@@ -231,7 +331,7 @@
       : 'Forecast timing unavailable.');
     html('powder-credit', ifs ? `${credit(ifs)} · ${sourceStatus(ifs)} · Adapted snowfall windows` : '');
     text('nordictemp', 'Unavailable');
-    renderFreezing(freezing, anchor);
+    renderFreezing(freezing, weather?.observed_freezing_elevation, reading, anchor);
     renderLiveInversion(ifs, hrdps, anchor, measured);
   }
 
