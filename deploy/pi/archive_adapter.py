@@ -141,7 +141,7 @@ def patch_script(original, layout, pin, commit, seconds):
     randomized = anchor(text, r'^STAGE="\$\(mktemp -d /[^\s"]+/russell-backup-stage\.XXXXXXXX\)"$',
                         "randomized stage")
     anchor(text, r'^stage_system_configuration\(\) \{\n'
-           r'  log "Staging Raspberry Pi system configuration"\n'
+           r'  log "Staging Raspberry Pi system configuration"\n\n'
            r'  local target="\$STAGE/raspberry-pi-system"$', "System stage header")
     stage = anchor(text, r"^[ \t]*stage_system_configuration$", "System staging invocation")
     upload = anchor(text, r"^[ \t]*backup_to_drive$", "upload invocation")
