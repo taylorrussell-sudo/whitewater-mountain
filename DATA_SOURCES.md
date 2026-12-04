@@ -14,6 +14,10 @@ The v0.2.1 dashboard is simulated. The v0.3.0 proof of concept (PoC) uses synthe
 | [DriveBC highway cameras](https://open.canada.ca/data/en/dataset/6b39a910-6c77-476f-ac96-7b4f18849b1c) | Highway 6 junction camera 759 is eligible for attributed private use. Nelson south and Ymir remain official links. |
 | [Avalanche Canada](https://avalanche.ca/), [Nelson Nordic](https://nelsonnordicski.ca/conditions) | Deferred. Verify rights and source semantics. Expired or missing official avalanche information is unavailable. |
 
+## Avalanche Canada and freezing-elevation research
+
+The December 4 assessment identifies link-only Avalanche Canada weather products, a structured ECCC HRDPS atmospheric-profile candidate and the independent Hall Creek observation. It records permitted bounded checks and the GFS terrain limitation. [Source evidence and design](research/avalanche-canada-freezing-level/README.md)
+
 ## Private installation activation
 
 A fresh installation starts with every source disabled. Upgrades retain the existing service settings and source opt-ins. Record the owner's explicit continuous-use decisions in the private operations handoff, then pass approved source keys individually through `--collect`. Confirm cache and backup retention before enabling sources. The Whitewater household decision applies to factual snow and station data. Resort webcam links, the eligible DriveBC still and deferred sources keep their documented policies. [Activation procedure](deploy/pi/README.md#4-activate-collection-explicitly)

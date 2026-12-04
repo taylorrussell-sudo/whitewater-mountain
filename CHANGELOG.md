@@ -1,5 +1,9 @@
 # Changelog
 
+## Avalanche Canada weather and freezing elevation research · 2026-12-04
+
+- Document official sources, bounded comparisons, a station-based surface estimate, GFS coverage diagnostics and compact presentation options. [Research PR material](research/avalanche-canada-freezing-level/README.md)
+
 ## Wall layout and profile candidate
 
 - Fit the primary wall tabs above the existing dock. Move hourly forecasts, extended analysis, source details and refresh outcomes into touch-accessible dialogs.
