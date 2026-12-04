@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Whitewater Mountain forecast archive infrastructure follow-up](2026-12-03_1405_forecast-archive-infrastructure-review.md)
+[Whitewater Mountain wall fit and GFS profile](2026-12-03_1829_wall-layout-profile.md)
