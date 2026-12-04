@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Forecast archive adapter confirmed-script correction](2026-12-03_2248_archive-adapter-confirmed-script-anchor.md)
+[Avalanche Canada weather and local freezing elevation](2026-12-04_1355_avalanche-canada-freezing-level.md)
