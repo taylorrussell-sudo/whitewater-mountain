@@ -1,5 +1,6 @@
 """Chromium tests of the private dashboard served by the real scheduler and API."""
 
+from copy import deepcopy
 import os
 import tempfile
 import time
@@ -53,6 +54,7 @@ class LiveDashboardTest(unittest.TestCase):
         failed = Event()
         api = LocalAPI(0, path, {s.key for s in collector.sources}, failed, lambda: self.now, collector)
         self.origin = f"http://127.0.0.1:{api.server_port}"
+        self.api = api
         http = Thread(target=api.serve_forever, daemon=True)
         http.start()
         self.addCleanup(api.server_close)
@@ -161,12 +163,17 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#inversion-timing")).to_contain_text("Duration 1–3 h")
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
         page.locator('[data-tab="forecast"]').click()
-        expect(page.locator("#totals strong")).to_have_text(["0 cm", "16.2 cm", "21.6 cm"])
+        expect(page.locator("#model-comparison tr:nth-last-child(-n+3) td:nth-child(2)")).to_have_text(["0 cm", "16.2 cm", "21.6 cm"])
+        expect(page.locator("#model-comparison tr").nth(3).locator("td")).to_have_text(["0 cm", "6 cm"])
+        page.get_by_role("button", name="Hourly guidance").click()
         page.locator("#hrdps-hourly summary").click()
         expect(page.locator("#hrdps-hourly tbody tr")).to_have_count(45)
+        page.locator("#model-detail").get_by_role("button", name="Close").click()
+        page.get_by_role("button", name="Freezing outlook").click()
         page.locator("#freezechart summary").click()
         expect(page.locator("#freezechart tbody")).to_contain_text("No crossing detected")
         expect(page.locator("#freezechart tbody")).to_contain_text("Unavailable")
+        page.locator("#profile-detail").get_by_role("button", name="Close").click()
         for width in (320, 390, 768):
             page.set_viewport_size({"width": width, "height": 844})
             for tab in ("overview", "forecast", "webcams", "avalanche", "sources"):
@@ -181,6 +188,62 @@ class LiveDashboardTest(unittest.TestCase):
         page.locator("#theme").select_option("light")
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
 
+    def test_all_primary_tabs_fit_embedded_wall_with_extreme_data_and_refresh_results(self):
+        self.start(resort=True)
+        page = self.page
+        self.api.frame_parents[self.origin] = {self.origin}
+        base = page.request.get(self.origin + "/v1/weather").json()
+        weather = base
+        refresh = {"state": "idle", "outcomes": {}, "retry_in": 0}
+        page.route("**/v1/weather", lambda route: route.fulfill(json=weather))
+        page.route("**/v1/refresh", lambda route: route.fulfill(json=refresh))
+        page.route("**/fixture-wall", lambda route: route.fulfill(content_type="text/html", body="""
+          <style>body{margin:0} iframe{width:100%;height:100vh;border:0;display:block}
+            nav{position:fixed;inset:auto 0 0;height:72px;background:#253545}</style>
+          <iframe title="Mountain" src="/"></iframe><nav aria-label="Fixture dock"></nav>
+        """))
+        for case in ("normal", "heavy with completed refresh", "missing"):
+            with self.subTest(case=case):
+                weather = deepcopy(base)
+                if case.startswith("heavy"):
+                    report = weather["sources"]["whitewater"]["data"]["values"]
+                    report.update(overnight=78, base_depth=404)
+                    report["24h"] = 102
+                    ifs = weather["sources"]["ifs"]
+                    ifs["last_error"] = "long_source_message_" * 60
+                    forecast = ifs["data"]["lodge_snowfall_windows"]
+                    forecast["totals_cm"].update({"24": 68.2, "48": 121.4, "72": 160})
+                    forecast["max_rolling_24h"]["cm"] = 75.5
+                    refresh = {"state": "complete", "retry_in": 0, "outcomes": dict.fromkeys(
+                        (*weather["sources"], "drivebc_whitewater"), "weather_budget_exhausted")}
+                if case == "missing":
+                    for item in weather["sources"].values():
+                        item.update(status="unavailable", data=None)
+                    weather.update(measured_inversion=None, camera=None)
+                page.goto(self.origin + "/fixture-wall")
+                frame = page.frame_locator('iframe[title="Mountain"]')
+                expect(frame.locator("#reported-snow dd")).to_have_count(3)
+                extent = frame.locator("#dashboard-scroll")
+                dock_y = page.get_by_role("navigation", name="Fixture dock").bounding_box()["y"]
+                for tab in ("overview", "forecast", "webcams", "avalanche", "sources"):
+                    frame.locator(f'[data-tab="{tab}"]').click()
+                    self.assertTrue(extent.evaluate("""node =>
+                        node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth
+                    """), (case, tab))
+                    footer = frame.locator("footer").bounding_box()
+                    self.assertLessEqual(footer["y"] + footer["height"], dock_y)
+                if case.startswith("heavy"):
+                    expect(frame.locator("#refresh-brief")).to_have_text("Refresh finished.")
+                    frame.get_by_role("button", name="Check results").click()
+                    expect(frame.locator("#refresh-detail")).to_contain_text("daily weather budget used")
+                    frame.locator("#refresh-detail").get_by_role("button", name="Close").click()
+                    frame.get_by_role("button", name="Source status and attribution").click()
+                    details = frame.locator("#source-detail")
+                    expect(details).to_contain_text("long_source_message_")
+                    self.assertTrue(details.locator(".detail-body").evaluate(
+                        "node => node.scrollWidth <= node.clientWidth"))
+                    details.get_by_role("button", name="Close").click()
+
     def test_freezing_profile_uses_one_scale_and_preserves_edge_states(self):
         self.start(resort=True)
         page = self.page
@@ -191,8 +254,8 @@ class LiveDashboardTest(unittest.TestCase):
         cases = [
             ([(1630, 1630)], "1,630 m", (1, 0, 0, 0)),
             ([(1540, 1710)], "1,540–1,710 m layer", (1, 1, 0, 0)),
-            ([(1100, 1300), (2002, 2002), (2400, 2400)],
-             "1,100–1,300 m layer (below scale) · 2,002 m · 2,400 m (above scale)", (2, 1, 1, 1)),
+            ([(400, 550), (2002, 2002), (2400, 2400)],
+             "400–550 m layer (below scale) · 2,002 m · 2,400 m (above scale)", (2, 1, 1, 1)),
             ([(2400, 2600)], "2,400–2,600 m layer (above scale)", (0, 0, 1, 0)),
             ([], "No crossing detected in sampled layers", (0, 0, 0, 0)),
             (None, "Unavailable", (0, 0, 0, 0)),
@@ -207,10 +270,15 @@ class LiveDashboardTest(unittest.TestCase):
                 expect(page.locator("#profile-valid")).to_contain_text("Valid Nov 26")
                 for selector, count in zip((".freeze", ".freeze-layer", ".above", ".below"), counts):
                     expect(page.locator(f"#profile {selector}")).to_have_count(count)
+                expect(page.locator("#profile .station-dot")).to_have_count(4)
+                if levels == []:
+                    expect(page.locator("#profile .freeze-state")).to_have_text("No crossing detected")
+                if levels is None:
+                    expect(page.locator("#profile .freeze-state")).to_have_text("Profile unavailable")
                 if levels == [(1630, 1630)]:
                     self.assertTrue(page.locator("#profile svg").evaluate("""plot => {
                       const line = plot.querySelector('.freeze');
-                      const lodge = plot.querySelector('.station-dot');
+                      const lodge = plot.querySelector('[data-elevation="1630"]');
                       return Math.abs(line.getBBox().y - Number(lodge.getAttribute('cy'))) < .001;
                     }"""))
         source["status"] = "stale"
@@ -355,11 +423,13 @@ class LiveDashboardTest(unittest.TestCase):
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
 
         page.locator('[data-tab="forecast"]').click()
+        page.get_by_role("button", name="Snow and report detail").click()
         report = page.locator("#resort-report")
         expect(report.locator("strong")).to_have_text(
             ["17 cm", "22 cm", "26 cm", "33 cm", "52 cm", "108 cm", "65 cm"])
         expect(report.get_by_role("link", name="Whitewater Mountain Resort")).to_have_attribute(
             "href", RESORT_SNOW.link)
+        page.locator("#snow-detail").get_by_role("button", name="Close").click()
 
         self.now += 61
         page.locator("#refresh-button").click()

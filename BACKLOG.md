@@ -2,6 +2,8 @@
 
 ## Next
 
+- [ ] Confirm the child iframe’s actual CSS width and height, dock overlap, browser zoom and display scaling on the installed wall. Recheck all five primary views and their detail controls. If the host constrains the child below the verified fit, record the dimensions for the Wall Dashboard workstream. [Wall layout evidence](review/wall-layout-profile/README.md)
+
 - Review the disabled-by-default forecast archive candidate and complete physical v0.5.0 acceptance before scheduling migration. Qualify the installed System job, ARM64 resources, selective restore and opt-in separately. [Phase 2 procedure](deploy/pi/forecast-archive.md)
 
 - [ ] After v0.5.0 approval, check Overview clearance and touch readability in the installed wall frame, live station/report provenance, camera swiping and dock return, and perform the existing upgrade acceptance and finalization procedure. [Candidate evidence](handoffs/LATEST.md)

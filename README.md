@@ -41,6 +41,8 @@ The intended architecture is a lightweight local service with independent server
 
 ## Release review
 
+The wall correction candidate fits all five tabs at 1920 × 1080 in the embedded fixture and keeps hourly guidance, source diagnostics and refresh outcomes in secondary dialogs. [Screenshots and viewport notes](review/wall-layout-profile/README.md)
+
 v0.5.0 starts from the owner-accepted v0.4.2 installation. Overview gives priority to five snowfall and snowpack figures, then the seven-day outlook, station profile, inversion signals and camera preview. Forecast contains the detailed report, model guidance and analysis. [Synthetic visual review](review/v0.5.0/README.md) · [Latest handoff](handoffs/LATEST.md)
 
 The v0.5.1 candidate adds a disabled-by-default archive of the existing IFS and HRDPS responses. The production v0.5.0 installation remains pending physical acceptance. [Archive and verification](review/forecast-intelligence-phase-2/README.md) · [Installation and recovery candidate](deploy/pi/forecast-archive.md)
