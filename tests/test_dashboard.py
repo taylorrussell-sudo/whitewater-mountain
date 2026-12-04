@@ -96,7 +96,7 @@ class DashboardTest(TestCase):
                 peak = max(snow[:3])
                 expect(self.page.locator("#timing")).to_contain_text(
                     f"Peak {peak} cm from +{start}h to +{start + 24}h.")
-                expect(self.page.locator("#totals strong")).to_have_text(
+                expect(self.page.locator("#model-comparison tr:nth-last-child(-n+3) td:nth-child(2)")).to_have_text(
                     [f"{sum(snow[:n])} cm" for n in (1, 2, 3)])
                 expect(self.page.locator("#powdercards .pred strong")).to_have_text(f"{peak} cm")
                 expect(self.page.locator("#powderchart svg")).to_have_attribute(
@@ -116,6 +116,7 @@ class DashboardTest(TestCase):
         expect(brief).to_contain_text("+8°C · Strong")
         expect(brief).to_contain_text("+9°C · Strong")
         self.tab("forecast")
+        self.page.get_by_role("button", name="Inversion analysis").click()
         observed = self.page.locator(".inversion-indicator.observed")
         forecast = self.page.locator(".inversion-indicator.forecast")
         timing = self.page.locator("#inversion-timing")
@@ -131,24 +132,27 @@ class DashboardTest(TestCase):
             "Circles show observations and diamonds show forecasts. Exact temperatures follow.")
         expect(self.page.locator("#temperature-plot .observed-point")).to_have_count(2)
         expect(self.page.locator("#temperature-plot .forecast-point")).to_have_count(2)
+        self.page.locator("#inversion-detail").get_by_role("button", name="Close").click()
         self.page.emulate_media(reduced_motion="reduce")
         for theme in ("dark", "light"):
             self.page.locator("#theme").select_option(theme)
             expect(observed).to_have_css("animation-name", "none")
             expect(forecast).to_have_css("border-left-style", "dashed")
         self.page.locator("#scenario").select_option("normal")
-        expect(timing).to_be_hidden()
+        expect(timing).to_have_attribute("hidden", "")
         expect(self.page.locator("#temperature-plot .forecast-point")).to_have_count(0)
         self.tab("sources")
+        self.page.get_by_role("button", name="Sources and methodology").click()
         for text in ("These provisional thresholds", "0°C or less", "3°C to below 6°C", "6°C or greater"):
-            expect(self.page.locator("#sources")).to_contain_text(text)
+            expect(self.page.locator("#method-detail")).to_contain_text(text)
 
     def test_inversion_ski_context(self):
         self.tab("forecast")
-        self.page.locator("#scenario").select_option("normal")
+        self.page.evaluate("active = 'normal'; render()")
+        self.page.get_by_role("button", name="Inversion analysis").click()
         panel = self.page.locator("#inversion-ski-context")
         expect(panel).to_be_hidden()
-        self.page.locator("#scenario").select_option("inversion")
+        self.page.evaluate("active = 'inversion'; render()")
         expect(panel).to_be_visible()
         observed = panel.locator("p").nth(0)
         forecast = panel.locator("p").nth(1)
@@ -182,7 +186,7 @@ class DashboardTest(TestCase):
         self.page.evaluate("sc.inversion.lodge = sc.inversion.valley; render()")
         expect(panel.locator("p")).to_have_count(1)
         expect(panel).to_contain_text("Forecast peak · simulated")
-        self.page.locator("#scenario").select_option("normal")
+        self.page.evaluate("active = 'normal'; render()")
         expect(panel).to_be_hidden()
 
     def test_inversion_thresholds_and_comparable_pairs(self):
@@ -354,16 +358,17 @@ class DashboardTest(TestCase):
 
     def test_powder_thresholds_and_motion(self):
         self.tab("forecast")
-        reported = self.page.locator("#powdercards .powder").first.locator(".orb")
-        forecast = self.page.locator("#powdercards .pred .orb")
-        expect(reported).to_have_css("border-top-style", "solid")
-        expect(forecast).to_have_css("border-top-style", "dashed")
+        reported = self.page.locator("#powdercards .powder").first
+        forecast = self.page.locator("#powdercards .pred")
+        expect(reported).to_have_css("border-left-style", "solid")
+        expect(forecast).to_have_css("border-left-style", "dashed")
         self.assertNotEqual(
-            reported.evaluate("orb => getComputedStyle(orb).borderTopColor"),
-            forecast.evaluate("orb => getComputedStyle(orb).borderTopColor"),
+            reported.evaluate("orb => getComputedStyle(orb).borderLeftColor"),
+            forecast.evaluate("orb => getComputedStyle(orb).borderLeftColor"),
         )
 
         self.tab("sources")
+        self.page.get_by_role("button", name="Sources and methodology").click()
         slider = self.page.locator("#snowDemo")
         card = self.page.locator("#snowDemoCard .powder")
         orb = card.locator(".orb")
@@ -393,10 +398,14 @@ class DashboardTest(TestCase):
             }"""))
         self.assertEqual(len({tuple(effect) for effect in effects}), 6)
 
+        self.page.locator("#method-detail").get_by_role("button", name="Close").click()
         self.page.locator("#motion").check()
+        self.page.get_by_role("button", name="Sources and methodology").click()
         expect(orb).to_have_css("animation-name", "none")
         self.assertNotEqual(orb.evaluate("orb => getComputedStyle(orb).boxShadow"), "none")
+        self.page.locator("#method-detail").get_by_role("button", name="Close").click()
         self.page.locator("#motion").uncheck()
+        self.page.get_by_role("button", name="Sources and methodology").click()
         self.page.emulate_media(reduced_motion="reduce")
         expect(orb).to_have_css("animation-name", "none")
         self.page.emulate_media(reduced_motion="no-preference")
@@ -427,11 +436,13 @@ class DashboardTest(TestCase):
     def test_info_controls_themes_and_scenario_reload_default(self):
         self.page.locator('[data-tab="sources"]').press("Space")
         expect(self.page.locator("#sources")).to_be_visible()
+        self.page.get_by_role("button", name="Sources and methodology").click()
         self.page.locator("#freezeDemo").fill("2500")
         expect(self.page.locator("#freezeValue")).to_have_text("2,500 m")
         expect(self.page.locator("#infoprofile .freeze-offscale.above")).to_be_visible()
         expect(self.page.locator("#freeze-demo-note")).to_contain_text("2,500 m (above scale)")
 
+        self.page.locator("#method-detail").get_by_role("button", name="Close").click()
         theme = self.page.locator("#theme")
         html = self.page.locator("html")
         theme.select_option("light")

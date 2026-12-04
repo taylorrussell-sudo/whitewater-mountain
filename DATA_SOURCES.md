@@ -18,6 +18,10 @@ The v0.2.1 dashboard is simulated. The v0.3.0 proof of concept (PoC) uses synthe
 
 A fresh installation starts with every source disabled. Upgrades retain the existing service settings and source opt-ins. Record the owner's explicit continuous-use decisions in the private operations handoff, then pass approved source keys individually through `--collect`. Confirm cache and backup retention before enabling sources. The Whitewater household decision applies to factual snow and station data. Resort webcam links, the eligible DriveBC still and deferred sources keep their documented policies. [Activation procedure](deploy/pi/README.md#4-activate-collection-explicitly)
 
+## Wall profile correction
+
+The existing GFS payload stores a list of resolved crossings for each valid hour. An empty list means some layers could be assessed and no crossing was detected. Uniformly cold profiles, uniformly warm profiles and sign changes across a sampling gap can all produce this result. The normalized payload discards the signed pressure-level temperatures, so the UI shows a neutral no-crossing state. A null hour means insufficient usable brackets. Independent IFS or HRDPS point forecasts and Whitewater measurements cannot classify the GFS column. The schematic adds Nelson CS at approximately 535 m and the provisional 936 m Apex Nordic/access-road reference.
+
 ## v0.5.0 presentation
 
 Overview displays the snow report’s existing `base_depth` field from the 1,950 m Summit snow plot. The 2,002 m Summit Top weather station supplies separate air and wind observations. The GFS graphic uses a shared elevation scale for station locations and valid forecast 0°C crossings or layers. Overview shows off-scale levels in text, and Forecast retains the hourly table. A stale report retains its report timestamp and suppresses its snowfall and depth values.

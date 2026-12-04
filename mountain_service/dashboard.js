@@ -92,7 +92,9 @@
     const range = bounds => bounds ? bounds.map(at => time(at * hour)).join(' – ') : 'unavailable';
     const validTime = pair => pair ? `Peak · ${time(pair.hour * hour)}` : null;
     const primary = forecast.pair;
-    html('inversion-brief', inversionBrief([['Observed', measured], ['IFS forecast peak', primary]]));
+    const signals = [['Observed', measured], ['IFS forecast peak', primary]];
+    html('inversion-brief', inversionBrief(signals));
+    html('forecast-inversion', inversionBrief([...signals, ['HRDPS forecast peak', shortRange.pair]]));
     html('temperature-plot', temperaturePlot(measured, primary));
     html('inversion-comparison',
       inversionIndicator(measured, false, {source: 'Nelson CS / Lodge', validTime: measured?.validTime}) +
@@ -118,7 +120,10 @@
     const status = sourceStatus(source);
     const statusNote = status === 'Stale' || status === 'Collection disabled' ? ` · ${status}` : '';
     const valid = index >= 0 ? ` · Valid ${time(anchor)}` : '';
-    html('profile-valid', `<strong>0°C · ${crossingsText(current, true)}</strong><span class="profile-source"> · GFS derived${valid}${statusNote}</span>`);
+    const summary = current?.length > 3 ? `${current.length} crossings or layers · See freezing outlook` : crossingsText(current, true);
+    const profileStatus = `<strong>0°C · ${summary}</strong><span class="profile-source"> · GFS derived${valid}${statusNote}</span>`;
+    html('profile-valid', profileStatus);
+    html('forecast-freezing', profileStatus);
     const rows = data?.times.map((at, i) => at >= anchor
       ? `<tr><th scope="row">${time(at)}</th><td>${crossingsText(data.crossings[i])}</td></tr>` : '').join('');
     html('freezechart', rows ? `<details><summary>Hourly crossings · ${time(data.times.at(-1))} horizon</summary>
@@ -155,7 +160,6 @@
     const shortPoint = hrdpsData?.points.lodge;
     const reading = fresh(nelson);
     const temp = nextValue(lodge, 'temperature_2m', anchor);
-    const wind = nextValue(lodge, 'wind_speed_10m', anchor);
     const shortTemp = nextValue(shortPoint, 'temperature_2m', anchor);
     const shortWind = nextValue(shortPoint, 'wind_speed_10m', anchor);
     const snow = fresh(ifs)?.lodge_snowfall_windows;
@@ -182,8 +186,7 @@
     html('forecast-reference',
       row('Nelson CS · measured', `${temperature(reading?.temperature_c)} · ${sourceStatus(nelson)}${reading ? ` · Valid ${time(reading.valid_at)}` : ''}`)
       + row('Lodge · IFS forecast', `${temperature(temp.value)} · ${sourceStatus(ifs)}${temp.at ? ` · Valid ${time(temp.at)}` : ''}`));
-    html('powdercards', `<div class="powderpair">${ring(reported?.['24h'] ?? null, false, 'LAST 24 HOURS', 'Whitewater', report?.status)}
-      ${ring(peak?.cm ?? null, true, 'PEAK 24H', 'IFS HRES', ifs?.status)}</div>`);
+    html('powdercards', powderMetrics(reported?.['24h'], peak?.cm, report?.status));
     html('resort-report', `<p class="smallnote">${report ? credit(report) + ' · ' : ''}Summit snow plot · 1,950 m
       · ${sourceStatus(report)}${report?.data ? ' · Updated ' + time(report.data.report_updated_at) : ''}</p>
       <div class="details">${[
@@ -197,6 +200,16 @@
       starts.map((start, i) => Number.isFinite(start) ? day(start) : chartDays[i])));
     html('ifs-credit', ifs ? `${credit(ifs)} · Snow per 24 h block. Air temperature at block start.` : '');
     const short = hrdpsData?.lodge_snowfall_windows;
+    const primaryStatus = sourceStatus(ifs);
+    const shortStatus = sourceStatus(hrdps);
+    text('model-valid', `Air and wind valid ${Number.isFinite(anchor) ? time(anchor) : '—'} · Snow totals use complete hours`);
+    const atHour = (point, field) => timeSeries(point, field).get(anchor);
+    html('model-comparison', comparisonRows([
+      ['Source status', primaryStatus, shortStatus],
+      ['Air temperature', temperature(atHour(lodge, 'temperature_2m')), temperature(atHour(shortPoint, 'temperature_2m'))],
+      ['Wind', units(atHour(lodge, 'wind_speed_10m'), 'km/h'), units(atHour(shortPoint, 'wind_speed_10m'), 'km/h')],
+      ...[24, 48, 72].map(hours => [`Next ${hours} h snow`, units(next?.[hours], 'cm'), units(short?.totals_cm[hours], 'cm')]),
+    ]));
     html('hrdps-summary', `<strong>Canadian HRDPS Continental · Short range</strong> · ${sourceStatus(hrdps)}
       ${shortPoint ? `<br>Lodge ${temperature(shortTemp.value)}${shortTemp.at ? ` · valid ${time(shortTemp.at)}` : ''}
       · Wind ${units(shortWind.value, 'km/h')}${shortWind.at && shortWind.at !== shortTemp.at ? ` · valid ${time(shortWind.at)}` : ''}
@@ -213,16 +226,10 @@
       <th scope="col">Wind</th><th scope="col">Snow per hour</th></tr></thead><tbody>${shortRows}</tbody></table>
       <p class="smallnote">${credit(hrdps)} · Snow ends at the listed hour.</p></details>` :
       `<p class="smallnote">Canadian HRDPS hourly forecast · ${sourceStatus(hrdps)}</p>`);
-    html('totals', [24, 48, 72].map(hours => box(`Next ${hours} h`, units(next?.[hours], 'cm'))).join(''));
-    html('totals2', [
-      box('Next 7 days', units(daily.every(Number.isFinite) ? sum(daily) : null, 'cm')),
-      box('Peak 24 h / 72 h', units(peak?.cm, 'cm')),
-      box('Reported 24 h', units(reported?.['24h'], 'cm')),
-    ].join(''));
-    text('timing', peak ? `Peak forecast valid ${time(peak.start)} – ${time(peak.end)}. Complete-hour totals start ${time(snow.start)}.`
+    html('totals2', box('Next 7 days', units(daily.every(Number.isFinite) ? sum(daily) : null, 'cm')));
+    text('timing', peak ? `Peak forecast ${time(peak.start)} – ${time(peak.end)} · Complete-hour totals from ${time(snow.start)}`
       : 'Forecast timing unavailable.');
     html('powder-credit', ifs ? `${credit(ifs)} · ${sourceStatus(ifs)} · Adapted snowfall windows` : '');
-    html('quality', row('Lodge temperature', temperature(temp.value)) + row('Lodge wind', units(wind.value, 'km/h')));
     text('nordictemp', 'Unavailable');
     renderFreezing(freezing, anchor);
     renderLiveInversion(ifs, hrdps, anchor, measured);
@@ -294,7 +301,12 @@
     // Keep countdown announcements out of the live region.
     refreshButton.textContent = refresh?.retry_in > 0 && !busy()
       ? `Refresh Data (${refresh.retry_in}s)` : 'Refresh Data';
+    text('refresh-brief', status);
+    $('refresh-details').hidden = !details.length;
     text('refresh-status', [status, ...details].filter(Boolean).join(' · '));
+    html('source-overview', `<dl class="source-summary">${statuses.map(([name, state]) =>
+      `<div><dt>${name}</dt><dd>${state}</dd></div>`
+    ).join('')}</dl>`);
     sourceDetails(weather, refresh);
   }
 

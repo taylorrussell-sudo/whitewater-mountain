@@ -182,7 +182,12 @@ class HomeAssistantViewTest(TestCase):
                 frame.get_by_role("button", name="Sources").click()
                 scroller = frame.locator("#dashboard-scroll")
                 self.assertAlmostEqual(scroller.bounding_box()["height"], height - clearance, delta=1)
-                self.assertTrue(scroller.evaluate("node => node.scrollHeight > node.clientHeight"))
+                expect(frame.locator("#method-detail")).to_be_hidden()
+                frame.get_by_role("button", name="Sources and methodology").click()
+                detail = frame.locator("#method-detail .detail-body")
+                self.assertTrue(detail.evaluate("node => node.scrollHeight > node.clientHeight"))
+                detail.evaluate("node => node.scrollTop = node.scrollHeight")
+                frame.locator("#method-detail").get_by_role("button", name="Close").click()
                 self.assertTrue(scroller.evaluate("node => node.scrollWidth <= node.clientWidth"))
                 scroller.evaluate("node => node.scrollTo(0, node.scrollHeight)")
                 footer = frame.locator("footer").bounding_box()
@@ -194,23 +199,21 @@ class HomeAssistantViewTest(TestCase):
                 page.get_by_role("button", name="Home", exact=True).click()
                 expect(page.locator("#view")).to_be_hidden()
 
-    def test_overview_full_wall_and_short_frames_scroll_inside_dock(self):
+    def test_primary_wall_tabs_fit_and_reduced_frames_keep_content_reachable(self):
         for height in (1080, 900, 720):
-            with self.subTest(height=height):
-                page, frame = self.open_shell(1920, height)
-                scroller = frame.locator("#dashboard-scroll")
-                expect(frame.locator("#reported-snow dd")).to_have_count(3)
-                sizes = scroller.evaluate("node => [node.scrollHeight, node.clientHeight, node.scrollWidth, node.clientWidth]")
-                self.assertLessEqual(sizes[2], sizes[3])
-                if height == 1080:
-                    self.assertLessEqual(sizes[0], sizes[1])
-                if height == 720:
-                    self.assertGreater(sizes[0], sizes[1])
-                scroller.evaluate("node => node.scrollTop = node.scrollHeight")
-                dock_y = page.get_by_role("navigation", name="Home Assistant fixture dock").bounding_box()["y"]
-                footer = frame.locator("footer").bounding_box()
-                self.assertLessEqual(footer["y"] + footer["height"], dock_y)
-                self.assertEqual(page.evaluate("window.scrollY"), 0)
+            page, frame = self.open_shell(1920, height)
+            scroller = frame.locator("#dashboard-scroll")
+            for tab in ("overview", "forecast", "webcams", "avalanche", "sources"):
+                with self.subTest(height=height, tab=tab):
+                    frame.locator(f'[data-tab="{tab}"]').click()
+                    sizes = scroller.evaluate("node => [node.scrollHeight, node.clientHeight, node.scrollWidth, node.clientWidth]")
+                    self.assertLessEqual(sizes[2], sizes[3])
+                    if height >= 900:
+                        self.assertLessEqual(sizes[0], sizes[1])
+                    scroller.evaluate("node => node.scrollTop = node.scrollHeight")
+                    footer = frame.locator("footer").bounding_box()
+                    self.assertLessEqual(footer["y"] + footer["height"], height - 96 + 1)
+                    self.assertEqual(page.evaluate("window.scrollY"), 0)
 
     def test_enlarged_camera_touch_and_dock_clearance(self):
         for width, height, theme in ((1920, 1080, "dark"), (390, 844, "light"), (844, 390, "dark")):

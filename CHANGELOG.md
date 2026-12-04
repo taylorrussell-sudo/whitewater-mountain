@@ -1,5 +1,11 @@
 # Changelog
 
+## Wall layout and profile candidate
+
+- Fit the primary wall tabs above the existing dock. Move hourly forecasts, extended analysis, source details and refresh outcomes into touch-accessible dialogs.
+- Compare IFS and HRDPS lodge temperature, wind and snow windows side by side. Summarize powder timing without alert circles.
+- Extend the elevation schematic down through the Nordic access-road area and Nelson and distinguish no detected crossing from an unavailable profile.
+
 ## v0.5.1 forecast archive candidate
 
 - Add a private, opt-in prospective forecast archive with as-of replay, revision and sighting history, and local health reporting.
