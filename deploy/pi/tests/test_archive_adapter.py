@@ -42,6 +42,7 @@ finish() {{
 trap finish EXIT
 stage_system_configuration() {{
   log "Staging Raspberry Pi system configuration"
+
   local target="$STAGE/raspberry-pi-system"
   mkdir -p "$target/etc/whitewater-mountain" "$target/etc/systemd/system" "$target/usr/local/sbin"
   cp -p "{layout.config}/service.env" "{layout.config}/release.txt" "$target/etc/whitewater-mountain/"
@@ -218,6 +219,8 @@ class AdapterTest(unittest.TestCase):
             self.original.replace(b"flock -n 9", b"flock -n 8"),
             self.original.replace(b"russell-backup-stage.XXXXXXXX", b"changed-stage.XXXXXXXX"),
             self.original.replace(b'  log "Staging Raspberry Pi system configuration"\n', b""),
+            self.original.replace(b'  log "Staging Raspberry Pi system configuration"\n\n',
+                                  b'  log "Staging Raspberry Pi system configuration"\n'),
             self.original.replace(b'local target="$STAGE/raspberry-pi-system"', b'local target="$STAGE/changed"'),
             self.original.replace(b"    russell-calendar", b"    changed-category"),
             self.original.replace(b'--tag "$category" "$category"', b'--tag "$category" .'),
