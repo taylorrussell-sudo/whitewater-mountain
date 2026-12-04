@@ -22,3 +22,9 @@ An early test found that umask 077 created the independent release parent as 070
 ## Installed-host gates
 
 On ARM64 inspect exact anchors, the private randomized stage, the permanent wrapper's effective wait and Restic executable in its credential context, System timeout, real alert path and restore selection. Check actual mount capacity, 16 KiB pages, the approved state ownership and sandbox behavior. Complete the two exact snapshot verification milestones and confirm dashboard health and rollback using the approved window. The x86 tests did not start the installed service, inspect the production wrapper or execute a Raspberry Pi test. [Executable runbook](../../deploy/pi/forecast-archive.md)
+
+## Confirmed script header follow-up
+
+The System staging anchor and fixture now include the exact logging statement between the function declaration and the local target. The shell options, lock and stage variables, fd 9 acquisition, randomized stage template, staging-before-upload order and ordered four-category upload loop were rechecked against the supplied excerpts. The patch splices only the one matched upload statement. The targeted byte-preservation test compares every byte outside that statement, including a multibyte comment, for both supported loop indentations.
+
+The launcher imports the callable from the pinned runtime in the same interpreter that runs it. It publishes the prepared configuration only after that check. The targeted suite covers the original fallback for an absent runtime and a readable module that fails to import, with a single base System invocation and no archive configuration published. The mixed-path Restic drill retains the post-launch failure case to check that no second upload occurs. Production was outside the work.

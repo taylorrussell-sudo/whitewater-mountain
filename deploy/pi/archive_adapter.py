@@ -26,7 +26,20 @@ JOB = "russell-pi-backup.service"
 ALERT = "russell-pi-backup-alert.service"
 TAG = "raspberry-pi-system"
 ABI = {"application_id": 0x574D4641, "schema_version": 1, "handoff_contract": 1}
-LOOKUP = """import runpy, sys; sys.path[0] = sys.argv.pop(1); runpy.run_module("mountain_service.archive_system", run_name="__main__")"""
+LAUNCH = """import os, sys
+pin, prepared, published = sys.argv[1:4]
+sys.path[0] = pin
+del sys.argv[1:4]
+from mountain_service import archive_system
+if archive_system.__file__ != os.path.join(pin, "mountain_service/archive_system.py"):
+    raise RuntimeError("Archive callout did not load from the pin")
+main = archive_system.main
+if not callable(main):
+    raise RuntimeError("Archive callout has no entry point")
+# Publishing marks the point after which the shell cannot retry System.
+os.rename(prepared, published)
+raise SystemExit(main())
+"""
 ORIGINAL = '    ( cd "$STAGE" && restic backup --tag "$category" "$category" )'
 LOCK = '''exec 9>"$LOCK_FILE"
 
@@ -127,8 +140,9 @@ def patch_script(original, layout, pin, commit, seconds):
     lock = anchor(text, r"^" + re.escape(LOCK) + "$", "inherited fd 9")
     randomized = anchor(text, r'^STAGE="\$\(mktemp -d /[^\s"]+/russell-backup-stage\.XXXXXXXX\)"$',
                         "randomized stage")
-    anchor(text, r'^stage_system_configuration\(\) \{\n[ \t]*local target="\$STAGE/raspberry-pi-system"$',
-           "System stage target")
+    anchor(text, r'^stage_system_configuration\(\) \{\n'
+           r'  log "Staging Raspberry Pi system configuration"\n'
+           r'  local target="\$STAGE/raspberry-pi-system"$', "System stage header")
     stage = anchor(text, r"^[ \t]*stage_system_configuration$", "System staging invocation")
     upload = anchor(text, r"^[ \t]*backup_to_drive$", "upload invocation")
     # Accept the shown body or the same body with two spaces of function
@@ -142,9 +156,9 @@ def patch_script(original, layout, pin, commit, seconds):
     def quote(path):
         return shlex.quote(str(path))
 
-
     # The normal category path and credentials retain the caller's cwd and
-    # environment. Only archive_install runs from the pin before Restic begins.
+    # environment. Load the pinned callout before publishing the configuration.
+    launch = "@ARCHIVE_LAUNCH@"
     block = f'''    if [[ "$category" == {TAG} ]]; then
       (
         cd "$STAGE"
@@ -161,19 +175,22 @@ def patch_script(original, layout, pin, commit, seconds):
                "$STAGE/.mountain-archive" --commit {commit} \\
                --writer {quote(layout.writer)} --opt-in {quote(layout.dropin)} \\
                --system-job {quote(layout.script)} "${{archive_flags[@]}}" ) &&
-           [[ ! -e "$STAGE/$category/mountain-archive" && ! -L "$STAGE/$category/mountain-archive" ]] &&
-           /usr/bin/mv -T -- "$STAGE/.mountain-archive" "$STAGE/$category/mountain-archive"
+           [[ ! -e "$STAGE/$category/mountain-archive" && ! -L "$STAGE/$category/mountain-archive" ]]
         then
-          /usr/bin/python3 -EsB -c {quote(LOOKUP)} {quote(pin)} \\
+          archive_rc=0
+          /usr/bin/python3 -EsB -c {launch} {quote(pin)} \\
+            "$STAGE/.mountain-archive" "$STAGE/$category/mountain-archive" \\
             --relative-system-root --configuration-root "$STAGE/$category" \\
             --source {quote(layout.database)} --scratch {quote(layout.private)} \\
             --lock "$LOCK_FILE" --lock-fd 9 --timeout {seconds} --tag "$category" --restic "$(command -v restic)" \\
-            -- --tag "$category" "$category"
-        else
-          restic backup --tag "$category" "$category"
-          log "Forecast archive preparation failed; base System snapshot completed"
-          exit 3
+            -- --tag "$category" "$category" || archive_rc=$?
+          if [[ -d "$STAGE/$category/mountain-archive" ]]; then
+            exit "$archive_rc"
+          fi
         fi
+        restic backup --tag "$category" "$category"
+        log "Forecast archive preparation failed; base System snapshot completed"
+        exit 3
       )
     else
 {ORIGINAL}
@@ -181,8 +198,9 @@ def patch_script(original, layout, pin, commit, seconds):
     upload_line = ORIGINAL if loop.group() == LOOP else ORIGINAL[2:]
     if upload_line != ORIGINAL:
         block = "\n".join(line[2:] for line in block.split("\n"))
-    offset = loop.start() + loop.group().index(upload_line)
-    return (text[:offset] + block + text[offset + len(upload_line):]).encode("utf-8")
+    block = block.replace(launch, quote(LAUNCH))
+    offset = len(text[:loop.start() + loop.group().index(upload_line)].encode("utf-8"))
+    return original[:offset] + block.encode("utf-8") + original[offset + len(upload_line):]
 
 
 class Host(upgrade.Services):

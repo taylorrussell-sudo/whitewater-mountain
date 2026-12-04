@@ -41,6 +41,7 @@ finish() {{
 }}
 trap finish EXIT
 stage_system_configuration() {{
+  log "Staging Raspberry Pi system configuration"
   local target="$STAGE/raspberry-pi-system"
   mkdir -p "$target/etc/whitewater-mountain" "$target/etc/systemd/system" "$target/usr/local/sbin"
   cp -p "{layout.config}/service.env" "{layout.config}/release.txt" "$target/etc/whitewater-mountain/"
@@ -210,7 +211,15 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(self.paths.script.read_bytes(), self.original)
         self.assertFalse(self.paths.journal.exists())
         cases = (
+            self.original.replace(b"set -Eeuo pipefail", b"set -euo pipefail"),
+            self.original.replace(b'umask 077', b'umask 022'),
+            self.original.replace(b'LOCK_FILE=', b'OTHER_LOCK='),
+            self.original.replace(b'STAGE=""', b'STAGE="changed"'),
             self.original.replace(b"flock -n 9", b"flock -n 8"),
+            self.original.replace(b"russell-backup-stage.XXXXXXXX", b"changed-stage.XXXXXXXX"),
+            self.original.replace(b'  log "Staging Raspberry Pi system configuration"\n', b""),
+            self.original.replace(b'local target="$STAGE/raspberry-pi-system"', b'local target="$STAGE/changed"'),
+            self.original.replace(b"    russell-calendar", b"    changed-category"),
             self.original.replace(b'--tag "$category" "$category"', b'--tag "$category" .'),
             self.original.replace(b"stage_system_configuration\nbackup_to_drive", b"backup_to_drive\nstage_system_configuration"),
         )
@@ -225,6 +234,19 @@ class AdapterTest(unittest.TestCase):
         with self.assertRaisesRegex(upgrade.UpgradeError, "fit both"):
             self.utility.prepare({**self.plan, "wrapper_wait": 300}, install=True)
         self.assertFalse(self.paths.journal.exists())
+
+    def test_patch_preserves_all_bytes_outside_single_upload_line(self):
+        for indent in ("  ", ""):
+            loop = "\n".join(indent + line[2:] if line else "" for line in adapter.LOOP.split("\n"))
+            upload = (indent + adapter.ORIGINAL[2:]).encode()
+            source = ("# untouched café  \n".encode() +
+                      self.original.replace(adapter.LOOP.encode(), loop.encode()) +
+                      b"# untouched final line")
+            before, after = source.split(upload, 1)
+            patched = adapter.patch_script(source, self.paths, self.pin, COMMIT, 240)
+            self.assertEqual(patched[:len(before)], before)
+            self.assertEqual(patched[-len(after):], after)
+            subprocess.run(["/bin/bash", "-n"], input=patched, check=True, timeout=5)
 
     def test_interrupted_start_rolls_back_without_restarting_app(self):
         self.host.fail_start = True
@@ -308,6 +330,9 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
         archive.prepare(p.database)
         env = self.backup_tools(f'''[[ "$FIXTURE_CREDENTIAL_CONTEXT" == synthetic && -e /proc/$$/fd/9 ]] || exit 7
 printf '%s\\n' "$*" >> {self.root / "uploads"}
+if [[ "$*" == "backup --tag {adapter.TAG} {adapter.TAG}" ]]; then
+  [[ ! -e {adapter.TAG}/mountain-archive ]] || exit 41
+fi
 if [[ "${{FIXTURE_FAIL_LAUNCHED:-}}" == yes && "$*" == "backup --json --tag {adapter.TAG}"* ]]; then exit 42; fi
 exec {RESTIC} --no-cache "$@"
 ''')
@@ -380,6 +405,18 @@ exec {RESTIC} --no-cache "$@"
         p.writer.chmod(0o666)
         failed_stage = self.run_backup(env)
         self.assertEqual(failed_stage.returncode, 3, failed_stage.stderr)
+        requests = (self.root / "uploads").read_text().splitlines()
+        self.assertEqual([line for line in requests if f"--tag {adapter.TAG}" in line],
+                         [f"backup --tag {adapter.TAG} {adapter.TAG}"])
+
+        p.writer.chmod(0o644)
+        (self.root / "uploads").unlink()
+        # Readable, but its import fails before the callable can be launched.
+        (self.pin / "mountain_service/archive_system.py").write_text(
+            'raise ImportError("synthetic missing callout dependency")\n')
+        unusable = self.run_backup(env)
+        self.assertEqual(unusable.returncode, 3, unusable.stderr)
+        self.assertIn("synthetic missing callout dependency", unusable.stderr)
         requests = (self.root / "uploads").read_text().splitlines()
         self.assertEqual([line for line in requests if f"--tag {adapter.TAG}" in line],
                          [f"backup --tag {adapter.TAG} {adapter.TAG}"])
