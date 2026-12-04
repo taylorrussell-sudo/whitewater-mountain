@@ -45,7 +45,7 @@ The wall correction candidate fits all five tabs at 1920 × 1080 in the embedded
 
 v0.5.0 starts from the owner-accepted v0.4.2 installation. Overview gives priority to five snowfall and snowpack figures, then the seven-day outlook, station profile, inversion signals and camera preview. Forecast contains the detailed report, model guidance and analysis. [Synthetic visual review](review/v0.5.0/README.md) · [Latest handoff](handoffs/LATEST.md)
 
-The v0.5.1 candidate adds a disabled-by-default archive of the existing IFS and HRDPS responses. The production v0.5.0 installation remains pending physical acceptance. [Archive and verification](review/forecast-intelligence-phase-2/README.md) · [Installation and recovery candidate](deploy/pi/forecast-archive.md)
+The owner reports that production v0.5.1 is finalized and physically accepted. Installation and activation of the separate IFS and HRDPS archive are under review. [Archive and verification](review/forecast-intelligence-phase-2/README.md) · [Installation and recovery candidate](deploy/pi/forecast-archive.md)
 
 ## Logic
 In the static dashboard’s six scenarios, simulated daily snow totals are distributed uniformly over hourly bins for illustrative rolling 24-hour forecast windows (starts 0–48 hours inclusive). Actual alerts use the last 24h; forecast alerts use the maximum 24h total ending within 72h. Values are illustrative, not a calibrated forecast. Real data needs hourly timing, model provenance and validation. Alert levels: 0–4, 5–9, 10–14, 15–24, 25–39, 40+ cm. A qualitative powder interpretation is scenario-defined rather than a numerical scientific score. No safety rating is computed from powder conditions.

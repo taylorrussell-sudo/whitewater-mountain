@@ -6,6 +6,10 @@
 - Compare IFS and HRDPS lodge temperature, wind and snow windows side by side. Summarize powder timing without alert circles.
 - Extend the elevation schematic down through the Nordic access-road area and Nelson and distinguish no detected crossing from an unavailable profile.
 
+## Forecast archive installation adapter candidate
+
+- Add a separately approved installer for the existing four-category Pi backup job. Verify the ordinary relative System layout and the forecast archive together at the empty and activated milestones.
+
 ## v0.5.1 forecast archive candidate
 
 - Add a private, opt-in prospective forecast archive with as-of replay, revision and sighting history, and local health reporting.
