@@ -158,9 +158,11 @@ def patch_script(original, layout, pin, commit, seconds):
            [[ -r {quote(pin / "mountain_service/archive_system.py")} ]] &&
            ( cd {quote(pin)} &&
              /usr/bin/timeout --kill-after=2s 15s /usr/bin/python3 -EsB -m mountain_service.archive_install record \\
-               "$STAGE/$category/mountain-archive" --commit {commit} \\
+               "$STAGE/.mountain-archive" --commit {commit} \\
                --writer {quote(layout.writer)} --opt-in {quote(layout.dropin)} \\
-               --system-job {quote(layout.script)} "${{archive_flags[@]}}" )
+               --system-job {quote(layout.script)} "${{archive_flags[@]}}" ) &&
+           [[ ! -e "$STAGE/$category/mountain-archive" && ! -L "$STAGE/$category/mountain-archive" ]] &&
+           /usr/bin/mv -T -- "$STAGE/.mountain-archive" "$STAGE/$category/mountain-archive"
         then
           /usr/bin/python3 -EsB -c {quote(LOOKUP)} {quote(pin)} \\
             --relative-system-root --configuration-root "$STAGE/$category" \\
