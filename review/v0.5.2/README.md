@@ -19,7 +19,7 @@ Debian 13 x86-64, Python 3.12.14, Chromium 156 and Playwright. Service, browser,
 
 | Check | Result |
 | --- | --- |
-| Browser | 43 passed. All five live tabs fit both shell heights in both themes with normal, missing and extreme data, 20 displayed model crossings and a completed refresh. Phone tests cover down to 320 CSS px. Included the model and station status states, rounded Overview versus decimal forecast details, dock clearance, keyboard focus, the embedded official-link dialog, camera/refresh and theme regressions. |
+| Browser | 43 passed. All five live tabs fit both shell heights in both themes with normal, missing and extreme data, 20 model crossings in the fixture and a completed refresh. Phone tests cover down to 320 CSS px. Included the model and station status states, rounded Overview versus decimal forecast details, dock clearance, keyboard focus, the embedded official-link dialog, camera/refresh and theme regressions. |
 | Service | 53 passed, 3 skipped. Includes seven new regression cases covering station group selection, missing Lodge, freshness and time limits, Celsius sensitivity, zero endpoints, atmospheric masks, pressure gaps and legacy snapshots. The isolated root drill, native Restic recovery and optional Nginx listener tests require tools or privileges unavailable in this run. |
 | Permanent upgrade and archive installer | 40 passed, 2 skipped. The two native Restic tests were skipped. The permanent utility's mocked activation, rollback, recovery and archive installer regressions passed. |
 | Proof of concept | 16 passed. |
