@@ -103,7 +103,7 @@ def recover(restic_cmd, snapshot_id, paths, scratch, timeout, lock_fd):
 
 
 def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="System", timeout=300,
-           configuration_root=None, runtime_directory=None):
+           configuration_root=None, runtime_directory=None, relative_system_root=False):
     started = time.monotonic()
     # Work shares one budget. Keep a tail for cleanup, and spend only a
     # bounded fraction on optional staging before the base System backup.
@@ -153,6 +153,12 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
             if configuration_root is not None:
                 if not configuration_root.is_absolute() or configuration_root != configuration_root.resolve():
                     raise ValueError("Use the existing canonical randomized System stage")
+                archived_root = configuration_root
+                if relative_system_root:
+                    name = configuration_root.name
+                    if configuration_root != Path.cwd() / name or backup_args != ["--tag", tag, name]:
+                        raise ValueError("Relative System input must name the staged category from its parent")
+                    archived_root = Path("/") / name
                 config_bundle = configuration_root / archive_install.BUNDLE
                 configuration = archive_install.verify(config_bundle)
                 config_digest = archive_install.fingerprint(config_bundle / archive_install.RECORD)["sha256"]
@@ -189,7 +195,7 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
                 snapshot_id = snapshots[0]["id"]
                 if configuration is not None:
                     with TemporaryDirectory(prefix="configuration-", dir=scratch) as target:
-                        restic(restic_cmd, ["restore", f"{snapshot_id}:{configuration_root}", "--target", target,
+                        restic(restic_cmd, ["restore", f"{snapshot_id}:{archived_root}", "--target", target,
                                            "--include", f"/{archive_install.BUNDLE}"],
                                archive_backup.remaining(deadline), lock_fd)
                         restored_config = Path(target) / archive_install.BUNDLE
@@ -211,8 +217,9 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
         receipt = {"snapshot_id": snapshot_id, "paths": list(map(str, paths)), "manifest": manifest,
                    "archive_uid": owner, "archive_gid": group}
         if configuration is not None:
-            receipt["configuration"] = {"path": str(config_bundle), "record_sha256": config_digest,
-                                        "runtime": configuration["runtime"]}
+            receipt["configuration"] = {"path": str(archived_root / archive_install.BUNDLE),
+                                        "record_sha256": config_digest, "runtime": configuration["runtime"],
+                                        "files": configuration["files"], "writer_at_boot": configuration["writer_at_boot"]}
         if not status("verified", receipt):
             return ARCHIVE_FAILED
         return 0
@@ -234,6 +241,8 @@ def main():
     parser.add_argument("--scratch", required=True, type=Path)
     parser.add_argument("--configuration-root", required=True, type=Path,
                         help="the existing randomized System staging directory with the archive configuration set")
+    parser.add_argument("--relative-system-root", action="store_true",
+                        help="restore the category at /NAME, as stored by Restic from the stage parent")
     parser.add_argument("--lock", required=True, type=Path)
     parser.add_argument("--lock-fd", required=True, type=int)
     parser.add_argument("--restic", default="restic")
@@ -257,7 +266,8 @@ def main():
             return backup(args.source, args.scratch, args.lock, args.lock_fd,
                           [args.restic, *args.restic_arg], args.backup_args[1:],
                           tag=args.tag, timeout=args.timeout, configuration_root=args.configuration_root,
-                          runtime_directory=Path(__file__).resolve().parents[1])
+                          runtime_directory=Path(__file__).resolve().parents[1],
+                          relative_system_root=args.relative_system_root)
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
     except (OSError, TypeError, ValueError):

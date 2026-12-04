@@ -1,0 +1,385 @@
+"""Regression checks using only a synthetic backup job and scratch Restic."""
+
+import fcntl
+import importlib.util
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+
+REPO = Path(__file__).resolve().parents[3]
+spec = importlib.util.spec_from_file_location("archive_adapter", REPO / "deploy/pi/archive_adapter.py")
+adapter = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = adapter
+spec.loader.exec_module(adapter)
+upgrade = adapter.upgrade
+RESTIC = os.getenv("RESTIC_PATH") or shutil.which("restic")
+COMMIT = "a" * 40
+
+
+def fixture(layout, root):
+    # No production script, paths to credentials, or other configuration.
+    return f'''#!/bin/bash
+set -Eeuo pipefail
+umask 077
+LOCK_FILE="{layout.lock}"
+STAGE=""
+trace="{root / 'trace'}"
+log() {{ printf '%s\\n' "$*" >> "$trace"; }}
+finish() {{
+  local code=$?
+  log "fixture recovery timer preserved: $code"
+  if [[ -n "$STAGE" ]]; then rm -rf -- "$STAGE"; fi
+}}
+trap finish EXIT
+stage_system_configuration() {{
+  local target="$STAGE/raspberry-pi-system"
+  mkdir -p "$target/etc/whitewater-mountain" "$target/etc/systemd/system" "$target/usr/local/sbin"
+  cp -p "{layout.config}/service.env" "{layout.config}/release.txt" "$target/etc/whitewater-mountain/"
+  cp -pr "{layout.units}/." "$target/etc/systemd/system/"
+  cp -p "{layout.script}" "$target/usr/local/sbin/russell-pi-backup"
+}}
+backup_to_drive() {{
+  export RESTIC_REPOSITORY="$FIXTURE_REPO"
+  export RESTIC_PASSWORD_FILE="$FIXTURE_PASSWORD"
+  export FIXTURE_CREDENTIAL_CONTEXT="synthetic"
+{adapter.LOOP}
+}}
+{adapter.LOCK}
+STAGE="$(mktemp -d {root}/russell-backup-stage.XXXXXXXX)"
+mkdir "$STAGE/music-assistant" "$STAGE/home-assistant" "$STAGE/russell-calendar"
+stage_system_configuration
+backup_to_drive
+'''.encode()
+
+
+class FakeHost:
+    def __init__(self):
+        self.running = False
+        self.boot = False
+        self.events = []
+        self.captures = {}
+        self.fail_start = False
+        self.fail_restart = False
+
+    def check_backup(self):
+        pass
+
+    def backup_idle(self, job):
+        pass
+
+    def environment(self, expected):
+        self.events.append(("env", bool(expected)))
+
+    def show_value(self, unit, prop):
+        if prop == "LoadState":
+            return "not-found"
+        return "enabled" if self.boot else "disabled"
+
+    def state(self, unit):
+        return "active" if self.running else "inactive"
+
+    def command(self, *args, timeout=None):
+        self.events.append(args)
+        if args[:2] == ("/bin/bash", "-n"):
+            subprocess.run(args, check=True, timeout=5)
+        if "enable" in args:
+            self.boot = True
+        if "disable" in args:
+            self.boot = self.running = False
+        if "restart" in args and self.fail_restart:
+            raise upgrade.UpgradeError("synthetic restart interrupted")
+
+    def start(self, unit):
+        if self.fail_start:
+            raise KeyboardInterrupt
+        self.running = True
+
+    def status(self, pin, db, *, wait):
+        return {"sources": self.captures}
+
+    def healthy(self, *args):
+        pass
+
+
+class AdapterTest(unittest.TestCase):
+    def setUp(self):
+        fixture_root = TemporaryDirectory(dir=REPO)
+        self.addCleanup(fixture_root.cleanup)
+        self.root = Path(fixture_root.name)
+        self.paths = p = adapter.Layout(*(self.root / name for name in
+            ("app", "etc", "units", "script", "wrapper", "lock", "archive", "private")))
+        for directory in (p.app, p.app / "releases", p.config, p.units, p.state):
+            directory.mkdir(mode=0o700)
+        (p.app / "releases" / "application").mkdir()
+        (p.app / "current").symlink_to("releases/application")
+        script = fixture(p, self.root)
+        p.script.write_bytes(script)
+        p.script.chmod(0o700)
+        p.wrapper.write_text("# synthetic operator wrapper\n")
+        p.lock.touch(mode=0o600)
+        (p.config / "service.env").write_text("MOUNTAIN_API_PORT=8765\n")
+        (p.config / "service.env").chmod(0o600)
+        (p.config / "release.txt").write_text("synthetic reviewed app record\n")
+        (p.units / adapter.APP).write_text("# synthetic app unit\n")
+        upgrade.write_json(p.app / ".last-finalized.json", {"release": {
+            "commit": "b" * 40, "target": str((p.app / "current").resolve())},
+            "restic": {"snapshot_id": "1" * 64}})
+        self.original = script
+        self.pin = p.pin_parent / COMMIT
+        self.host = FakeHost()
+        self.git = SimpleNamespace(account=SimpleNamespace(pw_uid=os.geteuid()), stage=self.stage)
+        self.utility = adapter.Adapter(p, self.host, self.git, REPO / "deploy/pi" / adapter.WRITER)
+        self.plan = {"script_sha256": adapter.sha(script), "wrapper_sha256": upgrade.digest(p.wrapper),
+                     "commit": COMMIT, "version": "0.5.1", "checkpoint": "1" * 64,
+                     "deadline": 240, "wrapper_wait": 900, "reserve": 120}
+
+    @staticmethod
+    def stage(sha, version, runtime):
+        runtime.mkdir(mode=0o755)
+        (runtime / "verified-file").write_text(sha)
+
+    def install(self):
+        with (patch.object(self.utility, "compatible"),
+              patch.object(upgrade, "run", return_value=b"--relative-system-root")):
+            self.utility.prepare(self.plan, install=True)
+
+    def fake_receipt(self, *, active):
+        p = self.paths
+        sources = {"ifs": {"captures": 1}, "hrdps": {"captures": 1}} if active else {}
+        upgrade.write_json(p.private / "backup-status.json", {"status": "verified", "last_verified": {
+            "snapshot_id": ("3" if active else "2") * 64,
+            "manifest": {"archive_uuid": "fixture-uuid", "source_watermarks": sources},
+            "configuration": {"path": "/raspberry-pi-system/mountain-archive",
+                              "runtime": {"commit": COMMIT, "path": str(self.pin)},
+                              "writer_at_boot": active, "files": {
+                "system_job": {"file": adapter.fingerprint(p.script)},
+                "writer": {"file": adapter.fingerprint(p.writer)},
+                "opt_in": {"file": adapter.fingerprint(p.dropin) if active else None},
+            }}}})
+
+    def test_install_verify_activate_and_rollback(self):
+        p = self.paths
+        self.install()
+        self.assertTrue(self.host.running)
+        self.assertFalse(self.host.boot)
+        self.assertFalse(p.dropin.exists())
+        self.assertFalse(any("restart" in call for call in self.host.events))
+        self.assertEqual(p.original.read_bytes(), self.original)
+        self.assertEqual(stat.S_IMODE(p.original.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(p.script.stat().st_mode), 0o700)
+        self.assertTrue(self.pin.joinpath("verified-file").exists())
+        self.assertIn(os.fsencode(self.pin), p.writer.read_bytes())
+        self.assertNotIn(b"/current", p.writer.read_bytes())
+
+        with self.assertRaisesRegex(upgrade.UpgradeError, "Verify the empty"):
+            self.utility.activate()
+        with patch.object(self.utility, "compatible"):
+            self.host.backup = lambda _, __: self.fake_receipt(active=False)
+            self.utility.verify("empty")
+            self.utility.activate()
+            self.assertTrue(self.host.boot)
+            self.assertTrue(p.dropin.exists())
+            with self.assertRaisesRegex(upgrade.UpgradeError, "IFS and HRDPS"):
+                self.utility.verify("active")
+            self.host.captures = {"ifs": {"captures": 1}, "hrdps": {"captures": 1}}
+            self.host.backup = lambda _, __: self.fake_receipt(active=True)
+            self.utility.verify("active")
+        self.utility.rollback()
+        self.assertFalse(self.host.boot)
+        self.assertFalse(self.host.running)
+        self.assertFalse(p.writer.exists())
+        self.assertFalse(p.dropin.exists())
+        self.assertEqual(p.script.read_bytes(), self.original)
+        self.assertTrue(self.pin.exists())
+        self.assertEqual(self.utility.journal()["phase"], "rolled-back")
+        self.assertEqual(self.host.events.count(("systemctl", "restart", adapter.APP)), 2)
+
+    def test_preflight_and_changed_anchors_digest_and_deadline(self):
+        with (patch.object(self.utility, "compatible"),
+              patch.object(upgrade, "run", return_value=b"--relative-system-root")):
+            self.utility.prepare(self.plan, install=False)
+        self.assertEqual(self.paths.script.read_bytes(), self.original)
+        self.assertFalse(self.paths.journal.exists())
+        cases = (
+            self.original.replace(b"flock -n 9", b"flock -n 8"),
+            self.original.replace(b'--tag "$category" "$category"', b'--tag "$category" .'),
+            self.original.replace(b"stage_system_configuration\nbackup_to_drive", b"backup_to_drive\nstage_system_configuration"),
+        )
+        for source in cases:
+            with self.subTest():
+                with self.assertRaises(upgrade.UpgradeError):
+                    adapter.patch_script(source, self.paths, self.pin, COMMIT, 240)
+        self.paths.script.write_bytes(self.original + b"\n# undisclosed change\n")
+        with self.assertRaisesRegex(upgrade.UpgradeError, "reviewed digest"):
+            self.utility.prepare(self.plan, install=True)
+        self.paths.script.write_bytes(self.original)
+        with self.assertRaisesRegex(upgrade.UpgradeError, "fit both"):
+            self.utility.prepare({**self.plan, "wrapper_wait": 300}, install=True)
+        self.assertFalse(self.paths.journal.exists())
+
+    def test_interrupted_start_rolls_back_without_restarting_app(self):
+        self.host.fail_start = True
+        with self.assertRaises(KeyboardInterrupt):
+            self.install()
+        self.assertEqual(self.utility.journal()["phase"], "installing")
+        self.utility.rollback()
+        self.assertEqual(self.paths.script.read_bytes(), self.original)
+        self.assertNotIn(("systemctl", "restart", adapter.APP), self.host.events)
+
+    def test_interrupted_activation_rolls_back_the_opt_in(self):
+        self.install()
+        with patch.object(self.utility, "compatible"):
+            self.host.backup = lambda _, __: self.fake_receipt(active=False)
+            self.utility.verify("empty")
+            self.host.fail_restart = True
+            with self.assertRaisesRegex(upgrade.UpgradeError, "restart interrupted"):
+                self.utility.activate()
+        self.assertEqual(self.utility.journal()["phase"], "activating")
+        self.host.fail_restart = False
+        self.utility.rollback()
+        self.assertFalse(self.paths.dropin.exists())
+        self.assertEqual(self.paths.script.read_bytes(), self.original)
+
+    def test_existing_lock_rejects_overlap(self):
+        with self.paths.lock.open("rb") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "held"):
+                with self.utility.system_lock():
+                    self.fail("An independent descriptor cannot take the held System lock.")
+            blocked = self.run_backup(os.environ)
+            self.assertEqual(blocked.returncode, 1)
+            self.assertIn("Another backup is already running", (self.root / "trace").read_text())
+            self.assertFalse(list(self.root.glob("russell-backup-stage.*")))
+
+    def backup_tools(self, restic_body):
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        for name, script in {
+            "systemctl": '#!/bin/bash\nprintf "%s\\n" "${FIXTURE_BOOT:-disabled}"\n',
+            "restic": "#!/bin/bash\n" + restic_body,
+        }.items():
+            file = bin_dir / name
+            file.write_text(script)
+            file.chmod(0o755)
+        password = self.root / "password"
+        password.write_text("synthetic-fixture\n")
+        password.chmod(0o600)
+        return {**os.environ, "PATH": f"{bin_dir}:{os.defpath}",
+                "FIXTURE_REPO": str(self.root / "restic"), "FIXTURE_PASSWORD": str(password),
+                "HOME": str(self.root), "XDG_CACHE_HOME": str(self.root / "cache")}
+
+    def run_backup(self, env):
+        return subprocess.run(["/bin/bash", str(self.paths.script)], env=env, timeout=60,
+                              capture_output=True, text=True)
+
+    def test_missing_runtime_or_configuration_falls_back_once(self):
+        self.install()
+        env = self.backup_tools(f'''[[ "$FIXTURE_CREDENTIAL_CONTEXT" == synthetic && -e /proc/$$/fd/9 ]] || exit 7
+printf '%s\\n' "$*" >> {self.root / "uploads"}
+''')
+        result = self.run_backup(env)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        uploads = (self.root / "uploads").read_text().splitlines()
+        self.assertEqual(uploads, [f"backup --tag {tag} {tag}" for tag in ("music-assistant",
+                          "home-assistant", "russell-calendar", adapter.TAG)])
+        self.assertIn("fixture recovery timer preserved: 3", (self.root / "trace").read_text())
+        self.assertFalse(list(self.root.glob("russell-backup-stage.*")))
+
+    @unittest.skipUnless(RESTIC, "Restic binary required for mixed-layout encrypted recovery")
+    def test_real_mixed_paths_upgrader_recovery_and_no_retry_after_launch(self):
+        from mountain_service import archive
+
+        p = self.paths
+        self.install()
+        for name in ("mountain_service", "poc"):
+            shutil.copytree(REPO / name, self.pin / name, ignore=shutil.ignore_patterns("__pycache__"))
+        # Relocate the pin constant inside this synthetic runtime only.
+        module = self.pin / "mountain_service/archive_install.py"
+        module.write_text(module.read_text().replace("/opt/whitewater-mountain/archive-releases", str(p.pin_parent)))
+        archive.prepare(p.database)
+        env = self.backup_tools(f'''[[ "$FIXTURE_CREDENTIAL_CONTEXT" == synthetic && -e /proc/$$/fd/9 ]] || exit 7
+printf '%s\\n' "$*" >> {self.root / "uploads"}
+if [[ "${{FIXTURE_FAIL_LAUNCHED:-}}" == yes && "$*" == "backup --json --tag {adapter.TAG}"* ]]; then exit 42; fi
+exec {RESTIC} --no-cache "$@"
+''')
+        with patch.dict(os.environ, {"RESTIC_REPOSITORY": env["FIXTURE_REPO"], "RESTIC_PASSWORD_FILE": env["FIXTURE_PASSWORD"]}):
+            subprocess.run([RESTIC, "init"], check=True, capture_output=True, timeout=20)
+        result = self.run_backup(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status = json.loads((p.private / "backup-status.json").read_text())
+        self.assertEqual(status["status"], "verified")
+        verified = status["last_verified"]
+        self.assertEqual(verified["configuration"]["path"], "/raspberry-pi-system/mountain-archive")
+        self.assertEqual(verified["manifest"]["source_watermarks"], {})
+        self.assertEqual(len(verified["paths"]), 2)
+
+        # Existing discovery and checked selective recovery of the Mountain app
+        # use the relative System root, despite the extra absolute archive paths.
+        locator = self.root / "locator"
+        locator.write_text(env["FIXTURE_REPO"] + "\n")
+        locator.chmod(0o600)
+        restic = upgrade.ResticBackup(verified["snapshot_id"], None, None, None, locator,
+                                      Path(env["FIXTURE_PASSWORD"]), None, system_tag=adapter.TAG,
+                                      operator_uid=os.geteuid())
+        installed = {"config/service.env": p.config / "service.env", "config/release.txt": p.config / "release.txt",
+                     "units/" + adapter.APP: p.units / adapter.APP}
+        files = {key: {**adapter.fingerprint(path), "size": path.stat().st_size, "group": path.stat().st_gid}
+                 for key, path in installed.items()}
+        with patch.object(upgrade, "RESTIC_EXECUTABLE", RESTIC):
+            found = restic.discover_paths(files)
+            self.assertEqual(found.config_prefix, "/raspberry-pi-system/etc/whitewater-mountain")
+            self.assertEqual(found.unit_prefix, "/raspberry-pi-system/etc/systemd/system")
+            selected = found.selected_files(files)
+            with TemporaryDirectory() as restored:
+                target = Path(restored)
+                found.restore_configuration(target, selected, files)
+                upgrade.Installation.verify_restored(target, selected, files)
+
+        from mountain_service.tests.test_forecast_archive import capture
+        from mountain_service.sources import IFS, HRDPS
+
+        # Exercise the activated System snapshot with a real staged app
+        # drop-in, recorded boot policy and both synthetic source revisions.
+        p.dropin.parent.mkdir()
+        p.dropin.write_text("[Service]\nEnvironment=MOUNTAIN_FORECAST_ARCHIVE_SOCKET=/fixture/ingest.sock\n")
+        with archive.connect(p.database, write=True) as db:
+            archive.configure_writer(db)
+            for source in (IFS, HRDPS):
+                archive.record(db, p.database, capture(source))
+        active = self.run_backup({**env, "FIXTURE_BOOT": "enabled"})
+        self.assertEqual(active.returncode, 0, active.stderr)
+        active_receipt = json.loads((p.private / "backup-status.json").read_text())["last_verified"]
+        self.assertEqual(active_receipt["manifest"]["archive_uuid"], verified["manifest"]["archive_uuid"])
+        self.assertEqual(set(active_receipt["manifest"]["source_watermarks"]), {"ifs", "hrdps"})
+        self.assertTrue(active_receipt["configuration"]["writer_at_boot"])
+        opt_in = "units/" + p.dropin.relative_to(p.units).as_posix()
+        files[opt_in] = {**adapter.fingerprint(p.dropin), "size": p.dropin.stat().st_size, "group": p.dropin.stat().st_gid}
+        with patch.object(upgrade, "RESTIC_EXECUTABLE", RESTIC), TemporaryDirectory() as restored:
+            found = replace(restic, snapshot=active_receipt["snapshot_id"]).discover_paths(files)
+            selected = found.selected_files(files)
+            found.restore_configuration(Path(restored), selected, files)
+            upgrade.Installation.verify_restored(Path(restored), selected, files)
+
+        (self.root / "uploads").unlink()
+        failed = self.run_backup({**env, "FIXTURE_FAIL_LAUNCHED": "yes"})
+        self.assertEqual(failed.returncode, 1, failed.stderr)
+        requests = (self.root / "uploads").read_text().splitlines()
+        self.assertEqual(len([line for line in requests if f"--tag {adapter.TAG}" in line]), 1)
+        self.assertIn("fixture recovery timer preserved: 1", (self.root / "trace").read_text())
+        (self.root / "uploads").unlink()
+        # Root-side config staging fails a protected-mode check.
+        p.writer.chmod(0o666)
+        failed_stage = self.run_backup(env)
+        self.assertEqual(failed_stage.returncode, 3, failed_stage.stderr)
+        requests = (self.root / "uploads").read_text().splitlines()
+        self.assertEqual([line for line in requests if f"--tag {adapter.TAG}" in line],
+                         [f"backup --tag {adapter.TAG} {adapter.TAG}"])
