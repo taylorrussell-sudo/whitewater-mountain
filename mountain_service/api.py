@@ -9,7 +9,7 @@ from pathlib import Path
 
 from poc.sources import snowfall_windows, utc
 
-from . import cameras, store
+from . import cameras, freezing, store
 from .sources import DISABLED, NELSON_CS, RESORT_SNOW, RESORT_WEATHER, SOURCES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +93,10 @@ def source_view(db, source, enabled, now):
                         for metric in point["coverage"].values())
     else:
         data["coverage"] = coverage(data["times"], {"crossings": data["crossings"]}, anchor)
-        available = bool(data["coverage"]["crossings"]["hours"])
+        available = (bool(data["coverage"]["crossings"]["hours"])
+                     or any(at >= anchor and item["state"] != "unavailable"
+                            for at, item in zip(data["times"], data.get("hourly_coverage", ())))
+                     or age > source.fresh_for)
     if not available:
         return result
     result.update(status="fresh" if age <= source.fresh_for else "stale", data=data)
@@ -111,14 +114,15 @@ def freshness(age, limit):
     return "fresh" if age <= limit else "stale"
 
 
-def measured_inversion(db, sources, now):
+def measured_inversion(db, sources, now, valley=None):
     mountain = sources[RESORT_WEATHER.key]["data"]
     lodge = mountain["stations"].get("lodge") if mountain else None
     if (not lodge or lodge["status"] != "fresh" or lodge["temperature_c"] is None
             or sources[NELSON_CS.key]["status"] != "fresh"):
         return None
     at = utc(lodge["valid_at"]).timestamp()
-    valley = store.observations(db, now, 288, since=now - NELSON_CS.fresh_for)
+    if valley is None:
+        valley = store.observations(db, now, 288, since=now - NELSON_CS.fresh_for)
     candidates = [(abs(utc(reading["valid_at"]).timestamp() - at), reading) for reading in valley]
     closest = min(candidates, key=lambda candidate: candidate[0], default=None)
     if closest is None or closest[0] > 30 * 60:
@@ -127,11 +131,16 @@ def measured_inversion(db, sources, now):
             for site, reading in (("nelson", closest[1]), ("lodge", lodge))}
 
 
-def weather(db, enabled, now):
+def weather(db, enabled, now, *, whitewater_clock_confirmed=False):
     sources = {**DISABLED, **{key: source_view(db, source, enabled, now)
                             for key, source in SOURCES.items()}}
+    valley = (store.observations(db, now, 288, since=now - freezing.MAX_AGE)
+              if whitewater_clock_confirmed and sources[NELSON_CS.key]["status"] == "fresh"
+              and sources[RESORT_WEATHER.key]["data"] else None)
     return {"api_version": 1, "as_of": store.iso(now), "sources": sources,
-            "measured_inversion": measured_inversion(db, sources, now)}
+            "measured_inversion": measured_inversion(db, sources, now, valley),
+            "observed_freezing_elevation": freezing.surface_estimate(
+                sources, valley or (), now, clock_confirmed=whitewater_clock_confirmed)}
 
 
 def camera_view(db, enabled, frame, now):
@@ -152,13 +161,14 @@ class LocalAPI(ThreadingHTTPServer):
     timeout = 0.5
 
     def __init__(self, port, path, enabled, collector_failed, clock, collector=None, origins=(), frame_origins=(),
-                 *, whitewater_webcams=False):
+                 *, whitewater_webcams=False, whitewater_clock_confirmed=False):
         self.path = path
         self.enabled = enabled
         self.collector_failed = collector_failed
         self.clock = clock
         self.collector = collector
         self.whitewater_webcams = whitewater_webcams
+        self.whitewater_clock_confirmed = whitewater_clock_confirmed
         super().__init__(("127.0.0.1", port), Handler)
         port = self.server_port
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -318,7 +328,8 @@ class Handler(BaseHTTPRequestHandler):
             return 200, {"status": "ok"}
         if self.path == "/v1/weather":
             frame = self.server.collector.camera_frame if self.server.collector else None
-            return 200, {**weather(db, self.server.enabled, now),
+            return 200, {**weather(db, self.server.enabled, now,
+                                   whitewater_clock_confirmed=self.server.whitewater_clock_confirmed),
                          "camera": camera_view(db, self.server.enabled, frame, now)}
         if self.path == "/v1/observations/nelson":
             enabled = NELSON_CS.key in self.server.enabled

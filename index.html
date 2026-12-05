@@ -196,7 +196,20 @@ button:hover:not(:disabled) {filter:brightness(1.08)}
 .profile .freeze-offscale {stroke:var(--blue);stroke-width:2;fill:none}
 .profile-notes {display:block;font-size:13px}
 .profile-notes strong {font-size:inherit}
-#profile-valid {text-align:start;margin-top:6px;color:var(--muted)}
+#profile-valid {text-align:start;margin:5px 0 8px;color:var(--muted)}
+.freezing-line {display:block;line-height:1.4}
+.freezing-line strong {font-weight:700;color:var(--text)}
+.profile .station-stale {fill:var(--stale)}
+.profile .station-air {fill:var(--text)}
+.profile .surface-mark,.profile .surface-bracket,.profile .surface-band {stroke:var(--inversion);stroke-width:2}
+.profile .surface-bracket {fill:none;stroke-width:1.5}
+.profile .surface-band {fill:var(--inversion);fill-opacity:.16}
+.freezing-links {display:flex;flex-wrap:wrap;gap:0 16px}
+.freezing-links a {display:inline-flex;align-items:center;min-height:44px}
+#surface-detail {padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+#freezechart .live-table {table-layout:fixed}
+#freezechart .live-table th,#freezechart .live-table td {overflow-wrap:anywhere}
+body[data-live] .station-readings {grid-template-columns:repeat(3,minmax(0,1fr))}
 .profile-source {color:var(--muted)}
 .profile-context {font-size:12px;color:var(--muted);margin:4px 0 12px}
 .station-readings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid var(--line);padding-top:9px}
@@ -333,6 +346,9 @@ footer {font-size:12px}
 .powder-card .powder:is([data-level="3"],[data-level="4"],[data-level="5"]) {animation:breathe 3.5s ease-in-out infinite}
 .powder-card .powder[data-level="2"] {box-shadow:0 0 12px color-mix(in srgb,var(--accent) 20%,transparent)}
 .freeze-card p {font-size:14px}
+@media(max-width:420px) {
+  body[data-live] .station-readings {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .freeze-state rect {fill:var(--inner);stroke:var(--line)}
 .freeze-state text {fill:var(--muted);font-weight:650}
 .source-overview {align-items:start}
@@ -425,10 +441,13 @@ footer {font-size:12px}
       </div>
     </article>
     <article class="card mountain-card">
-      <div class="cardhead"><h2>Mountain profile</h2><span class="tag">Elevation · m</span></div>
+      <div class="cardhead"><h2>Mountain profile</h2>
+        <span class="tag simulation-only">Elevation · m</span>
+        <button type="button" class="text-button live-only" data-open-detail="profile-detail">Freezing details <span aria-hidden="true">→</span></button>
+      </div>
       <div id="profile"></div>
       <p class="profile-notes" id="profile-valid"></p>
-      <p class="profile-context">Air temperature at 0°C. Snow cover and precipitation type can vary.</p>
+      <p class="profile-context simulation-only">Air temperature at 0°C. Snow cover and precipitation type can vary.</p>
       <div id="mountain-stations" class="station-readings"></div>
     </article>
     <article class="card preview-card">
@@ -458,7 +477,7 @@ footer {font-size:12px}
       <div class="forecast-atmosphere">
         <section class="freeze-card">
           <div class="cardhead"><h2>Freezing level</h2></div>
-          <p id="forecast-freezing"></p>
+          <div id="forecast-freezing" class="profile-notes"></div>
           <button type="button" class="text-button" data-open-detail="profile-detail">Freezing outlook →</button>
         </section>
         <section class="inversion-card">
@@ -535,7 +554,15 @@ footer {font-size:12px}
 </dialog>
 <dialog class="detail-dialog" id="profile-detail" aria-labelledby="profile-detail-title">
   <div class="detail-heading"><h2 id="profile-detail-title">Freezing-level outlook</h2><button type="button" data-close-detail autofocus>Close</button></div>
-  <div class="detail-body"><div id="freezechart"></div><p>The forecast describes where the air reaches 0°C. Actual snow cover and precipitation type can vary.</p></div>
+  <div class="detail-body">
+    <section id="surface-detail" class="live-only" aria-label="Surface 0°C estimate"></section>
+    <div id="freezechart"></div>
+    <p class="smallnote">The surface estimate interpolates between stations on different terrain. The atmospheric forecast follows one model column. Falling-snow level and snow cover are separate.</p>
+    <div class="freezing-links">
+      <a href="https://avalanche.ca/weather/forecast" target="_blank" rel="noopener noreferrer">Avalanche Canada Mountain Weather</a>
+      <a href="https://meteograms.avalanche.ca/ac/data/meteograms/HRDPS_snl_mp/LAMc.12Z_Kootenay.Boundary_Sherpa.png" target="_blank" rel="noopener noreferrer">Sherpa meteogram · 12 UTC run</a>
+    </div>
+  </div>
 </dialog>
 <dialog class="detail-dialog" id="inversion-detail" aria-labelledby="inversion-detail-title">
   <div class="detail-heading"><h2 id="inversion-detail-title">Inversion analysis</h2><button type="button" data-close-detail autofocus>Close</button></div>
@@ -550,7 +577,7 @@ footer {font-size:12px}
 <dialog class="detail-dialog" id="source-detail" aria-labelledby="source-detail-title">
   <div class="detail-heading"><h2 id="source-detail-title">Source status and attribution</h2><button type="button" data-close-detail autofocus>Close</button></div>
   <div class="detail-body"><p id="live-summary" class="smallnote">Loading weather…</p><ul class="live-source-list" id="live-sources"></ul>
-  <p class="smallnote">Times are shown in Pacific time (Whitewater). Last checked is when the service completed a request. Valid time belongs to the observation or forecast hour. Exact model issue times are unavailable. Forecast freshness describes retrieval age. Stale values are excluded from active indicators.</p>
+  <p class="smallnote">Times are shown in Pacific time (Whitewater). Last checked is when the service completed a request. Valid time belongs to the observation or forecast hour. Exact model issue times are unavailable. Forecast freshness describes retrieval age. Last-known station temperatures carry a stale label and valid time. Stale readings are excluded from active calculations.</p>
   <p class="smallnote">Refresh Data checks eligible sources. One request per minute and up to six early weather batches per UTC day. Whitewater snow checks keep a two-hour minimum and station checks keep a one-hour minimum. The road camera keeps its 15-minute minimum. Provider stops and backoff apply to all checks.</p>
   <p class="smallnote">ECMWF IFS HRES drives the extended outlook and powder alerts. Canadian HRDPS is independent short-range guidance. Snow bins accumulate over complete hours, starting at the next whole hour. Missing bins suppress affected totals and alerts.</p>
   <p class="smallnote">The GFS freezing outlook lists every resolved crossing or exact-zero altitude band above model terrain. Forecast inversions use matching model hours. Observed comparisons use fresh Whitewater Base and Nelson CS temperatures within 30 minutes. Resort timestamps are interpreted as Pacific time because the source leaves the offset unspecified.</p>
@@ -558,7 +585,7 @@ footer {font-size:12px}
 </dialog>
 <dialog class="detail-dialog" id="method-detail" aria-labelledby="method-detail-title">
   <div class="detail-heading"><h2 id="method-detail-title">Sources and methodology</h2><button type="button" data-close-detail autofocus>Close</button></div>
-  <div class="detail-body"><div class="info-grid"><article class="card"><h2>Elevation and freezing level</h2><p>The 0°C level is a forecast atmospheric elevation. It is not the existing snowpack boundary or a reliable rain/snow boundary. Inversions can break a simple vertical temperature relationship. The schematic includes Nelson CS, the approximate Apex Nordic access-road area, Lodge and Summit Top. The GFS heading “No crossing detected” describes sampled layers with usable brackets. A gap, model terrain or the sampling range may leave a crossing unresolved.</p><div id="infoprofile"></div><p id="freeze-demo-note" class="smallnote"></p><label for="freezeDemo">Move the example freezing level: <strong id="freezeValue"></strong></label><input id="freezeDemo" type="range" min="500" max="2500" step="50" value="1700"></article><article class="card"><h2>Powder alert logic</h2><p>Blue marks reported snowfall and violet marks modeled snowfall. Alerts use 24-hour totals, not multi-day accumulation. Forecast alert uses the largest modeled rolling 24-hour total in the next 72 hours; the time window is shown. The glow begins to pulse slowly at 15 cm. Reduced motion keeps the glow static. These thresholds are initial defaults, not official resort definitions.</p><table><thead><tr><th>24h snowfall</th><th>Alert</th><th>Effect</th></tr></thead><tbody id="thresholds"></tbody></table><label for="snowDemo" class="control">Try snowfall: <strong id="snowValue"></strong></label><input id="snowDemo" type="range" min="0" max="60" step="1" value="22"><div id="snowDemoCard"></div></article><article class="card simulation-only"><h2>Data and methodology</h2><p>Observed = measured or officially reported. Forecast = provider model. Calculated = our interpretation. Unavailable = missing, invalid or stale. This simulation uses fictional values. Future models will be kept separate, including differences in elevation and precipitation type. Forecast agreement is not a calibrated probability.</p><h3>Proposed live sources</h3><div class="source-list"><a href="https://whitewatermountainresort.com/conditions/" target="_blank" rel="noopener">Whitewater conditions &amp; forecast</a><a href="https://whitewatermountainresort.com/advanced-weather/" target="_blank" rel="noopener">Whitewater mountain observations</a><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo weather models</a><a href="https://weather.gc.ca/" target="_blank" rel="noopener">Environment and Climate Change Canada</a><a href="https://avalanche.ca/" target="_blank" rel="noopener">Avalanche Canada</a><a href="https://nelsonnordicski.ca/conditions" target="_blank" rel="noopener">Nelson Nordic / Nordic Pulse</a><a href="https://www.drivebc.ca/" target="_blank" rel="noopener">DriveBC</a></div><p>Live release requires source permission, documented endpoints, timestamps, validity checks and cache behavior. No automated polling or camera reproduction has been enabled.</p></article><article class="card"><h2>Nordic and road conditions</h2><div class="rows"><div class="row"><span>Nelson Nordic · Apex</span><strong id="nordictemp"></strong></div><div class="row"><span>Grooming</span><strong>Not connected</strong></div><div class="row"><span class="simulation-only">Access road</span><span class="live-only">Road reports</span><strong class="simulation-only">Not connected</strong><strong class="live-only">See DriveBC</strong></div></div><div class="linkline"><a href="https://nelsonnordicski.ca/conditions" target="_blank" rel="noopener">Nordic conditions ↗</a><a href="https://www.drivebc.ca/" target="_blank" rel="noopener">DriveBC ↗</a></div><a class="btnlink" href="https://avalanche.ca/weather/forecast" target="_blank" rel="noopener">Avalanche Canada mountain weather ↗</a></article><article class="card">
+  <div class="detail-body"><div class="info-grid"><article class="card"><h2>Elevation and freezing level</h2><p>The surface 0°C estimate interpolates between contemporaneous station temperatures. The atmospheric 0°C forecast uses a model column. Snow cover and falling-snow level are separate. Inversions can produce more than one crossing. The schematic includes Nelson CS, the approximate Apex Nordic access-road area, Lodge and Summit Top. The GFS heading “No crossing in sampled layers” describes terrain-masked pressure layers with usable brackets. A gap, model terrain or the sampling range may leave a crossing unresolved.</p><div id="infoprofile"></div><p id="freeze-demo-note" class="smallnote"></p><label for="freezeDemo">Move the example freezing level: <strong id="freezeValue"></strong></label><input id="freezeDemo" type="range" min="500" max="2500" step="50" value="1700"></article><article class="card"><h2>Powder alert logic</h2><p>Blue marks reported snowfall and violet marks modeled snowfall. Alerts use 24-hour totals, not multi-day accumulation. Forecast alert uses the largest modeled rolling 24-hour total in the next 72 hours; the time window is shown. The glow begins to pulse slowly at 15 cm. Reduced motion keeps the glow static. These thresholds are initial defaults, not official resort definitions.</p><table><thead><tr><th>24h snowfall</th><th>Alert</th><th>Effect</th></tr></thead><tbody id="thresholds"></tbody></table><label for="snowDemo" class="control">Try snowfall: <strong id="snowValue"></strong></label><input id="snowDemo" type="range" min="0" max="60" step="1" value="22"><div id="snowDemoCard"></div></article><article class="card simulation-only"><h2>Data and methodology</h2><p>Observed = measured or officially reported. Forecast = provider model. Calculated = our interpretation. Unavailable = missing, invalid or stale. This simulation uses fictional values. Future models will be kept separate, including differences in elevation and precipitation type. Forecast agreement is not a calibrated probability.</p><h3>Proposed live sources</h3><div class="source-list"><a href="https://whitewatermountainresort.com/conditions/" target="_blank" rel="noopener">Whitewater conditions &amp; forecast</a><a href="https://whitewatermountainresort.com/advanced-weather/" target="_blank" rel="noopener">Whitewater mountain observations</a><a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo weather models</a><a href="https://weather.gc.ca/" target="_blank" rel="noopener">Environment and Climate Change Canada</a><a href="https://avalanche.ca/" target="_blank" rel="noopener">Avalanche Canada</a><a href="https://nelsonnordicski.ca/conditions" target="_blank" rel="noopener">Nelson Nordic / Nordic Pulse</a><a href="https://www.drivebc.ca/" target="_blank" rel="noopener">DriveBC</a></div><p>Live release requires source permission, documented endpoints, timestamps, validity checks and cache behavior. No automated polling or camera reproduction has been enabled.</p></article><article class="card"><h2>Nordic and road conditions</h2><div class="rows"><div class="row"><span>Nelson Nordic · Apex</span><strong id="nordictemp"></strong></div><div class="row"><span>Grooming</span><strong>Not connected</strong></div><div class="row"><span class="simulation-only">Access road</span><span class="live-only">Road reports</span><strong class="simulation-only">Not connected</strong><strong class="live-only">See DriveBC</strong></div></div><div class="linkline"><a href="https://nelsonnordicski.ca/conditions" target="_blank" rel="noopener">Nordic conditions ↗</a><a href="https://www.drivebc.ca/" target="_blank" rel="noopener">DriveBC ↗</a></div><a class="btnlink" href="https://avalanche.ca/weather/forecast" target="_blank" rel="noopener">Avalanche Canada mountain weather ↗</a></article><article class="card">
   <h2>Temperature inversion indicators</h2>
   <p>The dashboard subtracts the Nelson valley temperature (~535 m) from the Whitewater Lodge temperature (~1,630 m). Forecast comparisons use matching valid times. Live observations can differ by up to 30 minutes. Missing or mismatched pairs are unavailable.</p>
   <table><thead><tr><th scope="col">Lodge minus valley</th><th scope="col">Dashboard signal</th></tr></thead><tbody>
@@ -874,7 +901,7 @@ const profileRange = {min: 450, max: 2250};
 function snowNumbers(items) {
   return items.map(([label, value]) => `<div class="snow-value">
     <dt>${label}</dt><dd>${Number.isFinite(value)
-      ? `${Number(value.toFixed(1))}<span> cm</span>`
+      ? `${Math.round(value)}<span> cm</span>`
       : '<span class="snow-missing">Unavailable</span>'}</dd></div>`).join('');
 }
 
@@ -917,7 +944,7 @@ function crossingsText(crossings, showRange = false) {
   return crossings.map(crossing => crossingLabel(crossing, showRange)).join(' · ');
 }
 
-function profile(crossings) {
+function profile(crossings, {surface = [], nelson = null, status} = {}) {
   const {min, max} = profileRange;
   const y = elevation => 185 - (elevation - min) / (max - min) * 168;
   const clamp = elevation => Math.min(max, Math.max(min, elevation));
@@ -932,29 +959,43 @@ function profile(crossings) {
         <path class="freeze" d="M49 ${top}H420 M49 ${bottom}H420"/>
       </g>`;
     }).join('');
+  const surfaceMarks = surface.map(feature => {
+    const band = feature.near_zero || feature.type === 'zero_endpoint_interval';
+    const upper = y(band ? feature.bracket_upper_m : feature.upper_m);
+    const lower = y(band ? feature.bracket_lower_m : feature.lower_m);
+    const bracket = feature.flags.includes('broad_bracket') && !band
+      ? `<path class="surface-bracket" d="M416 ${y(feature.bracket_upper_m)}h-7v${y(feature.bracket_lower_m) - y(feature.bracket_upper_m)}h7"/>` : '';
+    return band
+      ? `<rect class="surface-band" x="65" y="${upper}" width="245" height="${lower - upper}"/>`
+      : `<path class="surface-mark" d="M65 ${upper}H310"/>${bracket}`;
+  }).join('');
   const locations = [
     ['Nelson CS', valleyStation.elevation, 61, 21],
     ['Nordic / access road', 936, 119, 14],
     ['Whitewater Lodge', lodgeStation.elevation, 204, -11],
     ['Summit Top', summitStation.elevation, 322, -13],
   ];
-  const state = crossings ? 'No crossing detected' : 'Profile unavailable';
+  const state = status ?? (crossings ? 'No crossing in sampled layers' : 'Profile unavailable');
+  const valleyAir = Number.isFinite(nelson?.temperature_c) ? fmt(nelson.temperature_c) : '';
+  const valleyStatus = nelson?.status === 'stale' ? ' stale' : '';
   const terrain = locations.map(([, elevation, x]) => `L${x} ${y(elevation)}`).join(' ');
   return `<svg class="plot profile" viewBox="0 0 445 206" role="img"
-    aria-label="Elevation schematic. Nelson CS 535 metres, Nordic access road about 936 metres, Whitewater Lodge 1,630 metres and Summit Top 2,002 metres.${levels.length ? '' : ' ' + state + '.'}">
+    aria-label="Elevation schematic. Nelson CS 535 metres${valleyAir ? ', ' + valleyAir + valleyStatus : ''}, Nordic access road about 936 metres, Whitewater Lodge 1,630 metres and Summit Top 2,002 metres.${levels.length ? '' : ' GFS: ' + state + '.'}${surface.length ? ' Solid marks and bands show the surface estimate.' : ''}">
     ${[500, 1000, 1500, 2000].map(e => `<path class="axis" d="M49 ${y(e)}H420"/>
       <text class="sub" x="42" y="${y(e) + 4}" text-anchor="end" font-size="12">${e.toLocaleString('en-CA')}</text>`).join('')}
     <path class="mountain-land" d="M49 190 ${terrain} L349 33 382 68 420 161V190Z"/>
     ${marks}
-    ${levels.length ? '' : `<g class="freeze-state"><rect x="51" y="12" width="152" height="25" rx="6"/>
-       <text x="62" y="29" font-size="12">${state}</text></g>`}
+    ${surfaceMarks}
+    ${levels.length ? '' : `<g class="freeze-state"><rect x="51" y="12" width="220" height="22" rx="6"/>
+       <text x="62" y="27" font-size="11">${state}</text></g>`}
     ${levels.some(({upper_m}) => upper_m > max) ? '<path class="freeze-offscale above" d="M420 15l5 -6 5 6"/>' : ''}
     ${levels.some(({lower_m}) => lower_m < min) ? '<path class="freeze-offscale below" d="M420 190l5 6 5 -6"/>' : ''}
     ${locations.map(([name, elevation, x, offset], i) => {
       const height = y(elevation);
       return `<circle cx="${x}" cy="${height}" r="3.8" class="station-dot" data-elevation="${elevation}"/>
         <text class="station-label" x="${x + (offset > 0 ? 7 : 0)}" y="${height + offset}"
-          text-anchor="${offset > 0 ? 'start' : 'middle'}" font-size="12">${name} · ${i === 1 ? '≈' : ''}${elevationText(elevation)}</text>`;
+          text-anchor="${offset > 0 ? 'start' : 'middle'}" font-size="12">${name} · ${i === 1 ? '≈' : ''}${elevationText(elevation)}${i === 0 && valleyAir
+            ? `<tspan class="${valleyStatus ? 'station-stale' : 'station-air'}"> · ${valleyAir}${valleyStatus}</tspan>` : ''}</text>`;
     }).join('')}
   </svg>`;
 }

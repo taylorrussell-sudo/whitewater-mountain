@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.2 candidate
+
+- Add a cache-only Surface 0°C estimate from Nelson CS, Lodge and Summit Top with a confirmed-clock opt-in. Prefer complete contemporaneous groups, preserve inversions and multiple crossings, and show sensitivity and station brackets.
+- Describe GFS terrain masks and sampled coverage by valid hour. Preserve prior cached profiles and label missing, insufficient and stale guidance separately.
+- Show Nelson on the mountain graphic, timestamp last-known station temperatures, round Overview snow displays to whole centimetres, and link to Avalanche Canada Mountain Weather and the Sherpa meteogram through the existing external-link controls.
+- Record synthetic wall and phone verification and separately staged archive handoff compatibility. [Review evidence](review/v0.5.2/README.md)
+
 ## Avalanche Canada weather and freezing elevation research · 2026-12-04
 
 - Document official sources, bounded comparisons, a station-based surface estimate, GFS coverage diagnostics and compact presentation options. [Research PR material](research/avalanche-canada-freezing-level/README.md)

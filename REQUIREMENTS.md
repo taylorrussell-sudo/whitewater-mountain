@@ -28,6 +28,9 @@ The owner reports v0.4.2 at `8fc588f73e179e7f885f1f9b15cf7157dc403e41` running a
 
 ## Private live dashboard and refresh
 
+- Show the Surface 0°C estimate and atmospheric GFS guidance separately. Use Nelson, Lodge and Summit cache readings valid within two hours and a common 30-minute window. Prefer complete station groups, preserve multiple and near-zero features and keep the estimate inactive pending station clock confirmation. Show the GFS lower sample boundary when available and keep legacy cached profiles readable. Use the existing two primary views and freezing detail dialog.
+- Display valid times with clearly labeled last-known station temperatures. Round Overview snowfall displays to whole centimetres and keep precision in details and calculations. Use the existing navigation contract for the official Avalanche Canada Mountain Weather and Sherpa links.
+
 - Use ECMWF IFS HRES for the seven-day lodge forecast and rolling 24-hour powder alert. Show accumulation for 24, 48 and 72 complete forecast hours. Label Canadian HRDPS independently as short-range guidance and preserve missing hours.
 - Display QA-accepted Nelson CS measured temperature with its station valid time. Show modeled lodge values as forecasts. Keep missing measurements unavailable. Use fresh Whitewater Base readings for measured lodge temperature. Pair with the closest fresh Nelson CS measurement within 30 minutes and show both valid times.
 - Display every resolved NOAA GFS 0 °C crossing and exact-zero altitude band, including separate representations for a sampled profile with no crossing and insufficient coverage. Derive forecast inversions from matching, same-model lodge and valley hours. Keep missing hours out of the inversion timing brackets.

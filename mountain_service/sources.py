@@ -116,16 +116,49 @@ class Forecast(Source):
                 "units": FORECAST_FIELDS, "points": points}
 
 
-def crossings(levels, ground):
-    """Keep every bracketed zero crossing and exact zero layer in height order."""
-    above = [sample if sample[0] is not None and sample[0] > ground and sample[1] is not None
-             else None for sample in levels]
+def profile_coverage(levels, ground):
+    """Return crossings and coverage from the same signed model samples."""
+    masked = []
+    missing = []
+    above = []
+    for pressure, (height, temperature) in zip(LEVELS, levels):
+        if height is not None and height <= ground:
+            masked.append(pressure)
+            above.append(None)
+        elif height is None or temperature is None:
+            missing.append(pressure)
+            above.append(None)
+        else:
+            above.append((height, temperature))
+
     present = [sample for sample in above if sample is not None]
-    if any(b[0] <= a[0] for a, b in zip(present, present[1:])):
-        return None
-    pairs = list(zip(above, above[1:]))
-    if not any(a is not None and b is not None for a, b in pairs):
-        return None
+    ordered = all(b[0] > a[0] for a, b in zip(present, present[1:]))
+    segments = []
+    run = []
+    for sample in [*above, None]:
+        if sample is not None:
+            run.append(sample)
+        elif run:
+            temperatures = [temperature for _, temperature in run]
+            thermal = ("all_above_zero" if min(temperatures) > 0 else
+                       "all_below_zero" if max(temperatures) < 0 else "contains_zero_or_mixed")
+            segments.append({"lower_m": run[0][0], "upper_m": run[-1][0], "sample_count": len(run),
+                             "sampled_temperature_state": thermal})
+            run = []
+
+    any_forecast = any(height is not None or temperature is not None for height, temperature in levels)
+    evidence = {
+        "state": "insufficient_coverage" if any_forecast else "unavailable",
+        "lowest_sampled_m": present[0][0] if present and ordered else None,
+        "highest_sampled_m": present[-1][0] if present and ordered else None,
+        "intervals": segments if ordered else [],
+        "below_terrain_hpa": masked, "missing_hpa": missing,
+        "reason": ("missing_forecast" if not any_forecast else "non_monotonic_heights" if not ordered
+                   else "no_adjacent_samples"),
+    }
+    if not ordered or not any(segment["sample_count"] >= 2 for segment in segments):
+        return None, evidence
+
     result = []
     previous = None
     for sample in above:
@@ -141,7 +174,13 @@ def crossings(levels, ground):
                 root = z0 + (z - z0) * (-t0) / (t - t0)
                 result.append({"lower_m": root, "upper_m": root, "method": "linear_bracket"})
         previous = sample
-    return result
+    evidence.update(state="resolved" if result else "no_crossing_in_sampled_layers", reason=None)
+    return result, evidence
+
+
+def crossings(levels, ground):
+    """Keep the original crossings-only interface."""
+    return profile_coverage(levels, ground)[0]
 
 
 class FreezingProfile(Source):
@@ -156,17 +195,21 @@ class FreezingProfile(Source):
         point = returned_point(payload, LODGE, 0.3, downscaled=False)
         times, columns = hourly(payload, PROFILE_FIELDS, self.hours, now)
         records = []
+        diagnostics = []
         for i in range(len(times)):
             levels = [(columns[f"geopotential_height_{p}hPa"][i],
                        columns[f"temperature_{p}hPa"][i]) for p in LEVELS]
-            records.append(crossings(levels, point["elevation"]))
+            resolved, evidence = profile_coverage(levels, point["elevation"])
+            records.append(resolved)
+            diagnostics.append(evidence)
         current_hour = int(now.timestamp()) // 3600 * 3600
         if not any(t >= current_hour and record is not None for t, record in zip(times, records)):
             return None
         return {"model": self.model, "model_grid_km": 25, "model_issued_at": None,
                 "requested_coordinates": {k: LODGE[k] for k in ("longitude", "latitude")},
                 "returned_grid_point": point, "height_reference": "geopotential metres above sea level",
-                "pressure_levels_hpa": LEVELS, "times": times, "crossings": records}
+                "pressure_levels_hpa": LEVELS, "times": times, "crossings": records,
+                "hourly_coverage": diagnostics}
 
 
 class Valley(Source):

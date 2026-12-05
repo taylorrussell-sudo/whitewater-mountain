@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Avalanche Canada weather and local freezing elevation](2026-12-04_1355_avalanche-canada-freezing-level.md)
+[Whitewater Mountain v0.5.2 freezing elevation](2026-12-04_1535_v0-5-2-freezing-elevation.md)

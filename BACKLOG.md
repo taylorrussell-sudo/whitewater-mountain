@@ -4,9 +4,10 @@
 
 - [ ] Independently review the Avalanche Canada weather and local freezing-elevation research before selecting an implementation. [Evidence, design and acceptance criteria](research/avalanche-canada-freezing-level/README.md)
 
-- [ ] Confirm the child iframe’s actual CSS width and height, dock overlap, browser zoom and display scaling on the installed wall. Recheck all five primary views and their detail controls. If the host constrains the child below the verified fit, record the dimensions for the Wall Dashboard workstream. [Wall layout evidence](review/wall-layout-profile/README.md)
-
-- Review the forecast archive installer against the accepted v0.5.1 dashboard. Qualify the installed System job on ARM64, then verify the empty and activated archive milestones separately after approval. [Phase 2 procedure](deploy/pi/forecast-archive.md)
+- [x] Production v0.5.1 wall layout physically accepted. The owner confirmed the installed layout. [Wall layout evidence](review/wall-layout-profile/README.md)
+- [x] Independent IFS/HRDPS archive installed, collecting and verified through populated encrypted recovery, as reported by the owner. [Archive procedure](deploy/pi/forecast-archive.md)
+- [x] Review Avalanche Canada weather products and local freezing elevations. The research merged in PR #25. [Evidence, design and acceptance criteria](research/avalanche-canada-freezing-level/README.md)
+- [ ] Independently review v0.5.2 and separately approve any Pi activation and physical check. Confirm both Whitewater station clocks before enabling the surface estimate. [v0.5.2 test and visual evidence](review/v0.5.2/README.md)
 
 - [ ] After v0.5.0 approval, check Overview clearance and touch readability in the installed wall frame, live station/report provenance, camera swiping and dock return, and perform the existing upgrade acceptance and finalization procedure. [Candidate evidence](handoffs/LATEST.md)
 
