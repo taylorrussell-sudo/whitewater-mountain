@@ -9,6 +9,8 @@
 - [x] Review Avalanche Canada weather products and local freezing elevations. The research merged in PR #25. [Evidence, design and acceptance criteria](research/avalanche-canada-freezing-level/README.md)
 - [ ] Independently review v0.5.2 and separately approve any Pi activation and physical check. Confirm both Whitewater station clocks before enabling the surface estimate. [v0.5.2 test and visual evidence](review/v0.5.2/README.md)
 
+- [ ] Independently review the December 6 forecast-intelligence findings. Keep the surface estimate gated pending Lodge and Summit clock evidence. Start with offline Nelson temperature verification, then a bounded direct HRDPS profile and separate WEonG qualification. Keep Hall Creek disabled for recurring use pending the station and source-rights checks. [Findings and acceptance criteria](research/forecast-intelligence-followup/README.md)
+
 - [ ] After v0.5.0 approval, check Overview clearance and touch readability in the installed wall frame, live station/report provenance, camera swiping and dock return, and perform the existing upgrade acceptance and finalization procedure. [Candidate evidence](handoffs/LATEST.md)
 
 - [ ] Independently review and run the reusable deployment utility’s non-disruptive Pi preflight with the existing System backup lock, service and credentials. v0.4.1 is operational and accepted. [Validation evidence](deploy/pi/upgrade-validation.md)
