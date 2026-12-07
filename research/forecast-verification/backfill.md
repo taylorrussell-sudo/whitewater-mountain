@@ -16,7 +16,7 @@ The preselected window was November 23 00Z through November 30 00Z, end exclusiv
 
 | Dataset and subset | Common pairs | IFS bias / MAE / RMSE | HRDPS bias / MAE / RMSE |
 | --- | ---: | --- | --- |
-| Previous Runs, nominal 24 h, whole week | 168/168 | +0.60 / 1.51 / 1.81 | −0.22 / 1.32 / 1.62 |
+| Previous Runs, nominal 24 h, whole week | 168/168 | +0.60 / 1.51 / 1.82 | −0.22 / 1.32 / 1.62 |
 | Previous Runs, nominal 24 h, within ±1°C | 19 | +1.15 / 1.78 / 1.89 | +0.36 / 0.68 / 0.81 |
 | Previous Runs, nominal 24 h, above 1°C | 149 | +0.53 / 1.48 / 1.81 | −0.30 / 1.40 / 1.70 |
 | Single Runs, exact +6 h from two runs | 2 | +1.55 / 1.55 / 1.56 | +0.45 / 0.85 / 0.96 |

@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Whitewater forecast intelligence follow-up](2026-12-06_1511_forecast-intelligence-followup.md)
+[Nelson verification and compact HRDPS research](2026-12-06_2038_nelson-verification-wcs.md)
