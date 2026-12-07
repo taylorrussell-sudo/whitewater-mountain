@@ -22,6 +22,8 @@ The December 4 assessment identifies link-only Avalanche Canada weather products
 
 The December 7 checks qualified a compact WCS profile for a single tested run and found missing-pixel and publication-lag gaps. Open-Meteo historical point runs support separate retrospective Nelson verification with model-specific availability limits. [Source contracts, experiments and limits](research/forecast-verification/README.md)
 
+The February regional comparison used open Redfish Creek air temperature and a bounded Southridge provincial research export. ECCC Nelson Rixen Creek daily fresh-snow records need a station-specific reporting cutoff before accumulation scoring. WCS tests corroborated the native mask and found pressure-layer gaps and a delayed cycle. [Mountain verification and source qualification](research/mountain-verification/README.md)
+
 ## Winter observation and forecast history
 
 The December 7 winter study found all-null IFS Previous Runs in the tested 2024–25 months and complete IFS and HRDPS coverage for the sampled 2025–26 months. A February Southridge CSV/API overlap corroborated UTC−8 for that window. Regional snowfall still requires an eligible independent measurement series. [Coverage and source evidence](research/winter-verification/README.md)

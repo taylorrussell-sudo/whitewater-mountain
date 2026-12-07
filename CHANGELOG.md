@@ -1,5 +1,9 @@
 # Changelog
 
+## Mountain forecast verification research · 2026-12-07
+
+- Extend offline temperature studies to Redfish Creek and Southridge, add exact-hour valley comparisons and qualified snowfall interval scoring, and test compact HRDPS coverage and cycle provenance against native fields and existing GFS guidance. [Research and limits](research/mountain-verification/README.md)
+
 ## Nelson winter verification research · 2026-12-07
 
 - Add bounded retrospective temperature verification with equal-weight and near-freezing scores, and a fixed-window observation edition workflow for repeating private archive analysis. Record coverage across two winters and regional mountain observation feasibility. [Winter results](research/winter-verification/README.md)

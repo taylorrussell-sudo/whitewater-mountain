@@ -1,0 +1,46 @@
+{
+  "windows": [
+    {
+      "id": "feb-early",
+      "regime": "other-february",
+      "start": "2026-02-01T00:00:00Z",
+      "end": "2026-02-11T08:00:00Z"
+    },
+    {
+      "id": "feb-pooling",
+      "regime": "suspected-cold-pooling",
+      "start": "2026-02-11T08:00:00Z",
+      "end": "2026-02-13T08:00:00Z"
+    },
+    {
+      "id": "feb-mid",
+      "regime": "other-february",
+      "start": "2026-02-13T08:00:00Z",
+      "end": "2026-02-23T08:00:00Z"
+    },
+    {
+      "id": "feb-warming",
+      "regime": "rapid-warming",
+      "start": "2026-02-23T08:00:00Z",
+      "end": "2026-02-25T08:00:00Z"
+    },
+    {
+      "id": "feb-late",
+      "regime": "other-february",
+      "start": "2026-02-25T08:00:00Z",
+      "end": "2026-02-27T08:00:00Z"
+    },
+    {
+      "id": "feb-cooling",
+      "regime": "rapid-cooling",
+      "start": "2026-02-27T08:00:00Z",
+      "end": "2026-03-01T00:00:00Z"
+    }
+  ],
+  "previous_periods": [
+    [
+      "2026-02-01",
+      "2026-03-01"
+    ]
+  ]
+}

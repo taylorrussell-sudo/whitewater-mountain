@@ -92,3 +92,57 @@ python3 -B -m analysis.verify_winter score --plan "$study_plan" \
 ```
 
 After reviewing Previous Runs coverage, optionally retrieve the three Single Runs initializations in the plan with `--product single --max-requests 6 --output "$study_dir/single"`. Score again with `--single "$study_dir/single/forecasts.json"` and a new output directory. The report keeps nominal Previous Runs offsets and exact Single Runs leads in separate sections. Neither product's retrospective retrieval timestamp can stand in for operational delivery. The score exports contain provenance, case CSV, metrics, availability counts, near-freezing confusion counts and regime/daypart breakdowns. Reports use the exact same paired valid hours for IFS, HRDPS and equal weight. Keep raw bundles, observation editions and detailed outputs out of Git. [Study results](../research/winter-verification/results.md)
+
+## Regional mountain temperature study
+
+Use a mode-0700 scratch directory outside Git and record the actual retrieval UTC of each input. The [February plan](../research/mountain-verification/february.json) covers three preselected event windows and the remaining February hours. The same plan works for all three sites. [Source qualification and results](../research/mountain-verification/temperature.md)
+
+- **Redfish Creek.** Use `TA_Archive.csv` from the licensed B.C. ASWS catalogue. For the exact sampled edition, the header is in bytes 0–8191 and the study month is bracketed by bytes 82281640–82801639. Make bounded Range requests with the documented edition ETag, use a ~600 KiB response cap and verify **206**, `Content-Range`, and identical ETags before stitching. Strip the first and last partial lines from the data chunk, copy the header from the first complete header line, and filter first-column UTC values to February 1 inclusive through March 1 exclusive. If the edition changed, locate new bounds with small byte probes against the new ETag and verify surrounding records. The historical parser takes the unmodified `DATE(UTC),…` header and `2D14P Redfish Creek` column. [Catalogue and licence](https://catalogue.data.gov.bc.ca/dataset/archive-automated-snow-weather-station-data)
+- **Southridge.** Use the B.C. Weather Archive’s public monthly CSV workflow. Select **Southridge (31321)**, **2026**, **February**, and download that one file. The parser applies the qualified UTC−8 offset only to that station and month. It expects `PRES TEMP`, `DATE TIME`, `CODE` and `OBS TYPE` columns. Treat other months as separate qualification. [Weather Archive](https://wa.th.gov.bc.ca/)
+- **Nelson.** Use `analysis.fetch_nelson --start 2026-02-01T00:00:00Z --end 2026-03-01T00:00:00Z --chunk-days 28` with a new scratch output directory. Supply the page and the manifest’s retrieved UTC to the retrospective scorer.
+
+```sh
+umask 077
+plan=research/mountain-verification/february.json
+# Repeat for southridge and nelson with their respective inputs and edition times.
+site=redfish
+python3 -B -m analysis.verify_winter retrieve --plan "$plan" --site "$site" \
+  --product previous --max-requests 2 --output "$study_dir/fc-$site"
+python3 -B -m analysis.verify_winter score --plan "$plan" --site "$site" \
+  --previous "$study_dir/fc-$site/forecasts.json" --observations "$study_dir/red-feb.csv" \
+  --observations-retrieved-at "$redfish_retrieved_utc" --output "$study_dir/report-$site"
+python3 -B -m analysis.temperature_transect --valley "$study_dir/report-nelson" \
+  --mountain "$study_dir/report-$site" > "$study_dir/transect-$site.json"
+```
+
+The transect joins exact common UTC hours and compares site errors, errors in the mountain-minus-valley contrast, and observed opposite signs. The ≥1°C mountain-warmer criterion is diagnostic. Keep Southridge downloads and case output in ephemeral research storage. Only aggregate reporting belongs in the pull request.
+
+## Score qualified fresh-snow intervals
+
+Run `python3 -B -m analysis.verify_snowfall --observations "$study_dir/snow-observed.json" --forecasts "$study_dir/snow-forecast.json"` once support is qualified. Use a separate run per site and product. Add `--start-lead-hours` for a Single Runs study. Store private input URLs, UTC retrieval and provider grid metadata beside the normalized inputs, verifying returned station adjustment, field units and UTC axis before conversion.
+
+| File | Required normalized fields |
+| --- | --- |
+| Observations | `quantity: "fresh_snowfall_depth_cm"`, `site_id`, `point` with numeric `latitude`, `longitude`, `elevation` in metres, and non-empty `measurement_method`, `reporting_cutoff`, `reset_convention`, `source`, `licence`, `retrieved_utc`. Each entry in `intervals` includes whole-hour `start_utc`, `end_utc`, `status` (measured, trace or missing) and `snowfall_cm` (numeric for measured, null otherwise). Use trace when the documented category is below 5 cm. |
+| Forecasts | `quantity: "preceding_hour_snowfall_depth_cm"`, the same `site_id` and `requested_point`, `product` (single or previous), and `nominal_offset_hours` for Previous Runs. Entries in `hours` include `model` (`ifs` or `hrdps`), `initialization_utc` (explicit for Single Runs, null for Previous Runs), `valid_utc` and `snowfall_cm` (nonnegative number or null). |
+
+Use ISO UTC timestamps such as `2026-02-11T08:00:00Z`. Complete support is `(start, end]` in preceding-hour valid labels. Lead is relative to the start of the interval, so the first forecast bin ends one hour later. Single Runs uses the same exact initialization for both models across an interval. Previous Runs scores a valid-time series at a nominal offset only. Output gives denominators by interval duration, signed bias, MAE, RMSE, accumulation ratio and threshold counts on common pairs. Preserve missing and trace separately from zero. The source research explains the unmet gates for scoring the historical Rixen Creek and mountain samples. [Snowfall findings](../research/mountain-verification/snowfall.md)
+
+## Reproduce HRDPS WCS checks
+
+The standard-library fetch subcommand sends 15 sequential requests per valid hour, with an explicit maximum of three valid hours, and stops on an unexpected response. The offline decoder adds a dependency on Python bindings for GDAL 3 with GRIB2 and GeoTIFF support. Use a Datamart **HRDPS Continental 2.5 km rotated-grid** reference for geometry, such as the reviewed 850 hPa temperature field. The example dates are historical and may be outside the provider’s rolling service. For live research, choose an explicitly advertised initialization and valid hour and keep raw source files private. [Datamart documentation](https://eccc-msc.github.io/open-data/msc-data/nwp_hrdps/readme_hrdps-datamart_en/)
+
+```sh
+run=2026-12-07T06:00:00Z
+valid=2026-12-08T00:00:00Z
+python3 -B -m analysis.hrdps_wcs fetch --run "$run" --valid "$valid" --output "$study_dir/wcs"
+# Run the decode command with the interpreter that has GDAL.
+python3 -B -m analysis.hrdps_wcs decode --run "$run" --valid "$valid" \
+  --manifest "$study_dir/wcs/manifest.jsonl" --native-grid-grib "$study_dir/native.grib2"
+```
+
+To reproduce the 00Z vs 06Z calibration, download the +24 h 00Z and +18 h 06Z native 850 hPa temperature fields from Datamart, preserving the actual UTC file times and metadata. Request the matching WCS 850 hPa raster with `crop_url("TT850", run, valid)` and compare the verified same-cell pixels in Celsius. Repeat with 12Z +12 h only when the layer is available. For the outside-footprint test pass the separate `long(-152.30,-152.14)` and `lat(27.45,27.58)` bounds to `crop_url`. Map each WCS pixel centre via `centre` and `cell_at`, and check the number inside against the raw zero and nodata counts. Use a targeted `GetCapabilities` (WMS 1.3.0, `LAYERS=HRDPS.CONTINENTAL.PRES_TT.850` or a surface field ID) and log its `reference_time` and `time` dimensions. Record positive and negative WCS checks, HTTP content types and retrieval UTC next to native file publication metadata. The general crop decoder intentionally takes only the fixed two-site geometry.
+
+A GFS comparison can use an independently retrieved response generated with the existing `mountain_service.sources.FREEZING.url(now)` request. Append `--gfs "$study_dir/gfs.json" --gfs-retrieved-utc "$gfs_retrieved_utc"` to the decode command. It runs the same GFS normalization as the dashboard and compares exact matching valid hours. Keep the unknown GFS initialization and unlike sampling ranges visible. [WCS findings and architecture](../research/mountain-verification/atmosphere.md)
+
+Run the offline research checks with `python3 -B -m unittest analysis.test_verify_nelson analysis.test_winter analysis.test_mountain_research`. Synthetic tests do not require provider access or GDAL.
