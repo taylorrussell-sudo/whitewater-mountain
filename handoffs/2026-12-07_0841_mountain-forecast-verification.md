@@ -1,7 +1,7 @@
 # Mountain forecast verification
 
 - Completed at 2026-12-07T08:41:54-07:00 (America/Vancouver). The task compared regional mountain forecasts, screened historical fresh snowfall sources, and further qualified atmospheric freezing-elevation guidance.
-- Repository `taylorrussell-sudo/whitewater-mountain`, branch `research/mountain-forecast-verification`. Requested main base `9c32ed12e4c0aefcaf059c63826177a77885fbeb`, research commit `b6e4607d6bb99774ab085bbbddfb5718cca545ce`. [Review branch](https://github.com/taylorrussell-sudo/whitewater-mountain/compare/main...research/mountain-forecast-verification)
+- Repository `taylorrussell-sudo/whitewater-mountain`, branch `research/mountain-forecast-verification`. Requested main base `9c32ed12e4c0aefcaf059c63826177a77885fbeb`, research commit `b6e4607d6bb99774ab085bbbddfb5718cca545ce`. [Draft PR #30](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/30)
 - Proposed research only. The owner reports production v0.5.1 operational and the independent archive and offline prospective verifier verified on Pi. Merged v0.5.2 awaits deployment and physical acceptance.
 
 ## Results and changes
