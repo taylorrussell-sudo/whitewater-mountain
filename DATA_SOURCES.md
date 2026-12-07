@@ -18,6 +18,10 @@ The v0.2.1 dashboard is simulated. The v0.3.0 proof of concept (PoC) uses synthe
 
 The December 4 assessment identifies link-only Avalanche Canada weather products, a structured ECCC HRDPS atmospheric-profile candidate and the independent Hall Creek observation. It records permitted bounded checks and the GFS terrain limitation. [Source evidence and design](research/avalanche-canada-freezing-level/README.md)
 
+## Nelson verification and compact Canadian guidance
+
+The December 7 checks qualified a compact WCS profile for a single tested run and found missing-pixel and publication-lag gaps. Open-Meteo historical point runs support separate retrospective Nelson verification with model-specific availability limits. [Source contracts, experiments and limits](research/forecast-verification/README.md)
+
 ## Private installation activation
 
 A fresh installation starts with every source disabled. Upgrades retain the existing service settings and source opt-ins. Record the owner's explicit continuous-use decisions in the private operations handoff, then pass approved source keys individually through `--collect`. Confirm cache and backup retention before enabling sources. The Whitewater household decision applies to factual snow and station data. Resort webcam links, the eligible DriveBC still and deferred sources keep their documented policies. [Activation procedure](deploy/pi/README.md#4-activate-collection-explicitly)

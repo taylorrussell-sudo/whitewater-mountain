@@ -2,6 +2,10 @@
 
 The private Python/SQLite service serves the existing dashboard with ECMWF IFS HRES, Canadian HRDPS, measured Nelson CS temperatures and derived NOAA GFS freezing levels. This independent household dashboard includes a static simulation for design review and regression testing.
 
+## Offline forecast verification
+
+Use a detached private forecast archive copy and ECCC Nelson CS hourly observations to evaluate IFS and HRDPS temperature at fixed as-of cutoffs. [Pi operator procedure](analysis/README.md)
+
 ## Local review
 
 Open `index.html` directly for the six simulated scenarios. To review the private integration, start the service from the repository root with an owner-only state directory outside the repository.

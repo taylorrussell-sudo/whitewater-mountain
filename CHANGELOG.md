@@ -1,5 +1,9 @@
 # Changelog
 
+## Nelson verification and compact HRDPS research · 2026-12-07
+
+- Add a standalone private archive-copy temperature verifier and synthetic cutoff checks. Record compact ECCC WCS qualification and separate Open-Meteo historical coverage and bias experiments. [Research and operator procedure](research/forecast-verification/README.md)
+
 ## Forecast intelligence research · 2026-12-06
 
 - Assess the Whitewater station clocks, qualify Hall Creek for bounded private research, measure direct ECCC profile access and define an offline Nelson forecast verification pilot. [Research and acceptance criteria](research/forecast-intelligence-followup/README.md)
