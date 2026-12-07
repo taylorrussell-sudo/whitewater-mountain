@@ -1,5 +1,9 @@
 # Changelog
 
+## Forecast intelligence research · 2026-12-06
+
+- Assess the Whitewater station clocks, qualify Hall Creek for bounded private research, measure direct ECCC profile access and define an offline Nelson forecast verification pilot. [Research and acceptance criteria](research/forecast-intelligence-followup/README.md)
+
 ## v0.5.2 candidate
 
 - Add a cache-only Surface 0°C estimate from Nelson CS, Lodge and Summit Top with a confirmed-clock opt-in. Prefer complete contemporaneous groups, preserve inversions and multiple crossings, and show sensitivity and station brackets.
