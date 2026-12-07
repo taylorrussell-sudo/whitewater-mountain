@@ -10,8 +10,11 @@
 - [ ] Independently review v0.5.2 and separately approve any Pi activation and physical check. Confirm both Whitewater station clocks before enabling the surface estimate. [v0.5.2 test and visual evidence](review/v0.5.2/README.md)
 
 - [x] Approve the December 6 forecast-intelligence research in PR #27. [Findings and acceptance criteria](research/forecast-intelligence-followup/README.md)
-- [ ] Independently review the standalone Nelson verifier, run a private 48-hour archive-copy smoke test, then assess 14 days of eligible as-of coverage. [Operator procedure](analysis/README.md)
-- [ ] Qualify compact ECCC WCS missing-value handling, run discovery and Pi cost before proposing recurring direct HRDPS guidance. Consider bounded retrospective runs separately. Keep the Whitewater clock gate, Hall Creek collection and WEonG integration deferred. [Qualification and backfill](research/forecast-verification/README.md)
+- [x] Merge PR #28 and complete the first private archive-copy smoke test. The operator verified the copy and reported 41 forecast-eligible hours and 23 observed hours.
+- [ ] Repeat the fixed prospective window with a later observation edition, then assess 14 eligible days with weather diversity. [Private operator procedure](analysis/README.md)
+- [ ] Independently review the winter retrospective, extend common-pair evidence across independent cold, mixed and pooling events, and test future conditional hypotheses against the equal-weight and individual models using forward event blocks. [Winter results and coverage limits](research/winter-verification/README.md)
+- [ ] Qualify licensed Redfish Creek historical temperature for a site-specific comparison and establish Southridge measurement rights and UTC alignment over more than one season. Seek eligible independent field measurements before verifying snowfall. [Mountain feasibility](research/winter-verification/mountain-stations.md)
+- [ ] Qualify compact ECCC WCS missing-value handling, run discovery and Pi cost before proposing recurring direct HRDPS guidance. Keep the Whitewater clock gate disabled until both station clocks are resolved. Defer Hall Creek collection and WEonG integration pending their distinct qualification checks. [Qualification and backfill](research/forecast-verification/README.md)
 
 - [ ] After v0.5.0 approval, check Overview clearance and touch readability in the installed wall frame, live station/report provenance, camera swiping and dock return, and perform the existing upgrade acceptance and finalization procedure. [Candidate evidence](handoffs/LATEST.md)
 
