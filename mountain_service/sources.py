@@ -116,12 +116,12 @@ class Forecast(Source):
                 "units": FORECAST_FIELDS, "points": points}
 
 
-def profile_coverage(levels, ground):
+def profile_coverage(levels, ground, pressures=LEVELS):
     """Return crossings and coverage from the same signed model samples."""
     masked = []
     missing = []
     above = []
-    for pressure, (height, temperature) in zip(LEVELS, levels):
+    for pressure, (height, temperature) in zip(pressures, levels):
         if height is not None and height <= ground:
             masked.append(pressure)
             above.append(None)

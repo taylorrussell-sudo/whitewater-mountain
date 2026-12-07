@@ -1,0 +1,19 @@
+# Mountain forecast verification · December 7, 2026
+
+This study starts at main `9c32ed12e4c0aefcaf059c63826177a77885fbeb`. PR #25 defined the surface and atmospheric products. PR #26 implemented the clock-gated Whitewater surface estimate and improved GFS coverage reporting. PR #27 documented the unresolved Whitewater clocks and qualified initial ECCC access. PR #28 added an offline archive verifier and a compact WCS pilot. PR #29 added the retrospective Nelson winter study and the fixed-window observation edition workflow. The operator verified the independent archive and offline prospective utility on the Pi. Production v0.5.1 is operational and merged v0.5.2 awaits deployment and physical acceptance. [#25](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/25) · [#26](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/26) · [#27](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/27) · [#28](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/28) · [#29](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/29)
+
+- [Regional mountain temperatures and Nelson transects](temperature.md)
+- [Fresh snowfall and separate snowpack studies](snowfall.md)
+- [Compact ECCC atmospheric freezing-elevation qualification](atmosphere.md)
+- [Offline analysis procedures](../../analysis/README.md#regional-mountain-temperature-study)
+
+## Production priorities
+
+1. After the separately approved v0.5.2 rollout and physical checks, improve **overnight and upcoming snowfall** readability using existing attributed data. Keep the reported overnight figure separate from forecasts. Define and label an explicit forecast window from evening through lift opening, use complete preceding-hour bins, and expose start and end times in Forecast. Show the individual IFS/HRDPS totals or their span for a shared supported window. When HRDPS coverage ends or a bin is missing, label the available source and horizon. A model span expresses disagreement and carries no probabilistic interpretation. Preserve reported 24-hour totals and use the existing provider budget.
+2. Make **freezing-elevation coverage and uncertainty** easy to see. State the lowest usable GFS layer when a crossing may lie below it, retain multiple crossings when bracketed, and distinguish an empty sampled result from unavailable data. Continue the bounded HRDPS path with more independent native comparisons, known internal missing cases, publication brackets and measured Pi resource use before proposing household use.
+3. Improve **mountain temperature trends and inversion context** with matched times, names, elevations, model disagreement and coverage. Keep regional mountain sites clearly identified. Use the observed ridge-minus-valley contrast as an event diagnostic. Require repeated actual positive contrasts across independent conditions before making performance claims. Continue the fixed-window prospective Nelson work and use event-blocked holdouts before considering weights.
+4. Add **regional snowpack context** only after qualifying the Redfish Creek depth and SWE release, missingness, revisions and climatological comparability. Label water equivalent in mm, depth in cm, station elevation and valid date. Keep the resort plot’s reported base depth on its own line. A snowpack product can be useful while fresh snowfall verification remains blocked.
+
+## Whitewater clock
+
+No independent offset-bearing evidence for either Whitewater physical sensor was found in the approved sources. The Southridge UTC cross-check concerns a separate instrument. No new resort request or correspondence was made. Keep both Whitewater station clock interpretations and the surface-estimate gate as implemented in v0.5.2. The independent evidence required to reopen this question is defined in the [clock research](../forecast-intelligence-followup/stations.md#whitewater-lodge-and-summit-top).
