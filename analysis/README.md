@@ -39,3 +39,56 @@ Check paired coverage with and without missing observations in the denominator, 
 A synthetic 14-day Cloud x86-64 run joined 1,008 cases in 0.04 seconds with about 20 MiB peak process RSS. That small fixture used a 312 KiB archive. Real archive reads and CSV export time were outside the timing.
 
 Run synthetic checks from the checkout with `python3 -B -m unittest analysis.test_verify_nelson`. No provider request is involved in that test.
+
+## Repeat a fixed window after observations arrive
+
+The convenience downloader records exact UTC bounds, provider requests, retrieval time, checksums and the eligible/expected count for one observation edition. It requests small padded GeoMet windows and applies UTC membership after each response. Missing hours remain missing. In a bounded test on December 7, 2026, the public product returned **31 of 52** eligible hours from December 5 00Z to December 7 04Z, with the latest observation valid December 6 06Z (about 22 hours before retrieval). A repeat three minutes later still had 31 eligible hours. This is an availability snapshot. A publication SLA, delay distribution and the status of each missing hour were unverified. Check again once the newest hours have had time to arrive.
+
+Use the same archive snapshot and explicit UTC bounds for both passes. Keep the prior edition/report and write the new edition/report in new directories. This changes the observation edition only. The 6/12/24-hour cutoffs still use archived retrieval times and cannot see later forecasts. The verifier checks that the edition spans the exact requested window and that its page checksums match. A standalone reader can keep using the manual GeoJSON workflow above.
+
+```sh
+first=2026-12-04T00:00:00Z
+last=2026-12-06T00:00:00Z
+
+python3 -B -m analysis.fetch_nelson --start "$first" --end "$last" \
+  --output "$audit_dir/observation-repeat" &&
+python3 -B -m analysis.verify_nelson --archive "$audit_dir/forecast.sqlite" \
+  --start "$first" --end "$last" \
+  --observation-edition "$audit_dir/observation-repeat/edition.json" \
+  --output "$audit_dir/report-repeat"
+```
+
+Compare expected and eligible hours and the statuses in both reports before interpreting changes in MAE. A changed score can reflect newly eligible hours or corrections to observations. Use two editions on their common eligible hours to isolate the effect of observation revisions. There is no scheduled refresh. The downloader stops on clipping, provider errors or page overflow. A narrowed manual date request can be used when a response exceeds the bound.
+
+## Run the retrospective winter study
+
+`analysis.verify_winter` has an explicit one-off `retrieve` command and a network-free `score` command. Both work with the locked [study plan](../research/winter-verification/study.json). A new plan defines non-overlapping windows with UTC start/end and diagnostic regime, the corresponding Previous Runs UTC date ranges with exclusive end, and optional Single Runs initializations. Lock the windows before opening forecast values. Whole months are useful for coverage checks. Smaller blocks suffice when both models' availability is already known.
+
+```sh
+umask 077
+study_dir=$(mktemp -d)
+study_plan=research/winter-verification/study.json
+python3 -B -m analysis.verify_winter retrieve --plan "$study_plan" \
+  --product previous --max-requests 12 --output "$study_dir/previous"
+```
+
+Collect the six Nelson CS observation ranges listed in the study plan. The example below exports one requested period when its target duration is within the downloader's 31-day limit. The February periods in this plan start on February 1 and end on March 2 UTC. Cover each separately so no batch exceeds the cap.
+
+```sh
+python3 -B -m analysis.fetch_nelson --start 2025-12-01T00:00:00Z \
+  --end 2026-01-01T00:00:00Z --chunk-days 31 --output "$study_dir/2025-12"
+```
+
+Pass each edition's GeoJSON page with its own repeated `--observations` option, and supply the last observation download time for the bundle. Bash can assemble the options from date-labeled private directories before scoring. The earlier month's retrieval time remains recorded in its own `edition.json`.
+
+```bash
+obs_args=()
+for page in "$study_dir"/20*/observations-*.geojson; do
+  obs_args+=(--observations "$page")
+done
+python3 -B -m analysis.verify_winter score --plan "$study_plan" \
+  --previous "$study_dir/previous/forecasts.json" "${obs_args[@]}" \
+  --observations-retrieved-at '<last observation download in UTC>' --output "$study_dir/results"
+```
+
+After reviewing Previous Runs coverage, optionally retrieve the three Single Runs initializations in the plan with `--product single --max-requests 6 --output "$study_dir/single"`. Score again with `--single "$study_dir/single/forecasts.json"` and a new output directory. The report keeps nominal Previous Runs offsets and exact Single Runs leads in separate sections. Neither product's retrospective retrieval timestamp can stand in for operational delivery. The score exports contain provenance, case CSV, metrics, availability counts, near-freezing confusion counts and regime/daypart breakdowns. Reports use the exact same paired valid hours for IFS, HRDPS and equal weight. Keep raw bundles, observation editions and detailed outputs out of Git. [Study results](../research/winter-verification/results.md)

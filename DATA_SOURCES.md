@@ -22,6 +22,10 @@ The December 4 assessment identifies link-only Avalanche Canada weather products
 
 The December 7 checks qualified a compact WCS profile for a single tested run and found missing-pixel and publication-lag gaps. Open-Meteo historical point runs support separate retrospective Nelson verification with model-specific availability limits. [Source contracts, experiments and limits](research/forecast-verification/README.md)
 
+## Winter observation and forecast history
+
+The December 7 winter study found all-null IFS Previous Runs in the tested 2024–25 months and complete IFS and HRDPS coverage for the sampled 2025–26 months. A February Southridge CSV/API overlap corroborated UTC−8 for that window. Regional snowfall still requires an eligible independent measurement series. [Coverage and source evidence](research/winter-verification/README.md)
+
 ## Private installation activation
 
 A fresh installation starts with every source disabled. Upgrades retain the existing service settings and source opt-ins. Record the owner's explicit continuous-use decisions in the private operations handoff, then pass approved source keys individually through `--collect`. Confirm cache and backup retention before enabling sources. The Whitewater household decision applies to factual snow and station data. Resort webcam links, the eligible DriveBC still and deferred sources keep their documented policies. [Activation procedure](deploy/pi/README.md#4-activate-collection-explicitly)

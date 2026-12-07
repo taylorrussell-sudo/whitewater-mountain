@@ -49,6 +49,28 @@ def format_utc(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def civil_period(seconds):
+    at = datetime.fromtimestamp(seconds, timezone.utc)
+    zone = timezone(timedelta(hours=-7)) if at >= PACIFIC_CHANGE else PACIFIC
+    return LOCAL_PERIODS[at.astimezone(zone).hour // 6]
+
+
+def read_observation_edition(path, start, end):
+    edition = json.loads(path.read_text(encoding="utf-8"))
+    if (edition["source"] != OBSERVATION_SOURCE
+            or parse_utc(edition["start_utc"], hourly=True) != start
+            or parse_utc(edition["end_utc"], hourly=True) != end):
+        raise ValueError("Observation edition station product or assessment window does not match")
+    filenames = [row["file"] for row in edition["requests"]]
+    if not filenames or any(not re.fullmatch(r"observations-[0-9]+[.]geojson", name) for name in filenames):
+        raise ValueError("Invalid observation edition file names")
+    paths = [path.parent / name for name in filenames]
+    for file, entry in zip(paths, edition["requests"]):
+        if hashlib.sha256(file.read_bytes()).hexdigest() != entry["sha256"]:
+            raise ValueError("Observation edition file checksum mismatch")
+    return paths, parse_utc(edition["retrieved_utc"])
+
+
 def finite_temperature(value):
     return type(value) in (int, float) and -90 <= value <= 65
 
@@ -179,9 +201,7 @@ def verify(archive_path, observations, start, end, max_age):
 
         for valid in range(start, end, HOUR):
             obs = observations.get(valid, {"status": "no_observation"})
-            local = datetime.fromtimestamp(valid, timezone.utc)
-            zone = timezone(timedelta(hours=-7)) if local >= PACIFIC_CHANGE else PACIFIC
-            period = LOCAL_PERIODS[local.astimezone(zone).hour // 6]
+            period = civil_period(valid)
             temp = obs.get("temperature_c")
             regime = None
             if obs["status"] == "eligible":
@@ -326,21 +346,29 @@ def write_exports(output, report, cases, summary):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, required=True, help="detached owner-only archive copy")
-    parser.add_argument("--observations", action="append", type=Path, required=True,
-                        help="ECCC Climate Hourly GeoJSON file (repeat for multiple pages)")
-    parser.add_argument("--observations-retrieved-at", required=True, help="UTC timestamp of the observation export")
+    obs_group = parser.add_mutually_exclusive_group(required=True)
+    obs_group.add_argument("--observations", action="append", type=Path,
+                           help="ECCC Climate Hourly GeoJSON file (repeat for multiple pages)")
+    obs_group.add_argument("--observation-edition", type=Path, help="edition.json produced by fetch_nelson")
+    parser.add_argument("--observations-retrieved-at", help="UTC timestamp for manually supplied GeoJSON")
     parser.add_argument("--start", required=True, help="first UTC valid hour, inclusive")
     parser.add_argument("--end", required=True, help="last UTC boundary, exclusive")
     parser.add_argument("--output", type=Path, required=True, help="new private directory for report files")
     args = parser.parse_args(argv)
     try:
         start, end = (parse_utc(label, hourly=True) for label in (args.start, args.end))
-        observed_at = parse_utc(args.observations_retrieved_at)
+        if args.observation_edition is not None:
+            if args.observations_retrieved_at:
+                raise ValueError("The observation edition already records retrieval time")
+            paths, observed_at = read_observation_edition(args.observation_edition, start, end)
+        else:
+            paths = args.observations
+            observed_at = parse_utc(args.observations_retrieved_at)
         if end <= start:
             raise ValueError("End must follow start")
         if end - HOUR > observed_at:
             raise ValueError("Observation export precedes the final target hour")
-        observations = load_observations(args.observations, start, end)
+        observations = load_observations(paths, start, end)
         cases, identity = verify(args.archive, observations, start, end, max_age=6)
         # At a tighter age limit the latest eligible sighting cannot change.
         tighter = tighter_age(cases, hours=3)

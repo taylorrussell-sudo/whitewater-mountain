@@ -1,5 +1,9 @@
 # Changelog
 
+## Nelson winter verification research · 2026-12-07
+
+- Add bounded retrospective temperature verification with equal-weight and near-freezing scores, and a fixed-window observation edition workflow for repeating private archive analysis. Record coverage across two winters and regional mountain observation feasibility. [Winter results](research/winter-verification/README.md)
+
 ## Nelson verification and compact HRDPS research · 2026-12-07
 
 - Add a standalone private archive-copy temperature verifier and synthetic cutoff checks. Record compact ECCC WCS qualification and separate Open-Meteo historical coverage and bias experiments. [Research and operator procedure](research/forecast-verification/README.md)
