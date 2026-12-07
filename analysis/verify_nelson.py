@@ -1,0 +1,367 @@
+"""Verify archived Nelson temperature forecasts offline against ECCC Climate Hourly."""
+
+import argparse
+import csv
+import hashlib
+import json
+import math
+import re
+import sqlite3
+import zlib
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
+from statistics import mean, median
+from zoneinfo import ZoneInfo
+
+from mountain_service import archive, store
+from mountain_service.sources import NELSON, returned_point
+
+HORIZONS = (6, 12, 24)
+MICRO = 1_000_000
+HOUR = 3600
+SOURCES = ("ifs", "hrdps")
+CLIMATE_ID = "1145M29"
+STATION_ID = 6839
+OBSERVATION_SOURCE = "https://api.weather.gc.ca/collections/climate-hourly"
+REGIMES = ("below_-1C", "-1_to_1C", "above_1C")
+LOCAL_PERIODS = ("00–05", "06–11", "12–17", "18–23")
+PACIFIC = ZoneInfo("America/Vancouver")
+PACIFIC_CHANGE = datetime(2026, 3, 8, 10, tzinfo=timezone.utc)
+UTC_TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+]00:00)?")
+
+
+def parse_utc(label, *, implied=False, hourly=False):
+    if not isinstance(label, str) or not UTC_TIMESTAMP.fullmatch(label):
+        raise ValueError("Expected YYYY-MM-DDTHH:MM:SS in UTC")
+    stamp = datetime.fromisoformat(label.replace("Z", "+00:00"))
+    if stamp.tzinfo is None and implied:
+        stamp = stamp.replace(tzinfo=timezone.utc)  # The ECCC UTC_DATE field is UTC.
+    if stamp.tzinfo is None:
+        raise ValueError("Expected an explicit UTC offset")
+    if hourly and (stamp.minute or stamp.second):
+        raise ValueError("Expected a whole UTC hour")
+    return int(stamp.timestamp())
+
+
+def format_utc(seconds):
+    return datetime.fromtimestamp(seconds, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def finite_temperature(value):
+    return type(value) in (int, float) and -90 <= value <= 65
+
+
+def load_observations(paths, start, end):
+    """Read downloaded GeoJSON pages. Only the temperature flag and row flag govern eligibility."""
+    by_time = {}
+    for path in paths:
+        with path.open(encoding="utf-8") as file:
+            collection = json.load(file)
+        if collection["type"] != "FeatureCollection" or not isinstance(collection["features"], list):
+            raise ValueError("Expected ECCC Climate Hourly GeoJSON FeatureCollection")
+        for feature in collection["features"]:
+            props = feature["properties"]
+            geometry = feature["geometry"]
+            lon, lat = geometry["coordinates"][:2]
+            if (props["CLIMATE_IDENTIFIER"] != CLIMATE_ID or props["STN_ID"] != STATION_ID
+                    or geometry["type"] != "Point" or not isinstance(props["ID"], str)
+                    or not props["ID"] or abs(lon - NELSON["longitude"]) > 0.01
+                    or abs(lat - NELSON["latitude"]) > 0.01
+                    or not math.isfinite(lon) or not math.isfinite(lat)):
+                raise ValueError("Observation identity or location does not match Nelson CS")
+            at = parse_utc(props["UTC_DATE"], implied=True, hourly=True)
+            if not start <= at < end:
+                continue
+            temp, flag, row_flag = props["TEMP"], props["TEMP_FLAG"], props["FLAG"]
+            if flag not in (None, "") or row_flag not in (None, ""):
+                status = "flagged_observation"
+            elif not finite_temperature(temp):
+                status = "missing_temperature" if temp is None else "invalid_observation"
+            else:
+                status = "eligible"
+            observation = {
+                "status": status, "id": props["ID"], "utc_label": props["UTC_DATE"],
+                "local_date": props["LOCAL_DATE"], "local_hour": props["LOCAL_HOUR"],
+                "temperature_c": temp if finite_temperature(temp) else None,
+                "temp_flag": flag, "row_flag": row_flag,
+            }
+            previous = by_time.get(at)
+            if previous is None:
+                by_time[at] = observation
+            elif previous != observation:
+                by_time[at] = {"status": "conflicting_observations"}
+    return by_time
+
+
+def forecast_series(source, revision):
+    model = archive.SOURCES[source]
+    forecast = revision["forecast"]
+    point = forecast["points"]["nelson"]
+    if (revision["source"] != source or revision["contract"] != archive.HANDOFF_CONTRACT
+            or revision["path"] != "live" or revision["provider"] != model.provider
+            or revision["vertical_adjustment"] != "requested_elevation"
+            or revision["valid_intervals"]["temperature_2m"] != [0, 0]
+            or forecast["model"] != model.model or forecast["model_issued_at"] is not None
+            or forecast["units"]["temperature_2m"] != "°C" or point["requested_point"] != NELSON):
+        raise ValueError("Unexpected archived point, model, time support or temperature unit")
+    returned_point(point["returned_point"], NELSON, 0.25, downscaled=True)
+    times = point["times"]
+    values = point["values"]["temperature_2m"]
+    if (not isinstance(times, list) or not isinstance(values, list)
+            or not 0 < len(times) == len(values) <= model.hours
+            or any(type(t) is not int or t % HOUR != 0 for t in times)
+            or any(left >= right for left, right in zip(times, times[1:]))):
+        raise ValueError("Invalid archived temperature time axis")
+    return point, dict(zip(times, values))
+
+
+def inspect_forecast(db, decode, source, cutoff, valid, max_age):
+    # Match archive.as_of: retrieval time is authoritative, capture ID breaks ties.
+    row = db.execute("""
+        SELECT id, retrieved_us, revision_hash
+        FROM sighting WHERE source = ? AND retrieved_us <= ?
+        ORDER BY retrieved_us DESC, id DESC LIMIT 1
+        """, (source, cutoff * MICRO)).fetchone()
+    if row is None:
+        return {"status": "no_sighting"}
+    sighting, retrieved_us, digest = row
+    age = (cutoff * MICRO - retrieved_us) / MICRO
+    result = {"sighting_id": sighting, "retrieved_us": retrieved_us, "revision_sha256": digest,
+              "age_hours": age / HOUR}
+    if age > max_age * HOUR:
+        return {**result, "status": "old_sighting"}
+    series = decode(source, digest)
+    if series is None:
+        return {**result, "status": "incompatible_revision"}
+    point, values = series
+    result.update(requested_point=point["requested_point"], returned_point=point["returned_point"])
+    if valid not in values:
+        return {**result, "status": "no_valid_hour"}
+    temperature = values[valid]
+    if temperature is None:
+        return {**result, "status": "null_forecast"}
+    if not finite_temperature(temperature):
+        return {**result, "status": "invalid_temperature"}
+    return {**result, "status": "eligible", "temperature_c": temperature}
+
+
+def verify(archive_path, observations, start, end, max_age):
+    archive.check_files(archive_path)
+    store.require_no_sidecars(archive_path)
+    # A detached, sealed DELETE-journal snapshot has rollback-format header bytes.
+    # The guard runs before SQLite can open a WAL-format input and create sidecars.
+    with archive_path.open("rb") as file:
+        header = file.read(20)
+    if header[:16] != b"SQLite format 3\x00" or header[18:20] != b"\x01\x01":
+        raise ValueError("Expected a detached standalone forecast archive in rollback journal format")
+    cases = []
+    with archive.connect(archive_path) as db:
+        identity = archive.validate(db)
+        inventory = archive.watermarks(db)
+
+        @lru_cache(maxsize=32)
+        def decode(source, digest):
+            match = db.execute("SELECT payload FROM revision WHERE hash = ?", (digest,)).fetchone()
+            if match is None:
+                raise ValueError("Archive sighting references a missing revision")
+            decoder = zlib.decompressobj()
+            canonical = decoder.decompress(match[0], archive.MAX_ENVELOPE + 1)
+            if (len(canonical) > archive.MAX_ENVELOPE or not decoder.eof or decoder.unused_data
+                    or hashlib.sha256(canonical).hexdigest() != digest):
+                raise ValueError("Invalid archive revision size, compression or checksum")
+            revision = json.loads(canonical)
+            try:
+                return forecast_series(source, revision)
+            except (KeyError, TypeError, ValueError, OverflowError):
+                return None
+
+        for valid in range(start, end, HOUR):
+            obs = observations.get(valid, {"status": "no_observation"})
+            local = datetime.fromtimestamp(valid, timezone.utc)
+            zone = timezone(timedelta(hours=-7)) if local >= PACIFIC_CHANGE else PACIFIC
+            period = LOCAL_PERIODS[local.astimezone(zone).hour // 6]
+            temp = obs.get("temperature_c")
+            regime = None
+            if obs["status"] == "eligible":
+                regime = REGIMES[0] if temp < -1 else REGIMES[2] if temp > 1 else REGIMES[1]
+            for horizon in HORIZONS:
+                cutoff = valid - horizon * HOUR
+                forecasts = {key: inspect_forecast(db, decode, key, cutoff, valid, max_age)
+                             for key in SOURCES}
+                paired = obs["status"] == "eligible" and all(
+                    value["status"] == "eligible" for value in forecasts.values())
+                cases.append({"valid_utc": format_utc(valid), "cutoff_utc": format_utc(cutoff),
+                              "horizon_hours": horizon, "local_time_period": period,
+                              "observed_regime": regime, "observation": obs,
+                              "forecasts": forecasts, "common_pair": paired})
+    return cases, {"uuid": identity, "schema_version": archive.VERSION, "sources": inventory}
+
+
+def ratio(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+def age_distribution(values):
+    if not values:
+        return {"n": 0, "min_h": None, "p50_h": None, "p90_h": None, "max_h": None}
+    ordered = sorted(values)
+    return {"n": len(values), "min_h": ordered[0], "p50_h": median(ordered),
+            "p90_h": ordered[math.ceil(0.9 * len(values)) - 1], "max_h": ordered[-1]}
+
+
+def summarize(cases):
+    paired = [case for case in cases if case["common_pair"]]
+    observed = [case for case in cases if case["observation"]["status"] == "eligible"]
+    result = {
+        "targets": len(cases), "eligible_observations": len(observed), "common_pairs": len(paired),
+        "paired_coverage_all": ratio(len(paired), len(cases)),
+        "paired_coverage_observed": ratio(len(paired), len(observed)),
+        "observation_status": dict(Counter(case["observation"]["status"] for case in cases)),
+        "models": {},
+    }
+    for key in SOURCES:
+        selected = [case["forecasts"][key] for case in cases]
+        status = Counter(forecast["status"] for forecast in selected)
+        errors = [case["forecasts"][key]["temperature_c"] - case["observation"]["temperature_c"]
+                  for case in paired]
+        result["models"][key] = {
+            "status": dict(status), "available_coverage_all": ratio(status["eligible"], len(cases)),
+            "bias_c": mean(errors) if errors else None,
+            "mae_c": mean(abs(error) for error in errors) if errors else None,
+            "rmse_c": math.sqrt(mean(error**2 for error in errors)) if errors else None,
+            "retrieval_age_selected": age_distribution(
+                [forecast["age_hours"] for forecast in selected if "age_hours" in forecast]),
+            "retrieval_age_paired": age_distribution([case["forecasts"][key]["age_hours"] for case in paired]),
+        }
+    return result
+
+
+def by_horizon(cases):
+    report = {}
+    for h in HORIZONS:
+        segment = [c for c in cases if c["horizon_hours"] == h]
+        report[str(h)] = {
+            "overall": summarize(segment),
+            "observed_temperature_regime": {
+                label: summarize([c for c in segment if c["observed_regime"] == label])
+                for label in REGIMES
+            },
+            "nelson_civil_time": {
+                label: summarize([c for c in segment if c["local_time_period"] == label])
+                for label in LOCAL_PERIODS
+            },
+        }
+    return report
+
+
+def tighter_age(cases, hours):
+    result = []
+    for case in cases:
+        forecasts = {
+            key: {**forecast, "status": "old_sighting"}
+            if forecast.get("age_hours", 0) > hours else forecast
+            for key, forecast in case["forecasts"].items()
+        }
+        paired = case["common_pair"] and all(f["status"] == "eligible" for f in forecasts.values())
+        result.append({**case, "common_pair": paired, "forecasts": forecasts})
+    return result
+
+
+def human_report(report):
+    def metrics(entry):
+        model = entry["models"]
+        return " | ".join(
+            f"{key.upper()} " + ("/".join(f"{model[key][field]:+.2f}" if field == "bias_c"
+                                        else f"{model[key][field]:.2f}"
+                                        for field in ("bias_c", "mae_c", "rmse_c"))
+                                 if entry["common_pairs"] else "—")
+            for key in SOURCES)
+
+    lines = [
+        "Nelson CS · forecast archive verification · temperature (°C)",
+        f"{report['start_utc']} to {report['end_utc']} (exclusive)",
+        "Hours denote cutoffs before valid time. Bias = forecast − observed.",
+        "Common pairs only · model columns show bias / MAE / RMSE.",
+    ]
+    for horizon, groups in report["by_horizon"].items():
+        overall = groups["overall"]
+        n, m = overall["common_pairs"], overall["targets"]
+        lines.append(f"\n{horizon}h · {n}/{m} common pairs ({n / m:.0%}) · {metrics(overall)}")
+        lines.append(f"  Observation status {overall['observation_status']}")
+        for key, info in overall["models"].items():
+            age = info["retrieval_age_selected"]
+            age_label = (f"{age['min_h']:.2f}/{age['p50_h']:.2f}/{age['p90_h']:.2f}/{age['max_h']:.2f}h"
+                         if age["n"] else "—")
+            lines.append(f"  {key.upper()} {info['status']} · age min/p50/p90/max {age_label}")
+        for group in ("observed_temperature_regime", "nelson_civil_time"):
+            for label, entry in groups[group].items():
+                if entry["targets"]:
+                    lines.append(f"  {label} · {entry['common_pairs']}/{entry['targets']} · {metrics(entry)}")
+    lines.append("\nThe JSON includes the tighter 3h age sensitivity and all breakdowns.")
+    return "\n".join(lines) + "\n"
+
+
+def write_exports(output, report, cases, summary):
+    output.mkdir(mode=0o700)
+    (output / "summary.txt").write_text(summary, encoding="utf-8")
+    (output / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    columns = ["valid_utc", "cutoff_utc", "horizon_hours", "local_time_period", "observed_regime", "common_pair"]
+    obs_fields = ["status", "id", "utc_label", "local_date", "local_hour", "temperature_c", "temp_flag", "row_flag"]
+    fc_fields = ["status", "sighting_id", "retrieved_us", "revision_sha256", "age_hours", "temperature_c",
+                 "requested_point", "returned_point"]
+    with (output / "cases.csv").open("x", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow([*columns, *(f"observation_{k}" for k in obs_fields),
+                         *(f"{source}_{k}" for source in SOURCES for k in fc_fields)])
+        for case in cases:
+            fields = [case["forecasts"][source].get(key) for source in SOURCES for key in fc_fields]
+            serialized = [json.dumps(value, separators=(",", ":"), allow_nan=False)
+                          if isinstance(value, dict) else value for value in fields]
+            writer.writerow([*(case[key] for key in columns),
+                             *(case["observation"].get(key) for key in obs_fields), *serialized])
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, required=True, help="detached owner-only archive copy")
+    parser.add_argument("--observations", action="append", type=Path, required=True,
+                        help="ECCC Climate Hourly GeoJSON file (repeat for multiple pages)")
+    parser.add_argument("--observations-retrieved-at", required=True, help="UTC timestamp of the observation export")
+    parser.add_argument("--start", required=True, help="first UTC valid hour, inclusive")
+    parser.add_argument("--end", required=True, help="last UTC boundary, exclusive")
+    parser.add_argument("--output", type=Path, required=True, help="new private directory for report files")
+    args = parser.parse_args(argv)
+    try:
+        start, end = (parse_utc(label, hourly=True) for label in (args.start, args.end))
+        observed_at = parse_utc(args.observations_retrieved_at)
+        if end <= start:
+            raise ValueError("End must follow start")
+        if end - HOUR > observed_at:
+            raise ValueError("Observation export precedes the final target hour")
+        observations = load_observations(args.observations, start, end)
+        cases, identity = verify(args.archive, observations, start, end, max_age=6)
+        # At a tighter age limit the latest eligible sighting cannot change.
+        tighter = tighter_age(cases, hours=3)
+        report = {
+            "format_version": 1, "comparison": "prospective_archive_as_of",
+            "station": {"name": "Nelson CS", "climate_id": CLIMATE_ID, "station_id": STATION_ID},
+            "observation_source": OBSERVATION_SOURCE, "observation_credit": "Environment and Climate Change Canada",
+            "observations_retrieved_utc": format_utc(observed_at), "temperature_unit": "°C",
+            "model_initialization": None, "start_utc": format_utc(start), "end_utc": format_utc(end),
+            "max_age_hours": 6, "archive": identity, "by_horizon": by_horizon(cases),
+            "age_sensitivity_3h": {
+                str(h): summarize([c for c in tighter if c["horizon_hours"] == h])
+                for h in HORIZONS
+            },
+        }
+        summary = human_report(report)
+        write_exports(args.output, report, cases, summary)
+    except (KeyError, TypeError, ValueError, OverflowError, OSError, sqlite3.Error, zlib.error) as exc:
+        parser.exit(2, f"Verification failed: {exc}\n")
+    print(summary, end="")
+
+
+if __name__ == "__main__":
+    main()
