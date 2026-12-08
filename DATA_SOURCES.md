@@ -1,5 +1,7 @@
 # Data sources and validation status
 
+December 8 research qualified the licensed Redfish hourly depth and SWE editions for offline same-date comparisons. It also corroborated Open-Meteo's fixed snowfall conversion and demonstrated a same-cell elevation-dependent phase change in HRDPS. WEonG melting classes have new native/WCS/WMS evidence. [Snowpack editions, forecast methods and archive inventory](research/regional-snowpack-forecast-intelligence/README.md)
+
 The v0.2.1 dashboard is simulated. The v0.3.0 proof of concept (PoC) uses synthetic values for storage and one-shot diagnostics for live validation. Only diagnostic summaries from the development environment are recorded here.
 
 | Source | Evidence and decision |
