@@ -409,6 +409,13 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
             self.assertEqual(archive_migration.audit(p.database), mixed)
             self.assertEqual(adapter.fingerprint(p.script)["sha256"], adapter.sha(patched))
             self.assertFalse(p.dropin.exists())
+            authoritative = p.state / "preserved-v2.sqlite"
+            os.replace(p.database, authoritative)
+            shutil.copyfile(Path(transitioned["stage"]) / "forecast-archive.sqlite", p.database)
+            p.database.chmod(0o600)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "published v2 archive"):
+                utility.rollback()
+            self.assertEqual(archive_migration.audit(authoritative), mixed)
 
     @unittest.skipUnless(RESTIC, "Restic binary required for expanded encrypted recovery")
     def test_expanded_system_job_recovers_exact_pin_and_preserves_prior_verified_receipt(self):

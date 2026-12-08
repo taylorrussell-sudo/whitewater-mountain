@@ -196,6 +196,7 @@ class Migration:
 
     def save(self, journal, phase):
         journal["phase"] = phase
+        journal["changed_at"] = datetime.now(timezone.utc).isoformat()
         upgrade.write_json(self.journal_path, journal)
 
     def journal(self):
@@ -342,6 +343,7 @@ class Migration:
             self.save(journal, "quiescing")
         if journal["phase"] in ("quiescing", "copying", "publishing"):
             self.quiesce()
+            journal.setdefault("quiesced_at", datetime.now(timezone.utc).isoformat())
             with writer_guard(p, self.account):
                 local_owner(p.database, self.account)
                 sidecars_clear(p.database)
@@ -413,9 +415,13 @@ class Migration:
         self.check_v2_files(journal)
         verify_writer(self.host, self.p, pin, flags(pin.name))
         status = self.host.status(pin, self.p.database, wait=True)
-        need(self.host.enabled(adapter.WRITER) and status["compatibility"] == {
-            **V2, "runtime_commit": pin.name, "archive_uuid": journal["copy"]["audit"]["archive_uuid"]},
-            "The writer's boot intent, runtime or database does not match the migration.")
+        endpoint = (self.p.state / "ingest.sock").lstat()
+        need(self.host.enabled(adapter.WRITER) and stat.S_ISSOCK(endpoint.st_mode)
+             and stat.S_IMODE(endpoint.st_mode) == 0o600 and endpoint.st_uid == self.account.pw_uid
+             and status["socket"] == [endpoint.st_dev, endpoint.st_ino]
+             and status["compatibility"] == {
+                 **V2, "runtime_commit": pin.name, "archive_uuid": journal["copy"]["audit"]["archive_uuid"]},
+             "The writer boot intent, socket, runtime or database does not match the migration.")
         return status
 
     def verify(self, expected_id):
@@ -476,6 +482,9 @@ class Migration:
         self.finalized()
         pin = self.candidate(journal)
         self.check_artifacts(journal)
+        if journal["phase"] != "rolling-back":
+            journal["rollback_origin"] = journal["phase"]
+            journal["v1_rollback_authorized"] = False
         self.save(journal, "rolling-back")
         self.quiesce()
         with writer_guard(p, self.account):
@@ -485,6 +494,14 @@ class Migration:
             need(observed["archive_uuid"] == journal["checkpoints"]["v1"]["audit"]["archive_uuid"],
                  "Archive identity is ambiguous. Intake is quiesced and files have been preserved.")
             if observed["schema_version"] == 1:
+                origin = journal["rollback_origin"]
+                need(origin in ("prepared", "quiescing", "copying", "publishing"),
+                     "The journal records a published v2 archive. Preserve the files and recover the v2 history.")
+                if origin == "publishing" and not journal["v1_rollback_authorized"]:
+                    need(upgrade.digest(p.database) == journal["source_sha256"],
+                         "The v1 database differs from the exact pre-publication state.")
+                journal["v1_rollback_authorized"] = True
+                self.save(journal, "rolling-back")
                 old = p.pin_parent / journal["old"]["commit"]
                 original = adapter.protected_path(p.original, 0o600).read_bytes()
                 script = adapter.patch_script(original, p, old, old.name, journal["old"]["deadline"])
