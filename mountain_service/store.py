@@ -22,7 +22,10 @@ CREATE TABLE IF NOT EXISTS manual_weather_budget (
     utc_day INTEGER PRIMARY KEY, batches INTEGER NOT NULL
 );
 """
-SCHEMA = MANUAL_BUDGET_SCHEMA + """
+EXPANDED_FALLBACK_SCHEMA = """
+CREATE TABLE IF NOT EXISTS expanded_request_rejection (request TEXT PRIMARY KEY);
+"""
+SCHEMA = MANUAL_BUDGET_SCHEMA + EXPANDED_FALLBACK_SCHEMA + """
 CREATE TABLE IF NOT EXISTS snapshots (
     id INTEGER PRIMARY KEY, source TEXT NOT NULL, fetched INTEGER NOT NULL, data TEXT NOT NULL
 );
@@ -76,6 +79,7 @@ def prepare(path):
         validate(db)
         # Additive migration for existing weather caches and restored backups.
         db.execute(MANUAL_BUDGET_SCHEMA)
+        db.execute(EXPANDED_FALLBACK_SCHEMA)
         db.execute("PRAGMA journal_mode = WAL")
 
 
@@ -89,6 +93,15 @@ def connect(path, write=False):
             db.execute("PRAGMA synchronous = FULL")
             db.execute("PRAGMA secure_delete = ON")
         yield db
+
+
+def expanded_request_rejected(db, request):
+    return db.execute("SELECT 1 FROM expanded_request_rejection WHERE request = ?", (request,)).fetchone()
+
+
+def reject_expanded_request(db, request):
+    with db:
+        db.execute("INSERT OR IGNORE INTO expanded_request_rejection VALUES (?)", (request,))
 
 
 def state(db, key):

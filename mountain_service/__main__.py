@@ -64,7 +64,7 @@ def frame_origin_pair(value):
 
 
 def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=False,
-          archive_socket=None, whitewater_clock_confirmed=False):
+          archive_socket=None, whitewater_clock_confirmed=False, archive_options=None):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with service_lock(path):
         store.prepare(path)
@@ -72,7 +72,7 @@ def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=
         sender = None
         if archive_socket:
             from .archive_writer import Sender
-            sender = Sender(archive_socket)
+            sender = Sender(archive_socket, **(archive_options or {}))
         collector = Collector(path, [source for key, source in COLLECTABLE.items() if key in enabled],
                               archive_sender=sender)
 
@@ -147,6 +147,8 @@ def main():
     resume = commands.add_parser("resume", help="clear a 401/403 stop after access has been confirmed")
     resume.add_argument("--db", required=True)
     resume.add_argument("provider", choices=PROVIDERS)
+    requalify = commands.add_parser("resume-expanded-points", help="clear rejected expanded request shapes")
+    requalify.add_argument("--db", required=True)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     os.umask(0o077)
@@ -155,9 +157,21 @@ def main():
             serve(private_path(args.db), args.port, set(args.collect), args.allow_origin, args.allow_frame,
                   whitewater_webcams=os.environ.get("MOUNTAIN_WHITEWATER_WEBCAMS") == "1",
                   archive_socket=os.environ.get("MOUNTAIN_FORECAST_ARCHIVE_SOCKET"),
+                  archive_options={
+                      "expanded_profile": os.environ.get("MOUNTAIN_ARCHIVE_GFS") == "1",
+                      "expanded_points": os.environ.get("MOUNTAIN_ARCHIVE_POINT_EXTRAS") == "1",
+                      "pin": os.environ.get("MOUNTAIN_ARCHIVE_RUNTIME_COMMIT", ""),
+                      "identifier": os.environ.get("MOUNTAIN_ARCHIVE_UUID", ""),
+                  },
                   whitewater_clock_confirmed=os.environ.get("MOUNTAIN_WHITEWATER_CLOCK_CONFIRMED") == "1")
         elif args.command == "probe":
             return probe(SOURCES[args.source])
+        elif args.command == "resume-expanded-points":
+            path = private_path(args.db)
+            with service_lock(path):
+                store.prepare(path)
+                with store.connect(path, write=True) as db, db:
+                    db.execute("DELETE FROM expanded_request_rejection")
         elif args.command == "resume":
             path = private_path(args.db)
             with service_lock(path), store.connect(path, write=True) as db, db:

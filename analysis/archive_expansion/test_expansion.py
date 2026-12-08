@@ -158,7 +158,9 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM revision").fetchone()[0], 6)
         self.compare_history()
         with self.assertRaisesRegex(ValueError, "schema version"):
-            archive.as_of(self.path, "ifs", 10**18)
+            archive.validate(self.db)  # The v1-only gate still rejects the stamped DB.
+        self.assertEqual(archive.as_of(self.path, "ifs", 10**18),
+                         database.as_of(self.path, "ifs", 10**18))
 
     def test_same_time_changed_then_reverted(self):
         url, payload, retrieved = fixtures.captures("ifs")
@@ -302,7 +304,7 @@ class RecoveryTest(unittest.TestCase):
             self.assertFalse(sender.offer(PROFILE, b"x" * (archive.MAX_ENVELOPE + 1), path))
             request, payload, retrieved = fixtures.captures(PROFILE)
             self.assertFalse(sender.offer_capture(PROFILE, "bad", payload, retrieved, path))
-            with patch.object(format, "MAX_JSON", 100):
+            with patch("mountain_service.archive_format.MAX_JSON", 100):
                 self.assertFalse(sender.offer_capture(PROFILE, request, payload, retrieved, path))
             self.assertEqual(sender.drops[PROFILE, "oversized"], 2)
             self.assertEqual(sender.drops[PROFILE, "invalid_envelope"], 1)

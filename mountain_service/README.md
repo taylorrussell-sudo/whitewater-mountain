@@ -62,6 +62,12 @@ Six full manual batches add at most 18 early HTTP requests per UTC day. For budg
 - **Measured observations.** `temperature_c`, feature ID, location, valid time `valid_at`, provider processing time `processed_at` and `retrieved_at` describe the accepted station feature. Same-time hourly and minute products retain their separate IDs. The provider and additional attribution notice are included when present.
 - **Freezing levels.** `data.times` and `data.crossings` are parallel UTC hourly arrays. At each hour, `null` means insufficient or invalid profile geometry, and `[]` means no 0 °C crossing was detected in sampled, contiguous layers. Otherwise the array preserves every detected crossing in ascending height. A linearly interpolated crossing has equal `lower_m` and `upper_m`, while consecutive sampled temperatures of exactly 0 °C can have an altitude range. The adapter uses geopotential metres above sea level from one grid column, masks pressure samples at or below grid terrain, and never bridges missing levels or extrapolates beyond the available brackets. Coarse sampling can miss shallow layers and near-surface or high crossings. This is derived GFS guidance for the requested vicinity, separate from IFS, HRDPS, surface air temperature, the snowfall transition and measured snow cover.
 
+### Independent forecast archive expansion
+
+The archive v2 candidate keeps the existing point archive envelope for baseline capture and independent dashboard rollback. After staged encrypted recovery, the separate `MOUNTAIN_ARCHIVE_GFS` and `MOUNTAIN_ARCHIVE_POINT_EXTRAS` options can enable original arrays and optional point variables through the pinned v2 writer. Both default off. The expanded sender requires the runtime commit and archive UUID in the approved opt-in and a matching live writer. [Migration and activation](../deploy/pi/forecast-archive-v2.md)
+
+Replay and the detached Nelson verifier support both archive schemas. Use the pinned `forecast_archive audit` for full semantic verification of a sealed copy. The GFS request and operational cache remain on their existing contracts.
+
 ### v0.5.3 before-lifts display
 
 The browser derives matching snowfall windows from the hourly Lodge point arrays already served by `/v1/weather`. The existing API field `lodge_snowfall_windows` continues to support the IFS seven-day outlook and rolling 24-hour powder alert. Model points, snapshot shape, archive handoff, cache format and refresh schedule require no migration. [Window rules and release review](../review/v0.5.3/README.md)

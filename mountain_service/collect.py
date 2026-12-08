@@ -11,8 +11,8 @@ from threading import Event, Lock
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import __version__, cameras, store, whitewater
-from .sources import ARCHIVE_FORECASTS, RESORT_SOURCES
+from . import __version__, archive_format, cameras, store, whitewater
+from .sources import ARCHIVE_FORECASTS, FREEZING, RESORT_SOURCES
 
 MAX_BODY = 1024 * 1024
 HTTP_TIMEOUT = 8
@@ -109,11 +109,15 @@ def sample(source, start, clock, fetch):
 
 
 def sample_received(source, start, clock, fetch):
-    request = source.url(start)
+    data, received, request, _ = collect_received(source, source.url(start), clock, fetch)
+    return data, received, request
+
+
+def collect_received(source, request, clock, fetch):
     payload = fetch(request)
     received = clock()
     try:
-        return source.normalize(payload, datetime.fromtimestamp(received, timezone.utc)), received, request
+        return source.normalize(payload, datetime.fromtimestamp(received, timezone.utc)), received, request, payload
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
         raise FetchError("unexpected_schema", "interval") from None
 
@@ -218,13 +222,20 @@ class Collector:
         failures = 0
         delay = source.interval
         start = datetime.fromtimestamp(now, timezone.utc)
+        request = source.url(start) if source.kind != "camera" else None
+        expanded_request = None
+        if source in ARCHIVE_FORECASTS and getattr(self.archive_sender, "expanded_points", False):
+            candidate = archive_format.request_for(source.key, start)
+            if (not store.expanded_request_rejected(db, candidate)
+                    and self.archive_sender.expanded_ready(source)):
+                request = expanded_request = candidate
         try:
             if source.kind == "camera":
                 payload = self.fetch(cameras.METADATA_URL)
                 data = cameras.update(payload, self.camera_frame, int(self.clock()), self.fetch_image)
             else:
-                data, received, request = sample_received(
-                    source, start, self.clock, self.fetch_resort if is_resort else self.fetch)
+                data, received, request, payload = collect_received(
+                    source, request, self.clock, self.fetch_resort if is_resort else self.fetch)
             if data is None:
                 error = "no_data"
         except cameras.InvalidCamera as exc:
@@ -239,10 +250,22 @@ class Collector:
             elif exc.policy == "provider_wait":
                 resume = max(int(self.clock()) + 300, retry_after(exc.retry_after, int(self.clock())))
                 cooldown = (False, resume)
+        if expanded_request and error in {"http_400", "http_404", "http_422",
+                                          "unexpected_schema", "no_data"}:
+            store.reject_expanded_request(db, expanded_request)
+            logging.warning("%s expanded forecast rejected; next eligible request uses core fields", source.key)
         completed = int(self.clock())
         store.save(db, source, completed, data, error, failures, completed + delay, cooldown)
-        if self.archive_sender is not None and error is None and source in ARCHIVE_FORECASTS:
-            self.archive_sender.offer(source, request, data, int(received * 1_000_000))
+        if self.archive_sender is not None:
+            if source == FREEZING and error in (None, "no_data") and getattr(self.archive_sender, "expanded_profile", False):
+                # A structurally valid profile can lack sufficient samples for any crossing.
+                self.archive_sender.offer_expanded(source, request, payload, int(received * 1_000_000))
+            elif error is None and source in ARCHIVE_FORECASTS:
+                stamp = int(received * 1_000_000)
+                if expanded_request:
+                    self.archive_sender.offer_expanded(source, request, payload, stamp, baseline=data)
+                else:
+                    self.archive_sender.offer(source, request, data, stamp)
         if source.kind == "camera" and error is None:
             with self.lock:
                 self.camera_frame = data

@@ -10,18 +10,30 @@ import time
 from pathlib import Path
 from threading import Event
 
-from . import __version__, archive, archive_backup, store
+from . import __version__, archive, archive_backup, archive_migration, store
 from .__main__ import private_path
-from .archive_writer import STATUS_INTERVAL, Writer
+from .archive_writer import STATUS_INTERVAL, Writer, expanded_compatibility
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("writer", "as-of", "status", "snapshot", "verify"):
+    for name in ("writer", "as-of", "status", "snapshot", "verify", "audit", "identity", "prepare-expansion"):
         commands.add_parser(name).add_argument("database", type=Path)
     commands.add_parser("compatibility", help="print runtime, schema and handoff versions")
+    for name in ("writer", "snapshot", "verify"):
+        mode = commands.choices[name]
+        mode.add_argument("--schema", type=int, choices=archive.READ_VERSIONS, default=archive.VERSION)
+        mode.add_argument("--runtime-commit")
     commands.choices["snapshot"].add_argument("destination", type=Path)
+    commands.choices["prepare-expansion"].add_argument("destination", type=Path)
+    for name in ("audit", "as-of", "identity"):
+        commands.choices[name].add_argument("--file-owner", type=int)
+    commands.choices["audit"].add_argument("--prefix-id", type=int)
+    commands.choices["audit"].add_argument("--expanded-since-us", type=int)
+    commands.choices["prepare-expansion"].add_argument("--prefix-id", type=int)
+    commands.choices["audit"].add_argument("--timeout", type=int, default=archive_migration.AUDIT_TIMEOUT)
+    commands.choices["verify"].add_argument("--audit", action="store_true")
     commands.choices["verify"].add_argument("--file-owner", type=int, help="expected restored directory and file UID")
     commands.choices["verify"].add_argument("--group", type=int, help="expected restored directory and file GID")
     replay = commands.choices["as-of"]
@@ -32,7 +44,9 @@ def main():
     os.umask(0o077)
     if args.action == "compatibility":
         print(store.encode({"runtime_version": __version__, "application_id": archive.APP_ID,
-                            "schema_version": archive.VERSION, "handoff_contract": archive.HANDOFF_CONTRACT}))
+                            "schema_version": archive.VERSION, "handoff_contract": archive.HANDOFF_CONTRACT,
+                            "read_schemas": list(archive.READ_VERSIONS), "produced_handoffs": [1, 2],
+                            "expansion": expanded_compatibility()}))
         return 0
     try:
         # Resolve the containing directory only through a canonical, private
@@ -40,6 +54,11 @@ def main():
         path = args.database.absolute()
         if path != private_path(path):
             raise ValueError("Use a canonical archive path outside the repository")
+        if args.action in ("writer", "snapshot", "verify"):
+            archive_backup.format_gate(args.schema, args.runtime_commit)
+            if (args.action != "verify" and args.runtime_commit
+                    and Path(__file__).resolve().parents[1].name != args.runtime_commit):
+                raise ValueError("Run the expanded writer or snapshot from the exact pinned runtime directory")
         if args.action == "writer":
             stop = Event()
 
@@ -48,16 +67,34 @@ def main():
 
             signal.signal(signal.SIGTERM, stop_writer)
             signal.signal(signal.SIGINT, stop_writer)
-            Writer(path).serve(path.with_name("ingest.sock"), stop)
+            Writer(path, version=args.schema, pin=args.runtime_commit).serve(path.with_name("ingest.sock"), stop)
         elif args.action == "as-of":
-            print(store.encode(archive.as_of(path, args.source, args.cutoff_us)))
+            print(store.encode(archive.as_of(path, args.source, args.cutoff_us, owner=args.file_owner)))
         elif args.action == "snapshot":
             destination = args.destination.absolute()
             if destination != private_path(destination):
                 raise ValueError("Use a canonical private snapshot directory outside the repository")
-            archive_backup.snapshot(path, destination)
+            archive_backup.snapshot(path, destination, version=args.schema, runtime_commit=args.runtime_commit)
         elif args.action == "verify":
-            print(store.encode(archive_backup.verify(path, owner=args.file_owner, group=args.group)))
+            manifest = archive_backup.verify(path, owner=args.file_owner, group=args.group,
+                                             version=args.schema, runtime_commit=args.runtime_commit)
+            if args.audit:
+                archive_migration.audit(path / archive_backup.DATABASE, owner=args.file_owner)
+            print(store.encode(manifest))
+        elif args.action == "identity":
+            archive.check_files(path, args.file_owner)
+            with archive.connect(path) as db:
+                identifier = archive.validate(db, versions=archive.READ_VERSIONS)
+                print(store.encode({"archive_uuid": identifier, "schema_version": archive.schema_version(db)}))
+        elif args.action == "audit":
+            print(store.encode(archive_migration.audit(path, owner=args.file_owner, timeout=args.timeout,
+                                                       prefix_id=args.prefix_id,
+                                                       expanded_since_us=args.expanded_since_us)))
+        elif args.action == "prepare-expansion":
+            destination = args.destination.absolute()
+            if destination != private_path(destination):
+                raise ValueError("Use a canonical private migration stage outside the repository")
+            print(store.encode(archive_migration.prepare(path, destination, prefix_id=args.prefix_id)))
         else:
             status = path.with_name("status.json")
             archive.private(path.parent, directory=True)

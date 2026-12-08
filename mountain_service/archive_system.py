@@ -61,7 +61,7 @@ def restic(command, arguments, timeout, lock_fd):
     return run_child([*command, *arguments], timeout, pass_fds=(lock_fd,))
 
 
-def stage(source, directory, deadline, *, runtime_directory=None):
+def stage(source, directory, deadline, *, runtime_directory=None, version=archive.VERSION, runtime_commit=None):
     owner = source.parent.lstat()
     archive.private(source.parent, directory=True, owner=owner.st_uid, group=owner.st_gid)
     if (owner.st_uid, owner.st_gid) != (os.geteuid(), os.getegid()):
@@ -70,12 +70,14 @@ def stage(source, directory, deadline, *, runtime_directory=None):
     # archive owner, without the System job's environment or lock descriptor.
     identity = ({"user": owner.st_uid, "group": owner.st_gid, "extra_groups": []}
                 if os.geteuid() == 0 else {})
+    flags = ["--schema", str(version), "--runtime-commit", runtime_commit] if runtime_commit else []
     run_child([sys.executable, "-EsB", "-m", "mountain_service.forecast_archive",
-               "snapshot", str(source), str(directory)],
+               "snapshot", str(source), str(directory), *flags],
               archive_backup.remaining(deadline), cwd=runtime_directory or Path(__file__).resolve().parents[1],
               env={"LANG": "C.UTF-8"}, **identity)
     manifest = archive_backup.verify(directory, owner=owner.st_uid, group=owner.st_gid,
-                                     timeout=archive_backup.remaining(deadline))
+                                     timeout=archive_backup.remaining(deadline),
+                                     version=version, runtime_commit=runtime_commit)
     return owner.st_uid, owner.st_gid, manifest
 
 
@@ -142,6 +144,7 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
 
     status("in_progress")
     archive_error = None
+    mode = {}
     # Staging resides with the source so the writer's UID can open both.
     # Restore uses separate owner-only scratch with the existing job UID.
     stage_dir = None
@@ -164,10 +167,15 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
                 config_digest = archive_install.fingerprint(config_bundle / archive_install.RECORD)["sha256"]
                 if runtime_directory is not None and str(runtime_directory) != configuration["runtime"]["path"]:
                     raise ValueError("System callout is not running from the recorded archive runtime")
+                if configuration["format"] == archive.EXPANDED_VERSION:
+                    if runtime_directory is None or Path(__file__).resolve().parents[1] != runtime_directory:
+                        raise ValueError("Expanded System callout must load from the exact runtime pin")
+                    mode = {"version": archive.EXPANDED_VERSION,
+                            "runtime_commit": configuration["runtime"]["commit"]}
             stage_dir = TemporaryDirectory(prefix=".system-archive-", dir=source.parent)
             directory = Path(stage_dir.name)
             owner, group, manifest = stage(source, directory, stage_deadline,
-                                           runtime_directory=runtime_directory)
+                                           runtime_directory=runtime_directory, **mode)
             if shutil.disk_usage(scratch).free < (directory / archive_backup.DATABASE).stat().st_size + archive.FREE_FLOOR:
                 raise ValueError("Insufficient space to verify a selective restore")
             paths = [directory / name for name in archive_backup.ARTIFACTS]
@@ -206,7 +214,7 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
                     restored = recover(restic_cmd, snapshot_id, paths, Path(target),
                                        archive_backup.remaining(deadline), lock_fd)
                     archive_backup.verify(restored, owner=owner, group=group, expected=manifest,
-                                          timeout=archive_backup.remaining(deadline))
+                                          timeout=archive_backup.remaining(deadline), **mode)
             except (OSError, ValueError, KeyError, TypeError, sqlite3.Error, subprocess.SubprocessError):
                 archive_error = "verification_failed_check_exact_snapshot_paths_excludes_and_contents"
         if archive_error:

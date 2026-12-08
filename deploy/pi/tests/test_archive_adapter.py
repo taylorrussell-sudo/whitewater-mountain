@@ -319,6 +319,141 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
         self.assertIn("fixture recovery timer preserved: 3", (self.root / "trace").read_text())
         self.assertFalse(list(self.root.glob("russell-backup-stage.*")))
 
+    def test_interrupted_cutover_retries_and_rollback_preserves_new_records(self):
+        import pwd
+        import archive_migrate
+        from analysis.archive_expansion import fixtures
+        from mountain_service import archive, archive_format, archive_migration
+
+        p = self.paths
+        self.install()
+        old = self.utility.journal()
+        pin = p.pin_parent / ("b" * 40)
+        pin.mkdir(mode=0o755)
+        p.dropin.parent.mkdir()
+        dropin = f"[Service]\nEnvironment=MOUNTAIN_FORECAST_ARCHIVE_SOCKET={p.state / 'ingest.sock'}\n"
+        upgrade.write_private(p.dropin, dropin.encode(), mode=0o644)
+        archive.prepare(p.database)
+        (p.state / "writer.lock").touch(mode=0o600)
+        with archive.connect(p.database, write=True) as db:
+            for key in ("ifs", "hrdps"):
+                archive.record(db, p.database, fixtures.legacy_packet(key))
+        predecessor = archive_migration.audit(p.database)
+        upgrade.write_private(p.writer, self.utility.template.read_bytes().replace(
+            b"/opt/whitewater-mountain/archive-releases/@APPROVED_ARCHIVE_SHA@",
+            os.fsencode(self.pin)).replace(b"/var/lib/whitewater-forecast-archive/archive.sqlite",
+                                            os.fsencode(p.database)), mode=0o644)
+        old["writer_sha256"] = adapter.fingerprint(p.writer)["sha256"]
+        old["pin_tree_sha256"] = adapter.tree_digest(upgrade.file_tree(self.pin))
+        utility = archive_migrate.Migration(self.utility, None, pwd.getpwuid(os.geteuid()))
+        patched = adapter.patch_script(p.original.read_bytes(), p, pin, pin.name, old["deadline"], expanded=True)
+        utility.save({"old": old, "commit": pin.name, "version": "0.5.3",
+                      "tree": adapter.tree_digest(upgrade.file_tree(pin)),
+                      "checkpoints": {"v1": {"audit": predecessor}},
+                      "new_writer": utility.render_writer(self.pin, pin).decode(),
+                      "old_writer": p.writer.read_text(), "new_script_sha256": adapter.sha(patched),
+                      "old_script_sha256": adapter.fingerprint(p.script)["sha256"],
+                      "baseline_dropin": dropin}, "prepared")
+
+        def local_runtime(runtime_pin, module, command, database, *args, **kwargs):
+            if command == "prepare-expansion":
+                return archive_migration.prepare(database, args[0], prefix_id=args[2])
+            with archive.connect(database) as connection:
+                return {"archive_uuid": archive.validate(connection, versions=(1, 2)),
+                        "schema_version": archive.schema_version(connection)}
+
+        save = utility.save
+
+        def interrupt_after_publish(record, phase):
+            if phase == "starting":
+                raise KeyboardInterrupt
+            save(record, phase)
+
+        with (patch.object(utility, "finalized"), patch.object(utility, "start_writer"),
+              patch.object(utility.v1, "health"),
+              patch.object(utility.v1, "check_installed", return_value=self.pin),
+              patch.object(archive_migrate, "verify_writer"), patch.object(archive_migrate, "verify_collector"),
+              patch.object(archive_migrate, "runtime", side_effect=local_runtime),
+              patch.object(utility.host, "stop", create=True)):
+            with patch.object(utility, "save", side_effect=interrupt_after_publish):
+                with self.assertRaises(KeyboardInterrupt):
+                    utility.cutover()
+            self.assertEqual(utility.journal()["phase"], "publishing")
+            self.assertEqual(archive_migration.audit(p.database)["schema_version"], 2)
+            self.assertFalse(p.dropin.exists())
+            utility.cutover()
+            transitioned = utility.journal()
+            self.assertEqual(transitioned["phase"], "checkout-v2")
+            self.assertEqual(transitioned["copy"]["audit"]["history_sha256"], predecessor["history_sha256"])
+            with archive.connect(p.database, write=True) as db:
+                packet = archive_format.packet(archive_format.PROFILE, *fixtures.captures(archive_format.PROFILE))
+                archive.record(db, p.database, packet, version=2)
+                archive.record(db, p.database, fixtures.legacy_packet("ifs", 2), version=2)
+            mixed = archive_migration.audit(p.database)
+            utility.rollback()
+            self.assertEqual(utility.journal()["phase"], "checkout-v2")
+            self.assertEqual(archive_migration.audit(p.database), mixed)
+            self.assertEqual(adapter.fingerprint(p.script)["sha256"], adapter.sha(patched))
+            self.assertFalse(p.dropin.exists())
+
+    @unittest.skipUnless(RESTIC, "Restic binary required for expanded encrypted recovery")
+    def test_expanded_system_job_recovers_exact_pin_and_preserves_prior_verified_receipt(self):
+        import pwd
+        import archive_migrate
+        from analysis.archive_expansion import fixtures
+        from mountain_service import archive, archive_format, archive_migration
+
+        p = self.paths
+        self.install()
+        for name in ("mountain_service", "poc"):
+            shutil.copytree(REPO / name, self.pin / name, ignore=shutil.ignore_patterns("__pycache__"))
+        module = self.pin / "mountain_service/archive_install.py"
+        module.write_text(module.read_text().replace("/opt/whitewater-mountain/archive-releases", str(p.pin_parent)))
+        command = archive_migrate.flags(self.pin.name)
+        writer = p.writer.read_text().replace("archive.sqlite\n", f"archive.sqlite {' '.join(command)}\n")
+        upgrade.write_private(p.writer, writer.encode(), mode=0o644)
+        script = adapter.patch_script(p.original.read_bytes(), p, self.pin, self.pin.name, 120, expanded=True)
+        upgrade.write_private(p.script, script, mode=0o700)
+        archive.prepare(p.database)
+        with archive.connect(p.database, write=True) as db:
+            for key in ("ifs", "hrdps"):
+                archive.record(db, p.database, fixtures.legacy_packet(key))
+        staged = p.state / "migration-copy"
+        staged.mkdir(mode=0o700)
+        final = archive_migration.prepare(p.database, staged)
+        os.replace(staged / "expanded.sqlite", p.database)
+        with archive.connect(p.database, write=True) as db:
+            archive.configure_writer(db, version=2)
+            packet = archive_format.packet(archive_format.PROFILE, *fixtures.captures(archive_format.PROFILE))
+            archive.record(db, p.database, packet, version=2)
+        env = self.backup_tools(f'''[[ "$FIXTURE_CREDENTIAL_CONTEXT" == synthetic && -e /proc/$$/fd/9 ]] || exit 7
+if [[ "${{FIXTURE_FAIL_RESTORE:-}}" == yes && "$*" == restore*forecast-archive.sqlite* ]]; then exit 42; fi
+exec {RESTIC} --no-cache "$@"
+''')
+        subprocess.run([RESTIC, "--repo", env["FIXTURE_REPO"], "--password-file", env["FIXTURE_PASSWORD"], "init"],
+                       check=True, capture_output=True, timeout=20)
+        env["FIXTURE_BOOT"] = "enabled"
+        backed_up = self.run_backup(env)
+        self.assertEqual(backed_up.returncode, 0, backed_up.stderr)
+        receipt_path = p.private / "backup-status.json"
+        prior = json.loads(receipt_path.read_text())["last_verified"]
+        self.assertEqual(prior["manifest"]["runtime_commit"], self.pin.name)
+        locator = self.root / "locator"
+        locator.write_text(env["FIXTURE_REPO"] + "\n")
+        locator.chmod(0o600)
+        restic = upgrade.ResticBackup(None, None, None, None, locator, Path(env["FIXTURE_PASSWORD"]),
+                                     system_tag=adapter.TAG, operator_uid=os.geteuid())
+        with patch.object(upgrade, "RESTIC_EXECUTABLE", RESTIC):
+            exact = archive_migrate.exact_recovery(restic, prior, p, self.pin, self.pin, 2,
+                                                   pwd.getpwuid(os.geteuid()), audit_flags=("--prefix-id", 2))
+        self.assertEqual(exact["audit"]["prefix_sha256"], final["audit"]["history_sha256"])
+        self.assertEqual(exact["audit"]["contracts"], {"1": 2, "2": 1})
+        rejected = self.run_backup({**env, "FIXTURE_FAIL_RESTORE": "yes"})
+        self.assertEqual(rejected.returncode, 3, rejected.stderr)
+        status = json.loads(receipt_path.read_text())
+        self.assertEqual(status["last_verified"], prior)
+        self.assertTrue(status["status"].startswith("verification_failed"))
+
     @unittest.skipUnless(RESTIC, "Restic binary required for mixed-layout encrypted recovery")
     def test_real_mixed_paths_upgrader_recovery_and_no_retry_after_launch(self):
         from mountain_service import archive
