@@ -347,10 +347,12 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
         old["pin_tree_sha256"] = adapter.tree_digest(upgrade.file_tree(self.pin))
         utility = archive_migrate.Migration(self.utility, None, pwd.getpwuid(os.geteuid()))
         patched = adapter.patch_script(p.original.read_bytes(), p, pin, pin.name, old["deadline"], expanded=True)
-        utility.save({"old": old, "commit": pin.name, "version": "0.5.3",
+        dashboard = {"version": "0.5.3"}
+        utility.save({"old": old, "commit": pin.name, "version": "0.5.3", "dashboard": dashboard,
                       "tree": adapter.tree_digest(upgrade.file_tree(pin)),
-                      "checkpoints": {"v1": {"audit": predecessor}},
-                      "new_writer": utility.render_writer(self.pin, pin).decode(),
+                      "checkpoints": {"v1": {"audit": predecessor, "manifest": {
+                          "captured_at": archive_migration.store.iso(archive_migration.time.time())}}},
+                      "max_backup_age_hours": 1, "new_writer": utility.render_writer(self.pin, pin).decode(),
                       "old_writer": p.writer.read_text(), "new_script_sha256": adapter.sha(patched),
                       "old_script_sha256": adapter.fingerprint(p.script)["sha256"],
                       "baseline_dropin": dropin}, "prepared")
@@ -363,18 +365,30 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
                         "schema_version": archive.schema_version(connection)}
 
         save = utility.save
+        atomic_replace = os.replace
+
+        def interrupt_before_database(source, destination):
+            if destination == p.database:
+                raise KeyboardInterrupt
+            atomic_replace(source, destination)
 
         def interrupt_after_publish(record, phase):
             if phase == "starting":
                 raise KeyboardInterrupt
             save(record, phase)
 
-        with (patch.object(utility, "finalized"), patch.object(utility, "start_writer"),
+        with (patch.object(utility, "finalized", return_value={"release": dashboard}),
+              patch.object(utility, "start_writer"),
               patch.object(utility.v1, "health"),
               patch.object(utility.v1, "check_installed", return_value=self.pin),
               patch.object(archive_migrate, "verify_writer"), patch.object(archive_migrate, "verify_collector"),
               patch.object(archive_migrate, "runtime", side_effect=local_runtime),
               patch.object(utility.host, "stop", create=True)):
+            with patch.object(os, "replace", side_effect=interrupt_before_database):
+                with self.assertRaises(KeyboardInterrupt):
+                    utility.cutover()
+            self.assertEqual(utility.journal()["phase"], "publishing")
+            self.assertEqual(archive_migration.audit(p.database), predecessor)
             with patch.object(utility, "save", side_effect=interrupt_after_publish):
                 with self.assertRaises(KeyboardInterrupt):
                     utility.cutover()

@@ -90,6 +90,12 @@ def verify_collector(host, dropin):
     need(current == expected, "The collector environment differs from the journaled archive configuration.")
 
 
+def require_recent_checkpoint(manifest, max_age_hours):
+    captured = datetime.fromisoformat(manifest["captured_at"])
+    age = (datetime.now(timezone.utc) - captured).total_seconds()
+    need(0 <= age <= max_age_hours * 3600, "The encrypted v1 checkpoint is stale.")
+
+
 def flags(commit):
     return ("--schema", "2", "--runtime-commit", commit)
 
@@ -205,13 +211,17 @@ class Migration:
         self.v1.health()
         self.host.check_backup()
         verify_effective_backup(self.host, p)
+        return final
 
     def preflight(self, commit, version, snapshot, max_age_hours, *, prepare):
         p = self.p
         predecessor = self.journal() if os.path.lexists(self.journal_path) else None
         need(predecessor is None or predecessor["phase"] == "rolled-back-v1",
              "Resume or inspect the existing migration journal.")
-        self.finalized()
+        dashboard = self.finalized()["release"]
+        version_tuple = tuple(map(int, dashboard["version"].split(".")))
+        need(upgrade.VERSION.fullmatch(dashboard["version"]) and version_tuple >= (0, 5, 3),
+             "Finalize the separately accepted dashboard v0.5.3 milestone first.")
         original = self.v1.journal()
         need(original["phase"] == INSTALLATION_STATE and original["commit"] == V1_PIN,
              "The installed v1 archive differs from the reviewed populated pin.")
@@ -227,9 +237,7 @@ class Migration:
         receipt = status.get("last_verified") or {}
         need(status["status"] == "verified" and receipt.get("snapshot_id") == snapshot,
              "Supply the exact latest verified populated v1 System receipt.")
-        captured = datetime.fromisoformat(receipt["manifest"]["captured_at"])
-        age = (datetime.now(timezone.utc) - captured).total_seconds()
-        need(0 <= age <= max_age_hours * 3600, "The encrypted v1 checkpoint is stale.")
+        require_recent_checkpoint(receipt["manifest"], max_age_hours)
         candidate = p.pin_parent / commit
         need(upgrade.SHA.fullmatch(commit) and commit != old.name,
              "Supply the exact reviewed dual-format runtime commit.")
@@ -268,6 +276,7 @@ class Migration:
                     upgrade.sync_directory(p.pin_parent)
                 self.save({"old": original, "commit": commit, "version": version, "tree": staged_tree,
                            "checkpoints": {"v1": evidence}, "new_writer": writer.decode(),
+                           "max_backup_age_hours": max_age_hours, "dashboard": dashboard,
                            "new_script_sha256": adapter.sha(patched), "old_script_sha256": adapter.sha(expected),
                            "old_writer": p.writer.read_text(),
                            "baseline_dropin": p.dropin.read_text()}, "prepared")
@@ -319,12 +328,15 @@ class Migration:
     def cutover(self):
         p = self.p
         journal = self.journal()
-        self.finalized()
+        finalized = self.finalized()
         pin = self.candidate(journal)
         self.check_artifacts(journal)
         need(journal["phase"] in ("prepared", "quiescing", "copying", "publishing", "starting"),
              "The migration is outside the resumable cutover phases.")
         if journal["phase"] == "prepared":
+            need(finalized["release"] == journal["dashboard"],
+                 "The independently finalized dashboard changed after archive preparation.")
+            require_recent_checkpoint(journal["checkpoints"]["v1"]["manifest"], journal["max_backup_age_hours"])
             old = self.v1.check_installed(journal["old"], active=True)
             verify_writer(self.host, p, old)
             self.save(journal, "quiescing")

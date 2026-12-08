@@ -77,6 +77,19 @@ class ExpandedArchiveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             archive_migration.audit(recovered)
 
+    def test_copy_refuses_held_wal_reader(self):
+        stage = self.root / "held-reader"
+        stage.mkdir(mode=0o700)
+        with archive.connect(self.live, write=True) as writer, archive.connect(self.live) as reader:
+            archive.configure_writer(writer)
+            reader.execute("BEGIN")
+            reader.execute("SELECT * FROM sighting").fetchall()
+            archive.record(writer, self.live, fixtures.legacy_packet("ifs", 1))
+            with self.assertRaisesRegex(FileExistsError, "sidecar"):
+                archive_migration.prepare(self.live, stage)
+            self.assertEqual(reader.execute("SELECT count(*) FROM sighting").fetchone()[0], 1)
+        self.assertEqual(archive_migration.prepare(self.live, stage)["audit"]["contracts"], {"1": 2})
+
     def test_capacity_and_held_reader_pause_without_dropping_rows(self):
         with archive.connect(self.expanded, write=True) as db, archive.connect(self.expanded) as reader:
             archive.configure_writer(db, version=2)
