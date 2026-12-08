@@ -2,6 +2,7 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -59,11 +60,13 @@ def generated(day, stress=False):
     return sorted(events)
 
 
-def initialize(database, version):
+def initialize(database, version, identifier=None):
     archive.prepare(database)
     with archive.connect(database, write=True) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute(f"PRAGMA user_version={version}")
+        if identifier is not None:
+            db.execute("UPDATE archive_identity SET uuid = ?", (identifier,))
 
 
 def interval(day, duration):
@@ -84,6 +87,8 @@ def capture_rows(db, path, events, version):
 def snapshot(path, target):
     with archive.connect(path) as source, closing(sqlite3.connect(target)) as copy:
         source.backup(copy)
+        if copy.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+            raise ValueError("Could not seal the online backup")
     target.chmod(0o600)
 
 
@@ -142,7 +147,7 @@ class Layout:
         self.initial_repository = self.previous
         self.logical_sealed = 0
 
-    def day(self, day, events):
+    def day(self, day, events, *, identifier=None, rows=None):
         current = interval(day, self.duration)
         if current != self.period:
             if self.period:
@@ -151,10 +156,18 @@ class Layout:
                 seal(self.working, end, self.encoding)
                 if self.encoding == "gzip":
                     (self.inputs / f"{self.period}.sqlite").unlink(missing_ok=True)
-            initialize(self.working, self.version)
+            initialize(self.working, self.version, identifier)
             self.period = current
         with archive.connect(self.working, write=True) as db:
-            capture_rows(db, self.working, events, self.version)
+            if rows is None:
+                archive.configure_writer(db, version=self.version)
+                capture_rows(db, self.working, events, self.version)
+            else:
+                with db:
+                    db.executemany("INSERT OR IGNORE INTO revision VALUES (?, ?)",
+                                   ((row[4], row[6]) for row in rows))
+                    db.executemany("INSERT INTO sighting VALUES (?, ?, ?, ?, ?, ?)",
+                                   (row[:6] for row in rows))
 
     def backup(self, day):
         item = self.inputs / f"{self.period}.sqlite"
@@ -173,13 +186,14 @@ class Layout:
         self.previous = total
         self.last = result["snapshot_id"]
 
-    def restore(self, queries, expected=None):
+    def restore(self, queries, expected=None, expected_rows=None):
         started = time.monotonic()
         restored = self.root / "restored"
-        self.restic("restore", self.last, "--target", restored, "--verify")
+        self.restic("restore", f"{self.last}:{self.root}", "--target", restored, "--include",
+                    f"/{self.inputs.name}", "--verify")
         restore_seconds = time.monotonic() - started
         started = time.monotonic()
-        paths = list(restored_files(restored / self.inputs.relative_to("/")))
+        paths = list(restored_files(restored / self.inputs.name))
         decode_seconds = time.monotonic() - started
         started = time.monotonic()
         counts = {}
@@ -192,7 +206,10 @@ class Layout:
         replay_seconds = time.monotonic() - started
         if expected is not None and answers != expected:
             raise ValueError("Restored history changes as-of results")
-        return answers, {"initial_repository": self.initial_repository,
+        row_hash = restored_row_digest(paths)
+        if expected_rows is not None and row_hash != expected_rows:
+            raise ValueError("Restored segment rows, archive identity or compressed revisions differ")
+        return answers, row_hash, {"initial_repository": self.initial_repository,
                          "database_bytes": self.logical_sealed + self.working.stat().st_size,
                          "pack_bytes": bytes_under(self.repository / "data"),
                          "restore_scratch_bytes": bytes_under(restored),
@@ -201,7 +218,27 @@ class Layout:
                          "replay_queries": len(queries), "audited_sightings": counts, "cycles": self.cycles}
 
 
-def comparison(root, executable):
+SIGHTINGS = ("SELECT s.*, r.payload FROM sighting s JOIN revision r ON r.hash=s.revision_hash "
+             "WHERE s.id > ? ORDER BY s.id")
+
+
+def restored_row_digest(paths):
+    digest = hashlib.sha256()
+    identifier = None
+    for path in paths:
+        with archive.connect(path) as db:
+            current = archive.validate(db, versions=archive.READ_VERSIONS)
+            if identifier is None:
+                identifier = current
+                digest.update(identifier.encode())
+            elif current != identifier:
+                raise ValueError("Segments disagree on archive UUID")
+            for row in db.execute(SIGHTINGS, (0,)):
+                digest.update(store.encode(row[:6]).encode() + b"\0" + hashlib.sha256(row[6]).digest())
+    return digest.hexdigest()
+
+
+def comparison(root, executable, *, smoke=False):
     specs = {"v1-continuous": ("continuous", "sqlite", "auto", 1),
              "v2-continuous": ("continuous", "sqlite", "auto", 2),
              "monthly": ("month", "sqlite", "auto", 2),
@@ -213,20 +250,31 @@ def comparison(root, executable):
     layouts = {name: Layout(root / name, executable, *spec) for name, spec in specs.items()}
     queries = []
     day = START
-    while day <= FINISH:
+    finish = WINDOWS[0] if smoke else FINISH
+    cursor = 0
+    baseline = layouts["v2-continuous"]
+    while day <= finish:
         events = generated(day)
+        baseline.day(day, events)
+        layouts["v1-continuous"].day(day, events)
+        with archive.connect(baseline.working) as db:
+            identifier = archive.validate(db, versions=(2,))
+            rows = db.execute(SIGHTINGS, (cursor,)).fetchall()
+        cursor = rows[-1][0]
         for layout in layouts.values():
-            layout.day(day, events)
+            if layout.duration != "continuous":
+                layout.day(day, None, identifier=identifier, rows=rows)
         if str(day) in selected or day in (START, FINISH):
             queries.extend((stamp + 60_000_000, key) for stamp, key, *_ in events[::2])
             for layout in layouts.values():
                 layout.backup(day)
         day += timedelta(days=1)
-    baseline, results = layouts["v2-continuous"].restore(queries)
+    baseline_replay, baseline_rows, results = baseline.restore(queries)
     output = {"v2-continuous": results}
     for name, layout in layouts.items():
         if name != "v2-continuous":
-            _, output[name] = layout.restore(queries, baseline if layout.version == 2 else None)
+            reference = (baseline_replay, baseline_rows) if layout.version == 2 else (None, None)
+            _, _, output[name] = layout.restore(queries, *reference)
             if layout.version == 2 and output[name]["audited_sightings"] != results["audited_sightings"]:
                 raise ValueError("Restored count differs across layouts")
     return output
@@ -282,11 +330,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--restic", required=True, type=Path)
     parser.add_argument("--near-mib", type=int, choices=range(1, 501), metavar="1..500")
+    parser.add_argument("--smoke", action="store_true", help="exercise a short comparison across one year boundary")
     args = parser.parse_args()
     os.umask(0o077)
     with TemporaryDirectory(prefix="archive-restic-") as temp:
         path = Path(temp)
-        report = near_capacity(path, args.restic, args.near_mib) if args.near_mib else comparison(path, args.restic)
+        if args.near_mib:
+            report = near_capacity(path, args.restic, args.near_mib)
+        else:
+            report = comparison(path, args.restic, smoke=args.smoke)
         print(store.encode(report))
 
 

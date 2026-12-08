@@ -93,6 +93,13 @@ def prepare(source, directory, *, prefix_id=None):
     if list(directory.iterdir()) or shutil.disk_usage(directory).free < 2 * archive.size(source) + archive.FREE_FLOOR:
         raise ValueError("Use a fresh private migration stage with headroom for both copies")
     store.require_no_sidecars(source)
+    # The caller holds the stable writer lock. Leave the original readable
+    # without WAL sidecars so a new read-only query cannot race publication.
+    with archive.connect(source, write=True) as db:
+        archive.validate(db)
+        if db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+            raise ValueError("Quiesced v1 archive could not leave WAL mode")
+    store.require_no_sidecars(source)
     manifest = archive_backup.snapshot(source, directory)
     before = directory / archive_backup.DATABASE
     after = directory / "expanded.sqlite"

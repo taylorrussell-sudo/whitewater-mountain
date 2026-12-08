@@ -366,6 +366,7 @@ class Migration:
         p = self.p
         before = journal["source_sha256"]
         after = journal["copy"]["candidate_sha256"]
+        sidecars_clear(p.database)
         live = upgrade.digest(p.database)
         need(live in (before, after), "The authoritative archive differs from both verified cutover states.")
         candidate = stage / "expanded.sqlite"
@@ -379,6 +380,7 @@ class Migration:
         upgrade.write_private(p.writer, journal["new_writer"].encode(), mode=0o644)
         upgrade.write_private(p.script, script, mode=0o700)
         if live == before:
+            sidecars_clear(p.database)
             os.replace(candidate, p.database)
             upgrade.sync_directory(p.state)
             upgrade.sync_directory(stage)
