@@ -16,7 +16,9 @@
 - [ ] Independently review the February Redfish Creek and Southridge results. Expand to independent storm, cold and inversion blocks with the licensed Redfish series first. Qualify missingness and temperature support, and confirm separate Southridge editions, clock offsets and use rights before expanding. [Mountain temperature and transects](research/mountain-verification/temperature.md)
 - [ ] Qualify a fresh-snow measurement interval with station-specific method and cutoff. Nelson Rixen Creek has daily snowfall and nominal forecast overlap. Snowpack and liquid-precipitation studies have separate comparands. [Snowfall source evidence](research/mountain-verification/snowfall.md)
 - [ ] Extend WCS qualification with an internally masked native case, publication turnover across complete cycles and ARM64 resource measurements. Keep the Whitewater clock gate disabled until same-sensor evidence resolves both clocks. Hall Creek collection and WEonG remain deferred. [WCS qualification](research/mountain-verification/atmosphere.md)
-- [ ] After v0.5.2 physical acceptance, prioritize overnight and lift-opening forecast windows, like-for-like model spread and visible freezing-level coverage using existing inputs. Review regional temperature trends and licensed snowpack context as follow-ons. [Production priorities](research/mountain-verification/README.md#production-priorities)
+- [x] Prepare v0.5.3 for review from merged v0.5.2 and the subsequent research. Add before-lifts snowfall windows, matched model guidance, visible GFS coverage and temperature trends with existing inputs. [Candidate and synthetic evidence](review/v0.5.3/README.md)
+- [ ] Review v0.5.3 independently. Keep production v0.5.1 operational while v0.5.2 deployment and physical acceptance remain pending. Review the v0.5.3 window assumption, verify the planned upgrade path locally on the Pi under separate approval, and physically verify station provenance, dock clearance, touch and webcam behaviour during any later authorized activation.
+- [ ] Qualify licensed regional depth and SWE context separately from Whitewater base depth. [Production priorities](research/mountain-verification/README.md#production-priorities)
 
 - [ ] After v0.5.0 approval, check Overview clearance and touch readability in the installed wall frame, live station/report provenance, camera swiping and dock return, and perform the existing upgrade acceptance and finalization procedure. [Candidate evidence](handoffs/LATEST.md)
 
@@ -54,5 +56,5 @@
 - [ ] Validate Nordic and DriveBC road reports and Avalanche Canada region/API and expiry semantics before enabling real ratings. Family/physical-device acceptance and wall navigation integration.
 
 ## Later
-- Forecast snowfall timing relative to lift opening; weekend preview; calibrated qualitative powder outlook and model agreement; local season snowfall history and forecast accuracy (subject to permissions); rain-on-snow detection; weather inversions from validated real data.
+- Weekend preview; calibrated qualitative powder outlook and model agreement; local season snowfall history and forecast accuracy (subject to permissions); rain-on-snow detection; weather inversions from validated real data.
 - Summer mode: elevation-specific weather, rainfall, alpine snow, AQHI, PM2.5, wildfire smoke forecast/trends, relevant hazards, webcams; hiking and biking information optional, no dependency on a bike trail feed. Deferred.

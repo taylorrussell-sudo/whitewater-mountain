@@ -199,8 +199,6 @@ button:hover:not(:disabled) {filter:brightness(1.08)}
 #profile-valid {text-align:start;margin:5px 0 8px;color:var(--muted)}
 .freezing-line {display:block;line-height:1.4}
 .freezing-line strong {font-weight:700;color:var(--text)}
-.profile .station-stale {fill:var(--stale)}
-.profile .station-air {fill:var(--text)}
 .profile .surface-mark,.profile .surface-bracket,.profile .surface-band {stroke:var(--inversion);stroke-width:2}
 .profile .surface-bracket {fill:none;stroke-width:1.5}
 .profile .surface-band {fill:var(--inversion);fill-opacity:.16}
@@ -411,6 +409,66 @@ footer {font-size:12px}
   .model-table th,.model-table td {padding:6px 4px}
   .detail-body {padding:10px}
 }
+
+/* Private snowfall and mountain outlook */
+[data-live] .snow-summary {grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}
+[data-live] .overview-grid {grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+[data-live] .snow-forecast .snow-value dd {font-size:clamp(40px,4.3vw,74px)}
+[data-live] .snow-forecast .snow-missing {font-size:clamp(17px,2vw,26px);line-height:2.3}
+[data-live] .snow-forecast .cardhead {flex-wrap:wrap}
+[data-live] .mountain-card .cardhead {align-items:center;margin-top:-8px;margin-bottom:3px}
+[data-live] #overview .profile {max-height:250px}
+[data-live] #overview #camhero .live-camera {max-height:280px}
+.freezing-result {display:block}
+.freezing-result strong {display:block;font-size:clamp(17px,1.55vw,25px);line-height:1.2;color:var(--blue)}
+.freezing-result small {display:block;margin-top:3px}
+.profile .gfs-floor {stroke:var(--muted);stroke-width:1.5;stroke-dasharray:2 4}
+.profile .gfs-hatch-line {stroke:var(--muted);stroke-width:1;opacity:.38}
+.profile .freeze {stroke-width:2.5}
+.profile .freeze-layer rect {fill-opacity:.36}
+.model-table th small {display:block;font-weight:400}
+#model-coverage {line-height:1.4}
+.trend-card {grid-column:1/-1}
+.trend-card .cardhead {align-items:center;flex-wrap:wrap}
+.trend-legend {display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--muted);font-size:13px}
+.trend-legend span::before {display:inline-block;content:"";width:18px;margin-inline-end:5px;vertical-align:middle;border-top:2px solid var(--blue)}
+.trend-legend .hrdps-key::before {border-top:2px dashed var(--violet)}
+.trend-legend .measured-key::before {width:7px;height:7px;border:0;border-radius:50%;background:var(--inversion)}
+#temperature-trends {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.65fr);gap:8px 14px}
+.trend-site {min-width:0;border-top:1px solid var(--line);padding-top:6px}
+.trend-site p {font-size:13px;color:var(--muted)}
+.trend-plot {max-height:135px}
+.trend-plot text {font-size:11px}
+.trend-plot :is(.trend-ifs,.trend-hrdps) path {fill:none;stroke-width:2}
+.trend-plot .trend-ifs path {stroke:var(--blue)}
+.trend-plot .trend-hrdps path {stroke:var(--violet);stroke-dasharray:5 3}
+.trend-plot .trend-ifs circle {fill:var(--blue)}
+.trend-plot .trend-hrdps circle {fill:var(--violet)}
+.trend-plot .trend-observed {fill:var(--inversion);stroke:var(--panel);stroke-width:1}
+@media(min-width:1101px) and (max-height:975px) {
+  [data-live] .snow-forecast .snow-value dd {font-size:54px}
+  [data-live] #overview .profile {max-height:170px}
+  [data-live] #overview #camhero .live-camera {max-height:180px}
+  [data-live] #camchips {grid-template-columns:repeat(6,minmax(0,1fr))}
+  [data-live] .model-table :is(th,td) {padding-block:4px}
+  [data-live] .trend-plot {max-height:105px}
+  [data-live] .trend-card {padding-block:10px}
+}
+@media(min-width:1450px) and (max-height:975px) {
+  [data-live] .forecast-layout {grid-template-columns:1.1fr 1fr .9fr;align-items:start}
+  [data-live] .forecast-atmosphere {grid-template-columns:minmax(0,1fr);gap:6px}
+  [data-live] #forecast-inversion {display:none}
+  [data-live] .trend-card {grid-column:auto}
+  [data-live] #temperature-trends {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px) {
+  [data-live] :is(.snow-summary,.overview-grid),#temperature-trends {grid-template-columns:minmax(0,1fr)}
+  [data-live] .snow-forecast .snow-value dd {font-size:44px}
+}
+@media(max-width:380px) {
+  [data-live] .snow-value dd {font-size:30px}
+  [data-live] .snow-value {padding-inline:6px}
+}
 </style></head><body><div id="dashboard-scroll"><header><div class="brand"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M4 48 21 23 29 35 41 9 57 48Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/><path d="m34 24 7-15 7 17-7-5Z" fill="currentColor"/><path d="M6 53h49" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><div><div class="kicker">Nelson · British Columbia</div><h1>Whitewater <span>Mountain</span></h1></div></div><div class="toolbar"><label class="simulation-only"><span class="kicker">Scenario </span><select id="scenario"><option value="powder">Powder day</option><option value="storm">Incoming storm</option><option value="normal">Normal winter day</option><option value="warm">Warm / rain-on-snow</option><option value="exceptional">Exceptional snowfall</option><option value="inversion">Valley temperature inversion</option></select></label><label for="theme"><span class="kicker">Theme </span><select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto" selected>Auto</option></select></label><button class="live-only" id="refresh-button" aria-describedby="weather-budget" disabled>Refresh Data</button></div></header><main><div class="demo simulation-only"><strong>Simulation</strong> · Fictional conditions and camera samples</div><div class="demo live-only">
   <strong>Private weather</strong> · <span id="live-summary-compact" role="status">Loading weather…</span>
   <small id="weather-budget"></small>
@@ -431,10 +489,9 @@ footer {font-size:12px}
     </article>
   </div>
   <div class="overview-grid">
-    <article class="card outlook-card">
+    <article class="card outlook-card simulation-only">
       <div class="cardhead"><h2>Seven-day outlook</h2><span class="tag" id="outlook-model"></span></div>
       <div id="dailystrip" class="forecastdays"></div>
-      <p id="ifs-credit" class="smallnote live-only"></p>
       <div class="inversion-summary">
         <h3>Temperature inversion</h3>
         <div id="inversion-brief"></div>
@@ -445,8 +502,8 @@ footer {font-size:12px}
         <span class="tag simulation-only">Elevation · m</span>
         <button type="button" class="text-button live-only" data-open-detail="profile-detail">Freezing details <span aria-hidden="true">→</span></button>
       </div>
+      <div class="profile-notes" id="profile-valid"></div>
       <div id="profile"></div>
-      <p class="profile-notes" id="profile-valid"></p>
       <p class="profile-context simulation-only">Air temperature at 0°C. Snow cover and precipitation type can vary.</p>
       <div id="mountain-stations" class="station-readings"></div>
     </article>
@@ -467,6 +524,7 @@ footer {font-size:12px}
         <thead><tr><th scope="col">Lodge</th><th scope="col" id="model-primary">IFS HRES</th><th scope="col">Canadian HRDPS</th></tr></thead>
         <tbody id="model-comparison"></tbody>
       </table>
+      <p id="model-coverage" class="smallnote live-only"></p>
       <button type="button" class="text-button live-only" data-open-detail="model-detail">Hourly guidance →</button>
     </article>
     <article class="card powder-card">
@@ -486,6 +544,12 @@ footer {font-size:12px}
           <button type="button" class="text-button" data-open-detail="inversion-detail">Inversion analysis →</button>
         </section>
       </div>
+    </article>
+    <article class="card trend-card live-only">
+      <div class="cardhead"><h2>Air temperature · next 24 hours</h2>
+        <div class="trend-legend"><span class="measured-key">Measured</span><span>IFS forecast</span>
+          <span class="hrdps-key">HRDPS forecast</span></div></div>
+      <div id="temperature-trends"></div>
     </article>
   </div>
 </section>
@@ -547,7 +611,10 @@ footer {font-size:12px}
 </dialog>
 <dialog class="detail-dialog" id="snow-detail" aria-labelledby="snow-detail-title">
   <div class="detail-heading"><h2 id="snow-detail-title">Snow and report detail</h2><button type="button" data-close-detail autofocus>Close</button></div>
-  <div class="detail-body"><div id="powderchart"></div><div id="totals2" class="details"></div><p id="powder-credit" class="smallnote live-only"></p>
+  <div class="detail-body">
+      <section class="live-only"><h3>Seven-day Lodge outlook · IFS HRES</h3>
+        <div id="live-weekly" class="forecastdays"></div><p id="ifs-credit" class="smallnote"></p></section>
+      <div id="powderchart" class="simulation-only"></div><div id="totals2" class="details simulation-only"></div>
       <article class="card simulation-only"><h3>Powder quality factors</h3><div id="quality" class="quality"></div>
       <p class="smallnote">The simulation assumes snowfall is spread evenly over each 24-hour block. Confidence is uncalibrated.</p></article>
       <article class="card live-only"><h3>Whitewater snow report</h3><div id="resort-report"></div></article></div>
@@ -580,7 +647,7 @@ footer {font-size:12px}
   <p class="smallnote">Times are shown in Pacific time (Whitewater). Last checked is when the service completed a request. Valid time belongs to the observation or forecast hour. Exact model issue times are unavailable. Forecast freshness describes retrieval age. Last-known station temperatures carry a stale label and valid time. Stale readings are excluded from active calculations.</p>
   <p class="smallnote">Refresh Data checks eligible sources. One request per minute and up to six early weather batches per UTC day. Whitewater snow checks keep a two-hour minimum and station checks keep a one-hour minimum. The road camera keeps its 15-minute minimum. Provider stops and backoff apply to all checks.</p>
   <p class="smallnote">ECMWF IFS HRES drives the extended outlook and powder alerts. Canadian HRDPS is independent short-range guidance. Snow bins accumulate over complete hours, starting at the next whole hour. Missing bins suppress affected totals and alerts.</p>
-  <p class="smallnote">The GFS freezing outlook lists every resolved crossing or exact-zero altitude band above model terrain. Forecast inversions use matching model hours. Observed comparisons use fresh Whitewater Base and Nelson CS temperatures within 30 minutes. Resort timestamps are interpreted as Pacific time because the source leaves the offset unspecified.</p>
+  <p class="smallnote">The evening-to-opening window uses 4 p.m.–9 a.m. in Nelson civil time. Opening time is assumed. Only complete future hours are included, and the reported overnight snowfall is shown separately. A model span shows disagreement. The GFS freezing outlook lists every resolved crossing or exact-zero altitude band above model terrain. Forecast inversions use matching model hours. Observed comparisons use fresh Whitewater Base and Nelson CS temperatures within 30 minutes. Resort timestamps are interpreted as Pacific time because the source leaves the offset unspecified.</p>
 </div>
 </dialog>
 <dialog class="detail-dialog" id="method-detail" aria-labelledby="method-detail-title">
@@ -944,7 +1011,7 @@ function crossingsText(crossings, showRange = false) {
   return crossings.map(crossing => crossingLabel(crossing, showRange)).join(' · ');
 }
 
-function profile(crossings, {surface = [], nelson = null, status} = {}) {
+function profile(crossings, {surface = [], status, bottom} = {}) {
   const {min, max} = profileRange;
   const y = elevation => 185 - (elevation - min) / (max - min) * 168;
   const clamp = elevation => Math.min(max, Math.max(min, elevation));
@@ -976,14 +1043,16 @@ function profile(crossings, {surface = [], nelson = null, status} = {}) {
     ['Summit Top', summitStation.elevation, 322, -13],
   ];
   const state = status ?? (crossings ? 'No crossing in sampled layers' : 'Profile unavailable');
-  const valleyAir = Number.isFinite(nelson?.temperature_c) ? fmt(nelson.temperature_c) : '';
-  const valleyStatus = nelson?.status === 'stale' ? ' stale' : '';
   const terrain = locations.map(([, elevation, x]) => `L${x} ${y(elevation)}`).join(' ');
   return `<svg class="plot profile" viewBox="0 0 445 206" role="img"
-    aria-label="Elevation schematic. Nelson CS 535 metres${valleyAir ? ', ' + valleyAir + valleyStatus : ''}, Nordic access road about 936 metres, Whitewater Lodge 1,630 metres and Summit Top 2,002 metres.${levels.length ? '' : ' GFS: ' + state + '.'}${surface.length ? ' Solid marks and bands show the surface estimate.' : ''}">
+    aria-label="Elevation schematic. Nelson CS 535 metres, Nordic access road about 936 metres, Whitewater Lodge 1,630 metres and Summit Top 2,002 metres.${levels.length ? '' : ' GFS: ' + state + '.'}${Number.isFinite(bottom) ? ' Hatching shows elevations below the lowest usable GFS sample at ' + elevationText(bottom) + '.' : ''}${surface.length ? ' Solid marks and bands show the surface estimate.' : ''}">
     ${[500, 1000, 1500, 2000].map(e => `<path class="axis" d="M49 ${y(e)}H420"/>
       <text class="sub" x="42" y="${y(e) + 4}" text-anchor="end" font-size="12">${e.toLocaleString('en-CA')}</text>`).join('')}
     <path class="mountain-land" d="M49 190 ${terrain} L349 33 382 68 420 161V190Z"/>
+    ${Number.isFinite(bottom) && bottom > min ? `<defs><pattern id="gfs-unsampled" width="7" height="7"
+      patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path class="gfs-hatch-line" d="M0 0V7"/></pattern></defs>
+      <rect x="49" y="${y(clamp(bottom))}" width="371" height="${190 - y(clamp(bottom))}" fill="url(#gfs-unsampled)"/>
+      ${bottom <= max ? `<path class="gfs-floor" d="M49 ${y(bottom)}H420"/>` : ''}` : ''}
     ${marks}
     ${surfaceMarks}
     ${levels.length ? '' : `<g class="freeze-state"><rect x="51" y="12" width="220" height="22" rx="6"/>
@@ -994,8 +1063,7 @@ function profile(crossings, {surface = [], nelson = null, status} = {}) {
       const height = y(elevation);
       return `<circle cx="${x}" cy="${height}" r="3.8" class="station-dot" data-elevation="${elevation}"/>
         <text class="station-label" x="${x + (offset > 0 ? 7 : 0)}" y="${height + offset}"
-          text-anchor="${offset > 0 ? 'start' : 'middle'}" font-size="12">${name} · ${i === 1 ? '≈' : ''}${elevationText(elevation)}${i === 0 && valleyAir
-            ? `<tspan class="${valleyStatus ? 'station-stale' : 'station-air'}"> · ${valleyAir}${valleyStatus}</tspan>` : ''}</text>`;
+          text-anchor="${offset > 0 ? 'start' : 'middle'}" font-size="12">${name} · ${i === 1 ? '≈' : ''}${elevationText(elevation)}</text>`;
     }).join('')}
   </svg>`;
 }

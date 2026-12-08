@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.3 release candidate · 2026-12-08
+
+- Put Whitewater's reported overnight snow, last 24 hours and base depth alongside a separate Lodge forecast through the next assumed 9 a.m. opening. Use complete future hours from 4 p.m. onward in Nelson civil time.
+- Compare IFS and HRDPS in Forecast over matching before-lifts and next 24, 48 and 72 hour windows. Identify single-model coverage and missing totals. Keep the seven-day IFS series and peak rolling 24-hour alert in Forecast.
+- Highlight GFS freezing elevations and shade below the lowest usable sample. Keep multiple crossings and distinguish unbracketed, insufficient, stale and unavailable guidance. Keep the Whitewater surface-estimate clock gate off.
+- Add Nelson and Lodge 24-hour temperature traces with separate station markers and a measured Summit Top reading. Preserve the existing theme, webcam and deployment workflows. [Visual evidence and release checks](review/v0.5.3/README.md)
+
 ## Mountain forecast verification research · 2026-12-07
 
 - Extend offline temperature studies to Redfish Creek and Southridge, add exact-hour valley comparisons and qualified snowfall interval scoring, and test compact HRDPS coverage and cycle provenance against native fields and existing GFS guidance. [Research and limits](research/mountain-verification/README.md)
