@@ -15,6 +15,14 @@
   const time = value => value == null ? '—'
     : (date(value) >= pacificChange ? pacificTime : historicalTime).format(date(value));
   const day = value => (date(value) >= pacificChange ? pacificDay : historicalDay).format(date(value));
+  const civilClock = timeZone => new Intl.DateTimeFormat('en-CA', {
+    timeZone, calendar: 'gregory', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', hourCycle: 'h23',
+  });
+  const historicalClock = civilClock('America/Vancouver');
+  const pacificClock = civilClock('Etc/GMT+7');
+  const civilParts = at => Object.fromEntries((at * 1000 >= pacificChange ? pacificClock : historicalClock)
+    .formatToParts(date(at)).filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
   const rounded = value => Number(value.toFixed(1));
   const units = (value, unit) => Number.isFinite(value) ? `${rounded(value)} ${unit}` : 'Unavailable';
   const temperature = value => Number.isFinite(value) ? fmt(rounded(value)) : 'Unavailable';
@@ -58,7 +66,7 @@
   const box = (label, value) => `<div><strong>${value}</strong><span>${label}</span></div>`;
   const hour = 3600;
   const timeSeries = (point, field) => new Map(
-    (point?.times ?? []).map((at, index) => [at, point.values[field][index]]));
+    (point?.times ?? []).map((at, index) => [at, point.values[field]?.[index]]));
 
   function nextValue(point, field, anchor) {
     for (const [at, value] of timeSeries(point, field)) {
@@ -67,12 +75,54 @@
     return {};
   }
 
+  function snowTotal(bins, start, end) {
+    if (!Number.isFinite(start) || end <= start) return null;
+    let total = 0;
+    // Values are preceding-hour accumulations, keyed by the bin's end.
+    for (let at = start + hour; at <= end; at += hour) {
+      const value = bins.get(at);
+      if (!Number.isFinite(value) || value < 0) return null;
+      total += value;
+    }
+    return total;
+  }
+
+  function lodgeSnowWindows(asOf, lodge, shortPoint) {
+    if (!Number.isFinite(asOf)) return [];
+    const openingHour = 9;
+    const overnightStart = 16;
+    const local = civilParts(asOf);
+    const civilHour = (dayOffset, localHour) => {
+      // These wall-clock hours always occur after UTC noon on their civil date.
+      // Use that date's offset, including on historical daylight-change days.
+      const noon = Date.UTC(local.year, local.month - 1, local.day + dayOffset, 12) / 1000;
+      return noon + (localHour - civilParts(noon).hour) * hour;
+    };
+    const openingDay = local.hour < openingHour ? 0 : 1;
+    const evening = civilHour(openingDay - 1, overnightStart);
+    const opening = civilHour(openingDay, openingHour);
+    const boundary = Math.ceil(asOf / hour) * hour;
+    const bins = [lodge, shortPoint].map(point => timeSeries(point, 'snowfall'));
+    const windows = [
+      {label: 'Before lifts', start: Math.max(evening, boundary), end: opening, evening},
+      ...[24, 48, 72].map(hours => ({label: `Next ${hours} h`, start: boundary, end: boundary + hours * hour})),
+    ];
+    return windows.map(window => ({...window, totals: bins.map(model => snowTotal(model, window.start, window.end))}));
+  }
+
+  function snowGuidance({totals: [ifs, hrdps]}) {
+    if (ifs == null && hrdps == null) return {caption: 'No complete model guidance'};
+    if (ifs == null || hrdps == null) {
+      return {amount: Math.round(ifs ?? hrdps), caption: `${ifs == null ? 'HRDPS' : 'IFS'} only`};
+    }
+    const [low, high] = [ifs, hrdps].sort((a, b) => a - b).map(Math.round);
+    return {amount: low === high ? low : `${low}–${high}`, caption: 'IFS + HRDPS · Model span'};
+  }
+
   function snowDays(point, start) {
-    const snow = timeSeries(point, 'snowfall');
-    return Array.from({length: 7}, (_, day) => {
-      const values = Array.from({length: 24}, (_, i) => snow.get(start + (day * 24 + i + 1) * hour));
-      return values.every(Number.isFinite) ? sum(values) : null;
-    });
+    const bins = timeSeries(point, 'snowfall');
+    return Array.from({length: 7}, (_, day) =>
+      snowTotal(bins, start + day * 24 * hour, start + (day + 1) * 24 * hour));
   }
 
   function inversion(source, anchor) {
@@ -93,7 +143,6 @@
     const validTime = pair => pair ? `Peak · ${time(pair.hour * hour)}` : null;
     const primary = forecast.pair;
     const signals = [['Observed', measured], ['IFS forecast peak', primary]];
-    html('inversion-brief', inversionBrief(signals));
     html('forecast-inversion', inversionBrief([...signals, ['HRDPS forecast peak', shortRange.pair]]));
     html('temperature-plot', temperaturePlot(measured, primary));
     html('inversion-comparison',
@@ -186,7 +235,7 @@
       : `${elevationText(interval.lower_m)}–${elevationText(interval.upper_m)} · sampled ${signs[interval.sampled_temperature_state]}`).join('<br>');
   }
 
-  function renderFreezing(source, observed, nelson, anchor) {
+  function renderFreezing(source, observed, anchor) {
     const data = fresh(source);
     const index = data?.times.indexOf(anchor) ?? -1;
     const current = index >= 0 ? data.crossings[index] : null;
@@ -198,14 +247,11 @@
       : index >= 0 && !diagnostics ? 'Lowest sample unavailable' : '';
     const surface = surfaceSummary(observed);
     const detail = [index >= 0 ? `Valid ${time(anchor)}` : '', coverage].filter(Boolean).join(' · ');
-    const surfaceTime = observed?.valid_from && (observed.valid_from === observed.valid_through
-      ? time(observed.valid_from) : `${time(observed.valid_from)}–${time(observed.valid_through)}`);
-    const profileStatus = freezingLine('Surface 0°C estimate', surface,
-      [observed?.coverage === 'partial' ? 'Partial' : '', surfaceTime].filter(Boolean).join(' · '))
-      + freezingLine('Atmospheric 0°C · GFS', state, detail);
-    html('profile', profile(current, {surface: observed?.features, nelson: temperatureReading(nelson), status: state}));
-    html('profile-valid', profileStatus);
-    html('forecast-freezing', profileStatus);
+    const atmospheric = `<span class="freezing-result"><strong>${state}</strong>
+      <small>${['GFS air at 0°C', detail].filter(Boolean).join(' · ')}</small></span>`;
+    html('profile', profile(current, {surface: observed?.features, status: state, bottom}));
+    html('profile-valid', atmospheric);
+    html('forecast-freezing', atmospheric + freezingLine('Surface 0°C estimate', surface));
     html('surface-detail', surfaceDetails(observed, surface));
 
     const next = !current && data?.times.find((at, i) => at > anchor && data.crossings[i] != null);
@@ -241,6 +287,69 @@
       `${heading}${valid}`);
   }
 
+  function renderTemperatureTrends(ifs, hrdps, nelson, stations, asOf) {
+    const sites = [
+      ['nelson', 'Nelson CS', nelson],
+      ['lodge', 'Lodge', stations?.lodge],
+      ['summit', 'Summit Top', stations?.summit],
+    ];
+    const first = Math.floor(asOf / hour) * hour;
+    const start = asOf - 2 * hour;
+    const end = asOf + 24 * hour;
+    const hours = Array.from({length: 25}, (_, i) => first + i * hour).filter(at => at >= asOf);
+    const panels = sites.map(([id, label, reading]) => {
+      const recorded = temperatureReading(reading);
+      const valid = Date.parse(recorded?.valid_at) / 1000;
+      const current = recorded?.status === 'fresh' && valid >= start && valid <= asOf
+        ? recorded.temperature_c : null;
+      const models = id === 'summit' ? [] : [ifs, hrdps].map(model => {
+        const series = timeSeries(model?.points[id], 'temperature_2m');
+        return hours.map(at => [at, series.get(at)]);
+      });
+      const measured = recorded ? `Measured ${temperature(recorded.temperature_c)} · ${time(recorded.valid_at)}
+        ${recorded.status === 'stale' ? ' · <b class="stale-label">Stale</b>' : ''}` : 'Measurement unavailable';
+      return {id, label, models, current, valid, measured};
+    });
+    const values = panels.filter(panel => panel.id !== 'summit')
+      .flatMap(({models, current}) => [current, ...models.flat().map(([, value]) => value)]).filter(Number.isFinite);
+    const bottom = Math.min(-5, Math.floor(Math.min(0, ...values) / 5) * 5);
+    const top = Math.max(5, Math.ceil(Math.max(0, ...values) / 5) * 5);
+    const x = at => 42 + (at - start) / (end - start) * 292;
+    const y = value => 70 - (value - bottom) / (top - bottom) * 60;
+
+    html('temperature-trends', panels.map(({id, label, models, current, valid, measured}) => {
+      const hasForecast = models.some(samples => samples.some(([, value]) => Number.isFinite(value)));
+      const paths = models.map((samples, model) => {
+        const points = samples.map(([at, value], index) => {
+          if (!Number.isFinite(value)) return '';
+          const command = Number.isFinite(samples[index - 1]?.[1]) ? 'L' : 'M';
+          return `${command}${x(at)},${y(value)}`;
+        }).join(' ');
+        const solo = samples.map(([at, value], index) => Number.isFinite(value)
+          && !Number.isFinite(samples[index - 1]?.[1]) && !Number.isFinite(samples[index + 1]?.[1])
+          ? `<circle cx="${x(at)}" cy="${y(value)}" r="2.5"/>` : '').join('');
+        return `<g class="trend-${model === 0 ? 'ifs' : 'hrdps'}"><path d="${points}"/>${solo}</g>`;
+      }).join('');
+      const status = id === 'summit' ? ' · Station only' : hasForecast ? '' : ' · Forecast unavailable';
+      return `<section class="trend-site"><h3>${label}</h3><p>${measured}${status}</p>
+        ${hasForecast || Number.isFinite(current) && id !== 'summit' ? `<svg class="plot trend-plot" viewBox="0 0 350 93"
+          role="img" aria-label="${label} · ${models.map((samples, model) => {
+            const finite = samples.map(([, value]) => value).filter(Number.isFinite);
+            return `${model === 0 ? 'IFS' : 'HRDPS'} ${finite.length
+              ? `${fmt(rounded(Math.min(...finite)))} to ${fmt(rounded(Math.max(...finite)))}` : 'unavailable'}`;
+          }).join(' · ')}">
+          ${[top, 0, bottom].map(value => `<path class="axis" d="M42 ${y(value)}H334"/>
+            <text class="sub" x="36" y="${y(value) + 4}" text-anchor="end">${value}°</text>`).join('')}
+          <path class="axis" d="M${x(asOf)} 10V70"/>
+          ${paths}
+          ${Number.isFinite(current) ? `<circle class="trend-observed" cx="${x(valid)}" cy="${y(current)}" r="3.5"/>` : ''}
+          <text class="sub" x="${x(asOf)}" y="87" text-anchor="middle">Now</text>
+          <text class="sub" x="334" y="87" text-anchor="end">${time(end)}</text>
+        </svg>` : ''}
+      </section>`;
+    }).join(''));
+  }
+
   function renderWeather(weather) {
     const sources = weather?.sources ?? {};
     const {ifs, hrdps, nelson_cs: nelson, freezing_profile: freezing,
@@ -253,31 +362,37 @@
       delta: rawPair.lodge.temperature_c - rawPair.nelson.temperature_c,
       validTime: `Valley ${time(rawPair.nelson.valid_at)} · Lodge ${time(rawPair.lodge.valid_at)}`,
     } : null;
-    const anchor = Math.floor(Date.parse(weather?.as_of) / (1000 * hour)) * hour;
-    const lodge = fresh(ifs)?.points.lodge;
+    const asOf = Date.parse(weather?.as_of) / 1000;
+    const anchor = Math.floor(asOf / hour) * hour;
+    const ifsData = fresh(ifs);
+    const lodge = ifsData?.points.lodge;
     const hrdpsData = fresh(hrdps);
     const shortPoint = hrdpsData?.points.lodge;
     const reading = nelson?.data ? {...nelson.data, status: nelson.status} : null;
     const temp = nextValue(lodge, 'temperature_2m', anchor);
     const shortTemp = nextValue(shortPoint, 'temperature_2m', anchor);
     const shortWind = nextValue(shortPoint, 'wind_speed_10m', anchor);
-    const snow = fresh(ifs)?.lodge_snowfall_windows;
-    const next = snow?.totals_cm;
+    const snow = ifsData?.lodge_snowfall_windows;
+    const windows = lodgeSnowWindows(asOf, lodge, shortPoint);
+    const overnight = windows[0];
+    const guidance = overnight ? snowGuidance(overnight) : {caption: 'Forecast unavailable'};
     const peak = snow?.max_rolling_24h;
     const daily = snowDays(lodge, snow?.start);
-    const chartDays = Array.from({length: 7}, (_, i) => `Day ${i + 1}`);
-    const chart = bars({snow: daily.map(value => value === null ? null : rounded(value))}, chartDays);
     const lodgeTemps = timeSeries(lodge, 'temperature_2m');
 
     html('reported-snow', snowNumbers([
-      ['Overnight', reported?.overnight], ['Last 24 h', reported?.['24h']], ['Snowpack depth', reported?.base_depth],
+      ['Overnight', reported?.overnight], ['Last 24 h', reported?.['24h']], ['Base depth', reported?.base_depth],
     ]));
-    html('forecast-snow', snowNumbers([['Next 24 h', next?.[24]], ['Next 48 h', next?.[48]]]));
+    html('forecast-snow', `<div class="snow-value">
+      <dt>${overnight?.start > overnight?.evening ? 'Remaining before lifts' : 'Evening to lift opening'}</dt>
+      <dd>${guidance.amount != null ? `${guidance.amount}<span> cm</span>`
+        : '<span class="snow-missing">Unavailable</span>'}</dd></div>`);
     html('report-meta', `${report?.data ? `Updated ${time(report.data.report_updated_at)} · ` : ''}
       <strong class="${report?.status === 'stale' ? 'stale-label' : ''}">${sourceStatus(report)}</strong>`);
-    text('forecast-model', 'ECMWF IFS HRES · Lodge');
-    text('forecast-meta', `${Number.isFinite(snow?.start) ? `From ${time(snow.start)} · ` : ''}${sourceStatus(ifs)}`);
-    text('outlook-model', 'IFS HRES · Lodge');
+    text('forecast-model', `${guidance.caption} · Lodge`);
+    text('forecast-meta', overnight ? (overnight.end > overnight.start
+      ? `${time(overnight.start)} – ${time(overnight.end)} · Nelson · Opening assumed`
+      : `No whole hours left · Opens ${time(overnight.end)} (assumed)`) : '');
     html('mountain-stations', [
       measuredStation('Nelson CS', reading, nelson, 'ECCC'),
       measuredStation('Lodge', stations?.lodge, mountain, 'Whitewater'),
@@ -293,23 +408,29 @@
         ['overnight', 'Overnight'], ['24h', 'Last 24 h'], ['48h', 'Last 48 h'], ['3d', 'Last 3 days'],
         ['7d', 'Last 7 days'], ['season', 'Season snowfall'], ['base_depth', 'Snowpack depth'],
       ].map(([key, label]) => box(label, units(reported?.[key], 'cm'))).join('')}</div>`);
-    html('powderchart', chart);
     const starts = daily.map((_, i) => snow?.start + i * 24 * hour);
-    html('dailystrip', sevenDayOutlook(daily.map(value => value === null ? null : Math.round(value)),
+    html('live-weekly', sevenDayOutlook(daily.map(value => value === null ? null : Math.round(value)),
       starts.map(start => lodgeTemps.has(start) && Number.isFinite(lodgeTemps.get(start)) ? rounded(lodgeTemps.get(start)) : null),
-      starts.map((start, i) => Number.isFinite(start) ? day(start) : chartDays[i])));
+      starts.map((start, i) => Number.isFinite(start) ? day(start) : `Day ${i + 1}`)));
     html('ifs-credit', ifs ? `${credit(ifs)} · Snow per 24 h block. Air temperature at block start.` : '');
     const short = hrdpsData?.lodge_snowfall_windows;
     const primaryStatus = sourceStatus(ifs);
     const shortStatus = sourceStatus(hrdps);
-    text('model-valid', `Air and wind valid ${Number.isFinite(anchor) ? time(anchor) : '—'} · Snow totals use complete hours`);
-    const atHour = (point, field) => timeSeries(point, field).get(anchor);
+    text('model-valid', 'Snowfall · matching full hours in Nelson time');
     html('model-comparison', comparisonRows([
       ['Source status', primaryStatus, shortStatus],
-      ['Air temperature', temperature(atHour(lodge, 'temperature_2m')), temperature(atHour(shortPoint, 'temperature_2m'))],
-      ['Wind', units(atHour(lodge, 'wind_speed_10m'), 'km/h'), units(atHour(shortPoint, 'wind_speed_10m'), 'km/h')],
-      ...[24, 48, 72].map(hours => [`Next ${hours} h snow`, units(next?.[hours], 'cm'), units(short?.totals_cm[hours], 'cm')]),
+      ...windows.map(window => {
+        const {label, start, end, totals} = window;
+        const singleModel = totals.filter(Number.isFinite).length === 1 ? ` · ${snowGuidance(window).caption}` : '';
+        return [
+          `${label}${singleModel}<small>${start < end ? `${time(start)} – ${time(end)}` : 'No whole hours left'}</small>`,
+          ...totals.map(value => value == null ? '—' : units(value, 'cm')),
+        ];
+      }),
     ]));
+    const modelCredits = [...new Set([ifs, hrdps].filter(Boolean).map(credit))].join(' · ');
+    html('model-coverage', `4 p.m.–9 a.m. before lifts (opening assumed). — means no complete total.
+      Model spread shows disagreement.${modelCredits ? ' · ' + modelCredits : ''}`);
     html('hrdps-summary', `<strong>Canadian HRDPS Continental · Short range</strong> · ${sourceStatus(hrdps)}
       ${shortPoint ? `<br>Lodge ${temperature(shortTemp.value)}${shortTemp.at ? ` · valid ${time(shortTemp.at)}` : ''}
       · Wind ${units(shortWind.value, 'km/h')}${shortWind.at && shortWind.at !== shortTemp.at ? ` · valid ${time(shortWind.at)}` : ''}
@@ -326,12 +447,11 @@
       <th scope="col">Wind</th><th scope="col">Snow per hour</th></tr></thead><tbody>${shortRows}</tbody></table>
       <p class="smallnote">${credit(hrdps)} · Snow ends at the listed hour.</p></details>` :
       `<p class="smallnote">Canadian HRDPS hourly forecast · ${sourceStatus(hrdps)}</p>`);
-    html('totals2', box('Next 7 days', units(daily.every(Number.isFinite) ? sum(daily) : null, 'cm')));
-    text('timing', peak ? `Peak forecast ${time(peak.start)} – ${time(peak.end)} · Complete-hour totals from ${time(snow.start)}`
+    text('timing', peak ? `IFS peak forecast ${time(peak.start)} – ${time(peak.end)} · Complete-hour totals from ${time(snow.start)}`
       : 'Forecast timing unavailable.');
-    html('powder-credit', ifs ? `${credit(ifs)} · ${sourceStatus(ifs)} · Adapted snowfall windows` : '');
     text('nordictemp', 'Unavailable');
-    renderFreezing(freezing, weather?.observed_freezing_elevation, reading, anchor);
+    renderFreezing(freezing, weather?.observed_freezing_elevation, anchor);
+    renderTemperatureTrends(ifsData, hrdpsData, reading, stations, asOf);
     renderLiveInversion(ifs, hrdps, anchor, measured);
   }
 

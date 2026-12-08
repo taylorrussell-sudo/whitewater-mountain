@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Mountain forecast verification](2026-12-07_0841_mountain-forecast-verification.md)
+[Whitewater Mountain v0.5.3 release candidate](2026-12-07_2103_v0-5-3-snowfall-outlook.md)

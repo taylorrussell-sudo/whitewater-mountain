@@ -53,6 +53,8 @@ The owner reports that production v0.5.1 is finalized and physically accepted. T
 
 v0.5.2 adds an estimate from cached air temperatures and clearer GFS coverage. The new surface estimate requires confirmation of Whitewater's station clock. [v0.5.2 review](review/v0.5.2/README.md)
 
+v0.5.3 is a proposed release. Overview puts the resort report beside the next before-lifts forecast. Forecast compares IFS and HRDPS on matched full hours and plots available Nelson and Lodge temperature guidance. [Window definitions and synthetic visual evidence](review/v0.5.3/README.md)
+
 ## Logic
 In the static dashboard’s six scenarios, simulated daily snow totals are distributed uniformly over hourly bins for illustrative rolling 24-hour forecast windows (starts 0–48 hours inclusive). Actual alerts use the last 24h; forecast alerts use the maximum 24h total ending within 72h. Values are illustrative, not a calibrated forecast. Real data needs hourly timing, model provenance and validation. Alert levels: 0–4, 5–9, 10–14, 15–24, 25–39, 40+ cm. A qualitative powder interpretation is scenario-defined rather than a numerical scientific score. No safety rating is computed from powder conditions.
 

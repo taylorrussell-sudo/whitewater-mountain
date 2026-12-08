@@ -147,7 +147,7 @@ class LiveDashboardTest(unittest.TestCase):
         self.initial_weather[0].continue_()
         expect(page.locator("#live-summary-compact")).not_to_have_text("Loading weather…")
         expect(page.locator("#metrics")).not_to_have_attribute("aria-busy", "true")
-        expect(page.locator("#metrics dd")).to_have_count(5)
+        expect(page.locator("#metrics dd")).to_have_count(4)
         expect(page.locator("#refresh-button")).to_be_enabled()
 
     def test_live_sources_layout_and_multiple_crossings(self):
@@ -156,7 +156,7 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#scenario")).to_be_hidden()
         expect(page.locator("#forecast-reference")).to_contain_text("-6.1°C")
         expect(page.locator("#reported-snow dd")).to_have_text(["Unavailable"] * 3)
-        expect(page.locator("#forecast-snow dd")).to_have_text(["0 cm", "16 cm"])
+        expect(page.locator("#forecast-snow dd")).to_have_text("0–4 cm")
         expect(page.locator("#dangerDetail .danger")).to_have_count(0)
         expect(page.locator("#hrdps-summary")).to_contain_text("Next 24 h snow 6 cm")
         expect(page.locator("#powdercards .pred strong")).to_have_text("21.6 cm")
@@ -169,7 +169,7 @@ class LiveDashboardTest(unittest.TestCase):
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
         page.locator('[data-tab="forecast"]').click()
         expect(page.locator("#model-comparison tr:nth-last-child(-n+3) td:nth-child(2)")).to_have_text(["0 cm", "16.2 cm", "21.6 cm"])
-        expect(page.locator("#model-comparison tr").nth(3).locator("td")).to_have_text(["0 cm", "6 cm"])
+        expect(page.locator("#model-comparison tr").filter(has_text="Next 24 h").locator("td")).to_have_text(["0 cm", "6 cm"])
         page.get_by_role("button", name="Hourly guidance").click()
         page.locator("#hrdps-hourly summary").click()
         expect(page.locator("#hrdps-hourly tbody tr")).to_have_count(45)
@@ -192,6 +192,101 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#live-sources")).to_contain_text("Unavailable · collection disabled")
         page.locator("#theme").select_option("light")
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
+
+    def test_snow_windows_match_bins_without_using_report_cutoff(self):
+        self.start(resort=True)
+        page = self.page
+        base = page.request.get(self.origin + "/v1/weather").json()
+        weather = base
+        page.route("**/v1/weather", lambda route: route.fulfill(json=weather))
+        for as_of, amount, expected_start in (
+            ("2026-11-27T01:00:00Z", "15–30 cm", "Nov 26, 6:00"),
+            ("2026-11-27T01:30:00Z", "14–28 cm", "Nov 26, 7:00"),
+            ("2026-11-27T15:30:00Z", "Unavailable", "No whole hours left"),
+            ("2026-11-27T16:00:00Z", "17–34 cm", "Nov 27, 4:00"),
+            ("2025-03-09T00:00:00Z", "16–32 cm", "Mar 8, 4:00"),
+            ("2025-11-01T23:00:00Z", "18–36 cm", "Nov 1, 4:00"),
+            ("2026-03-08T00:00:00Z", "16–32 cm", "Mar 7, 4:00"),
+            ("2026-11-01T23:00:00Z", "17–34 cm", "Nov 1, 4:00"),
+        ):
+            with self.subTest(as_of=as_of):
+                weather = self.snow_fixture(base, as_of)
+                page.reload()
+                expect(page.locator("#forecast-snow dd")).to_have_text(amount)
+                expect(page.locator("#forecast-meta")).to_contain_text(expected_start)
+                expect(page.locator("#reported-snow dd")).to_have_text(["17 cm", "22 cm", "65 cm"])
+
+    @staticmethod
+    def snow_fixture(base, as_of):
+        weather = deepcopy(base)
+        weather["as_of"] = as_of
+        anchor = int(datetime.fromisoformat(as_of).timestamp()) // 3600 * 3600
+        for key, cm in (("ifs", 1), ("hrdps", 2)):
+            point = weather["sources"][key]["data"]["points"]["lodge"]
+            point["times"] = [anchor + i * 3600 for i in range(75)]
+            point["values"]["snowfall"] = [cm] * 75
+        return weather
+
+    def test_snow_windows_require_each_hour_and_name_single_models(self):
+        self.start(resort=True)
+        page = self.page
+        base = page.request.get(self.origin + "/v1/weather").json()
+        weather = self.snow_fixture(base, "2026-11-27T02:30:00Z")
+        page.route("**/v1/weather", lambda route: route.fulfill(json=weather))
+        sources = weather["sources"]
+        ifs = sources["ifs"]["data"]["points"]["lodge"]
+        hrdps = sources["hrdps"]["data"]["points"]["lodge"]
+        # An interior null and a missing timestamp are both incomplete.
+        ifs["values"]["snowfall"][4] = None
+        page.reload()
+        expect(page.locator("#forecast-snow dd")).to_have_text("26 cm")
+        expect(page.locator("#forecast-model")).to_contain_text("HRDPS only")
+        page.locator('[data-tab="forecast"]').click()
+        overnight = page.locator("#model-comparison tr").filter(has_text="Before lifts")
+        expect(overnight.locator("td")).to_have_text(["—", "26 cm"])
+        expect(overnight).to_contain_text("HRDPS only")
+
+        hrdps["times"].pop(4)
+        for values in hrdps["values"].values():
+            values.pop(4)
+        page.reload()
+        expect(page.locator("#forecast-snow dd")).to_have_text("Unavailable")
+
+        # Exact boundary: the bin ending at the cutoff is already elapsed.
+        weather = self.snow_fixture(base, "2026-11-27T03:00:00Z")
+        weather["sources"]["hrdps"]["status"] = "stale"
+        ifs = weather["sources"]["ifs"]["data"]["points"]["lodge"]
+        ifs["values"]["snowfall"][0] = 99
+        weather["sources"]["whitewater"]["status"] = "stale"
+        page.reload()
+        expect(page.locator("#forecast-snow dd")).to_have_text("13 cm")
+        expect(page.locator("#forecast-model")).to_contain_text("IFS only")
+        expect(page.locator("#report-meta")).to_contain_text("Stale")
+        expect(page.locator("#reported-snow dd")).to_have_text(["Unavailable"] * 3)
+
+        # Missing the bin ending at opening invalidates the whole window.
+        ifs["values"]["snowfall"][13] = None
+        page.reload()
+        expect(page.locator("#forecast-snow dd")).to_have_text("Unavailable")
+
+    def test_temperature_trends_keep_measurements_separate_and_show_gaps(self):
+        self.start(resort=True)
+        page = self.page
+        weather = page.request.get(self.origin + "/v1/weather").json()
+        page.route("**/v1/weather", lambda route: route.fulfill(json=weather))
+        values = weather["sources"]["ifs"]["data"]["points"]["lodge"]["values"]
+        values["temperature_2m"][2] = None
+        page.reload()
+        page.locator('[data-tab="forecast"]').click()
+        trends = page.locator("#temperature-trends")
+        lodge = trends.locator(".trend-site").filter(has=page.get_by_role("heading", name="Lodge", exact=True))
+        expect(lodge.locator(".trend-ifs path")).to_have_attribute("d", re.compile(r"M.*M"))
+        expect(lodge.locator(".trend-observed")).to_have_count(1)
+        expect(lodge.locator(".trend-hrdps path")).to_have_attribute("d", re.compile(r"M"))
+        summit = trends.locator(".trend-site").filter(has_text="Summit Top")
+        expect(summit).to_contain_text("Measured")
+        expect(summit.locator("svg")).to_have_count(0)
+        expect(page.locator("#forecast-freezing")).to_contain_text("Awaiting station clock confirmation")
 
     def test_all_primary_tabs_fit_embedded_wall_with_extreme_data_and_refresh_results(self):
         self.start(resort=True, clock_confirmed=True)
@@ -220,8 +315,10 @@ class LiveDashboardTest(unittest.TestCase):
                     ifs = weather["sources"]["ifs"]
                     ifs["last_error"] = "long_source_message_" * 60
                     forecast = ifs["data"]["lodge_snowfall_windows"]
-                    forecast["totals_cm"].update({"24": 68.2, "48": 121.4, "72": 160})
-                    forecast["max_rolling_24h"]["cm"] = 75.5
+                    for key, snow_per_hour in (("ifs", 5.5), ("hrdps", 6.5)):
+                        snow = weather["sources"][key]["data"]["points"]["lodge"]["values"]["snowfall"]
+                        snow[:] = [snow_per_hour] * len(snow)
+                    forecast["max_rolling_24h"]["cm"] = 132
                     weather["sources"]["freezing_profile"]["data"]["crossings"][0] = [
                         {"lower_m": elevation, "upper_m": elevation} for elevation in range(500, 2500, 100)]
                     refresh = {"state": "complete", "retry_in": 0, "outcomes": dict.fromkeys(
@@ -312,6 +409,12 @@ class LiveDashboardTest(unittest.TestCase):
                       const lodge = plot.querySelector('[data-elevation="1630"]');
                       return Math.abs(line.getBBox().y - Number(lodge.getAttribute('cy'))) < .001;
                     }"""))
+        source["data"]["crossings"] = [None]
+        source["data"]["hourly_coverage"] = [{"state": "unavailable"}]
+        page.reload()
+        expect(page.locator("#profile .freeze-state")).to_have_text("Forecast unavailable")
+        expect(page.locator("#profile .gfs-floor")).to_have_count(0)
+
         source["status"] = "stale"
         source["data"]["crossings"] = [[{"lower_m": 1630, "upper_m": 1630}]]
         page.reload()
@@ -322,10 +425,11 @@ class LiveDashboardTest(unittest.TestCase):
     def test_surface_estimate_stale_readings_and_official_links(self):
         self.start(resort=True, clock_confirmed=True)
         page = self.page
-        expect(page.locator("#profile-valid")).to_contain_text("Surface 0°C estimate · 2 levels or intervals")
+        expect(page.locator("#forecast-freezing")).to_contain_text("Surface 0°C estimate · 2 levels or intervals")
         expect(page.locator("#profile-valid")).to_contain_text("Lowest sample 1,200 m")
         expect(page.locator("#profile .surface-mark")).to_have_count(2)
-        expect(page.locator("#profile svg")).to_have_attribute("aria-label", re.compile(r"Nelson CS.*-6\.1°C"))
+        expect(page.locator("#profile svg")).to_have_attribute("aria-label", re.compile(r"lowest usable GFS sample at 1,200 m"))
+        expect(page.locator("#profile .gfs-floor")).to_have_count(1)
         expect(page.locator("#mountain-stations")).to_contain_text("Nelson CS")
         overview_detail = page.get_by_role("button", name="Freezing details")
         overview_detail.click()
@@ -348,13 +452,14 @@ class LiveDashboardTest(unittest.TestCase):
 
         self.now += 2 * 3600 + 1
         page.reload()
-        expect(page.locator("#profile-valid")).to_contain_text("Insufficient station coverage")
+        expect(page.locator("#forecast-freezing")).to_contain_text("Insufficient station coverage")
         expect(page.locator("#profile-valid")).to_contain_text("Forecast unavailable")
         expect(page.locator("#profile .surface-mark")).to_have_count(0)
         for station in page.locator(".station-reading").all():
             expect(station.locator(".stale-label")).to_have_text("Stale")
             expect(station).to_contain_text("Nov 26")
-        expect(page.locator("#profile .station-stale")).to_contain_text("-6.1°C stale")
+        expect(page.locator("#temperature-trends .trend-observed")).to_have_count(0)
+        expect(page.locator("#temperature-trends .stale-label")).to_have_count(3)
 
     def test_camera_selection_enlarge_refresh_and_stale_still(self):
         self.start()
@@ -487,7 +592,7 @@ class LiveDashboardTest(unittest.TestCase):
         observed = page.locator("#inversion-comparison .observed")
         expect(observed).to_contain_text("+5.6°C · Notable")
         expect(observed).to_contain_text("Valley Nov 26")
-        expect(page.locator("#inversion-brief")).to_contain_text("+5.6°C · Notable")
+        expect(page.locator("#forecast-inversion")).to_contain_text("+5.6°C · Notable")
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
 
         page.locator('[data-tab="forecast"]').click()
@@ -512,7 +617,7 @@ class LiveDashboardTest(unittest.TestCase):
         expect(report).to_contain_text("Stale")
         page.locator('[data-tab="overview"]').click()
         expect(observed).to_contain_text("Unavailable")
-        expect(page.locator("#inversion-brief .brief-row").first).to_contain_text("Unavailable")
+        expect(page.locator("#forecast-inversion .brief-row").first).to_contain_text("Unavailable")
         expect(page.locator("#reported-snow dd")).to_have_text(["Unavailable"] * 3)
         expect(page.locator("#report-meta")).to_contain_text("Updated Nov 26")
         expect(page.locator("#report-meta")).to_contain_text("Stale")
