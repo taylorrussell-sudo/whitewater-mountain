@@ -39,3 +39,19 @@ These are local encrypted fixture timings under concurrent development workload.
 ```sh
 python -B -m analysis.archive_expansion.restic_growth --restic /path/to/restic --near-mib 480
 ```
+
+## Development acceptance
+
+| Check | Result |
+| --- | --- |
+| Chromium dashboard, framing and webcam regressions | 46 passed |
+| Mountain service and production archive tests | 60 passed, 2 optional environment-specific drills skipped |
+| Pi archive adapter and upgrade utility tests with isolated Restic | 44 passed |
+| PR #33 expansion regressions with isolated Restic | 19 passed |
+| Offline forecast verification and research regressions | 31 passed |
+| Proof-of-concept regression suite | 16 passed |
+| Rendered v2 writer unit and shell examples | User-mode systemd verification and Bash syntax passed |
+
+The tests cover malformed and incompatible envelopes, strict pressure-array retention, queue saturation and loss, writer restart, held SQLite WAL readers, disk and capacity pauses, both sides of database publication, post-cutover preservation, corrupted snapshot contents, exact mixed System recovery and failed verification with an intact prior receipt. The x86-64 container could not start system-wide unit verification because its service-manager directory is read-only. The user-mode unit check, isolated script and archive tests and simulated service transitions cover development only. ARM64 resource, root cross-UID, installed-host and production encrypted recovery gates remain independently reviewable. [ARM64 checklist and activation gates](../../deploy/pi/forecast-archive-v2.md)
+
+The restic-growth experiment counts physical encrypted repository file bytes independently of logical snapshot inputs. [Backup growth and segmentation recommendation](backup-storage.md)
