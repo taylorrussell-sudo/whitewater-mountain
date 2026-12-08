@@ -1,5 +1,9 @@
 # Changelog
 
+## Regional snowpack and forecast intelligence research · 2026-12-08
+
+- Qualify Redfish Creek depth and SWE for offline climatology and prior-season comparisons. Add matched snowfall amount/phase diagnostics, native HRDPS and WEonG evidence, an archive coverage assessment and future dashboard recommendations. [Research](research/regional-snowpack-forecast-intelligence/README.md)
+
 ## v0.5.3 release candidate · 2026-12-08
 
 - Put Whitewater's reported overnight snow, last 24 hours and base depth alongside a separate Lodge forecast through the next assumed 9 a.m. opening. Use complete future hours from 4 p.m. onward in Nelson civil time.
