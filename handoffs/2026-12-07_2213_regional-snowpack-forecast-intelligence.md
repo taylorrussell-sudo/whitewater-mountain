@@ -1,6 +1,6 @@
 # Regional snowpack and forecast intelligence
 
-Completion timestamp **2026-12-07T22:13:08-07:00** (America/Vancouver). Repository **taylorrussell-sudo/whitewater-mountain**, branch **research/regional-snowpack-forecast-intelligence**, base **04f1b68b1f3c36e91571a2a0674195e0703ea527**. The branch tip is the completion revision. Pull request link pending.
+Completion timestamp **2026-12-07T22:13:08-07:00** (America/Vancouver). Repository **taylorrussell-sudo/whitewater-mountain**, branch **research/regional-snowpack-forecast-intelligence**, base **04f1b68b1f3c36e91571a2a0674195e0703ea527**. Research commit **9835e84efb526aa8a834974ac17fc092ebacca5b**. [Draft PR #32](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/32)
 
 ## Status
 
