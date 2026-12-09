@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Monthly archive production qualification](2026-12-09_0723_archive-production-qualification.md)
+[Offline regional snowpack prototype](2026-12-09_0743_offline-regional-snowpack.md)
