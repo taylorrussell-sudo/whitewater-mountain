@@ -131,7 +131,7 @@ def anchor(text, pattern, label):
     return matches[0]
 
 
-def patch_script(original, layout, pin, commit, seconds):
+def patch_script(original, layout, pin, commit, seconds, *, expanded=False):
     text = original.decode("utf-8")
     need("\r" not in text and "\0" not in text, "Unsupported backup script encoding.")
     anchor(text, r"^set -Eeuo pipefail\numask 077$", "shell options")
@@ -159,6 +159,7 @@ def patch_script(original, layout, pin, commit, seconds):
     # The normal category path and credentials retain the caller's cwd and
     # environment. Load the pinned callout before publishing the configuration.
     launch = "@ARCHIVE_LAUNCH@"
+    schema_flag = " --schema 2" if expanded else ""
     block = f'''    if [[ "$category" == {TAG} ]]; then
       (
         cd "$STAGE"
@@ -172,7 +173,7 @@ def patch_script(original, layout, pin, commit, seconds):
            [[ -r {quote(pin / "mountain_service/archive_system.py")} ]] &&
            ( cd {quote(pin)} &&
              /usr/bin/timeout --kill-after=2s 15s /usr/bin/python3 -EsB -m mountain_service.archive_install record \\
-               "$STAGE/.mountain-archive" --commit {commit} \\
+               "$STAGE/.mountain-archive" --commit {commit}{schema_flag} \\
                --writer {quote(layout.writer)} --opt-in {quote(layout.dropin)} \\
                --system-job {quote(layout.script)} "${{archive_flags[@]}}" ) &&
            [[ ! -e "$STAGE/$category/mountain-archive" && ! -L "$STAGE/$category/mountain-archive" ]]

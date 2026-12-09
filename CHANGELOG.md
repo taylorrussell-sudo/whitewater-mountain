@@ -1,5 +1,12 @@
 # Changelog
 
+## Forecast archive v2 development candidate · 2026-12-08
+
+- Retain original validated GFS pressure arrays and four additional IFS/HRDPS fields with separate default-off controls and the existing provider budgets.
+- Add a dual-format writer and readers, version-stamped migration preserving historical rows, exact System pin verification and data-preserving interruption recovery.
+- Enforce four sequential encrypted recovery gates and check usable model, site and variable coverage in the restored snapshot before accepting expansion.
+- Compare actual encrypted Restic storage growth and benchmark full near-capacity semantic recovery on synthetic archives. Keep dashboard acceptance, archive cutover and production recovery separate. [Development evidence](research/forecast-archive-expansion/production.md)
+
 ## Forecast archive expansion prototype · 2026-12-08
 
 - Exercise lossless GFS profile retention, optional IFS/HRDPS variables, version-gated SQLite copies and local encrypted recovery using synthetic fixtures. Document capacity and separate activation gates. [Offline prototype](research/forecast-archive-expansion/README.md)

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -32,14 +33,23 @@ def checksum(path, deadline):
     return digest.hexdigest()
 
 
-def contents(db, deadline):
+def contents(db, deadline, version):
     db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
-    return {"archive_uuid": archive.validate(db, full=True), "application_id": archive.APP_ID,
-            "schema_version": archive.VERSION, "source_watermarks": archive.watermarks(db)}
+    return {"archive_uuid": archive.validate(db, full=True, versions=(version,)), "application_id": archive.APP_ID,
+            "schema_version": version, "source_watermarks": archive.watermarks(db)}
 
 
-def snapshot(source, directory, timeout=COPY_TIMEOUT):
+def format_gate(version, runtime_commit):
+    if version == archive.VERSION and runtime_commit is None:
+        return {}
+    if version == archive.EXPANDED_VERSION and re.fullmatch(r"[0-9a-f]{40}", runtime_commit or ""):
+        return {"runtime_commit": runtime_commit}
+    raise ValueError("Backup schema requires the matching runtime pin")
+
+
+def snapshot(source, directory, timeout=COPY_TIMEOUT, *, version=archive.VERSION, runtime_commit=None):
     deadline = time.monotonic() + timeout
+    pin = format_gate(version, runtime_commit)
     archive.check_files(source)
     archive.private(directory, directory=True)
     if shutil.disk_usage(directory).free < archive.size(source) + archive.FREE_FLOOR:
@@ -51,12 +61,13 @@ def snapshot(source, directory, timeout=COPY_TIMEOUT):
     path = directory / DATABASE
     path.touch(mode=0o600, exist_ok=False)
     with archive.connect(source) as src, closing(sqlite3.connect(path, timeout=0.25)) as dst:
-        archive.validate(src)
+        archive.validate(src, versions=(version,))
         src.backup(dst, pages=128, progress=progress, sleep=0.025)
         captured_at = store.iso(time.time())
         if dst.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
             raise ValueError("Could not seal the archive snapshot")
-        manifest = contents(dst, deadline)
+        manifest = contents(dst, deadline, version)
+        manifest.update(pin)
     store.require_no_sidecars(path)
     archive.private(path)
     with path.open("rb") as file:
@@ -66,8 +77,10 @@ def snapshot(source, directory, timeout=COPY_TIMEOUT):
     return manifest
 
 
-def verify(directory, *, owner=None, group=None, expected=None, timeout=COPY_TIMEOUT):
+def verify(directory, *, owner=None, group=None, expected=None, timeout=COPY_TIMEOUT,
+           version=archive.VERSION, runtime_commit=None):
     deadline = time.monotonic() + timeout
+    pin = format_gate(version, runtime_commit)
     path = directory / DATABASE
     file = directory / MANIFEST
     archive.private(directory, directory=True, owner=owner, group=group)
@@ -84,7 +97,7 @@ def verify(directory, *, owner=None, group=None, expected=None, timeout=COPY_TIM
     with archive.connect(path) as db:
         if db.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
             raise ValueError("Expected a standalone archive snapshot")
-        metadata = contents(db, deadline)
-    if any(manifest.get(key) != value for key, value in metadata.items()):
+        metadata = {**contents(db, deadline, version), **pin}
+    if {key: value for key, value in manifest.items() if key not in ("captured_at", "sha256")} != metadata:
         raise ValueError("Forecast archive manifest identity or watermarks mismatch")
     return manifest

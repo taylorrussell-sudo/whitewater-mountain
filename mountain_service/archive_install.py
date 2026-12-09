@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import __version__, archive, store
+from .archive_writer import expanded_compatibility
 
 BUNDLE = "mountain-archive"
 RECORD = "installation.json"
@@ -29,18 +30,22 @@ def fingerprint(path):
             "mode": mode, "uid": info.st_uid, "gid": info.st_gid}
 
 
-def runtime(commit):
+def runtime(commit, version=archive.VERSION):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Use the reviewed full pinned runtime commit")
-    return {"commit": commit, "path": str(RUNTIME_ROOT / commit), "version": __version__,
-            "schema_version": archive.VERSION, "application_id": archive.APP_ID,
+    common = {"commit": commit, "path": str(RUNTIME_ROOT / commit), "version": __version__}
+    if version == archive.EXPANDED_VERSION:
+        return {**common, **expanded_compatibility()}
+    if version != archive.VERSION:
+        raise ValueError("Unknown installation record schema")
+    return {**common, "schema_version": version, "application_id": archive.APP_ID,
             "handoff_contract": archive.HANDOFF_CONTRACT}
 
 
-def record(directory, commit, writer, opt_in, system_job, writer_at_boot):
+def record(directory, commit, writer, opt_in, system_job, writer_at_boot, *, version=archive.VERSION):
     """Create one configuration set under the existing fresh System stage."""
     archive.private(directory.parent, directory=True)
-    pin = runtime(commit)
+    pin = runtime(commit, version)
     if os.path.lexists(directory):
         raise FileExistsError(directory)
     with TemporaryDirectory(prefix='.archive-config-', dir=directory.parent) as scratch:
@@ -63,7 +68,7 @@ def record(directory, commit, writer, opt_in, system_job, writer_at_boot):
                     os.chown(target, -1, metadata["gid"])
                 target.chmod(metadata["mode"])
             entries[key] = {"installed_path": str(source), "file": metadata}
-        evidence = {"format": 1, "runtime": pin, "writer_at_boot": writer_at_boot, "files": entries}
+        evidence = {"format": version, "runtime": pin, "writer_at_boot": writer_at_boot, "files": entries}
         archive.atomic_json(staged / RECORD, evidence)
         verify(staged)
         os.rename(staged, directory)
@@ -76,7 +81,8 @@ def verify(directory):
     if archive.private(directory / RECORD).st_size > 16 * 1024:
         raise ValueError("Oversized archive installation record")
     evidence = json.loads((directory / RECORD).read_text())
-    if (evidence["format"] != 1 or evidence["runtime"] != runtime(evidence["runtime"]["commit"])
+    if (type(evidence["format"]) is not int
+            or evidence["runtime"] != runtime(evidence["runtime"]["commit"], evidence["format"])
             or type(evidence["writer_at_boot"]) is not bool or set(evidence["files"]) != set(FILES)):
         raise ValueError("Archive installation record is incompatible with this runtime")
     expected = {RECORD}
@@ -93,8 +99,14 @@ def verify(directory):
     if {path.name for path in directory.iterdir()} != expected:
         raise ValueError("Unexpected archive configuration contents")
     working_directory = "WorkingDirectory=" + evidence["runtime"]["path"]
-    if working_directory not in (directory / FILES["writer"]).read_text().splitlines():
+    unit = (directory / FILES["writer"]).read_text().splitlines()
+    if [line for line in unit if line.startswith("WorkingDirectory=")] != [working_directory]:
         raise ValueError("Writer unit and backup runtime are pinned to different paths")
+    if evidence["format"] == archive.EXPANDED_VERSION:
+        commit = evidence["runtime"]["commit"]
+        command = [line for line in unit if line.startswith("ExecStart=")]
+        if len(command) != 1 or not command[0].endswith(f" --schema 2 --runtime-commit {commit}"):
+            raise ValueError("Writer command and System backup use different runtime contracts")
     return evidence
 
 
@@ -108,12 +120,13 @@ def main():
     stage.add_argument("--opt-in", required=True, type=Path)
     stage.add_argument("--system-job", required=True, type=Path)
     stage.add_argument("--writer-at-boot", action="store_true")
+    stage.add_argument("--schema", type=int, choices=archive.READ_VERSIONS, default=archive.VERSION)
     commands.add_parser("verify").add_argument("directory", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     try:
         if args.action == "record":
-            record(args.directory, args.commit, args.writer, args.opt_in, args.system_job, args.writer_at_boot)
+            record(args.directory, args.commit, args.writer, args.opt_in, args.system_job, args.writer_at_boot, version=args.schema)
         else:
             print(store.encode(verify(args.directory)))
     except (OSError, ValueError, KeyError, TypeError):

@@ -14,17 +14,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import store
-from .sources import ARCHIVE_FORECASTS
+from .sources import ARCHIVE_FORECASTS, FREEZING
 
 APP_ID = 0x574D4641  # WMFA
 VERSION = 1
-HANDOFF_CONTRACT = 1
+HANDOFF_CONTRACT = 1  # Historical sender used with both writer pins.
+EXPANDED_VERSION = 2
+READ_VERSIONS = (VERSION, EXPANDED_VERSION)
 BUDGET = 512 * 1024**2
 FREE_FLOOR = 256 * 1024**2
 WAL_RESERVE = 1024**2   # Headroom for a single bounded transaction.
 PAGE_SIZE = 4096
 MAX_ENVELOPE = 64 * 1024
-SOURCES = {source.key: source for source in ARCHIVE_FORECASTS}
+POINT_SOURCES = {source.key: source for source in ARCHIVE_FORECASTS}
+SOURCES = {**POINT_SOURCES, FREEZING.key: FREEZING}
 SCHEMA = """
 CREATE TABLE archive_identity (uuid TEXT PRIMARY KEY NOT NULL);
 CREATE TABLE revision (
@@ -89,9 +92,13 @@ def atomic_json(path, value, *, durable=True):
             sync_directory(path.parent)
 
 
-def validate(db, *, full=False):
+def schema_version(db):
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def validate(db, *, full=False, versions=(VERSION,)):
     if (db.execute("PRAGMA application_id").fetchone()[0] != APP_ID
-            or db.execute("PRAGMA user_version").fetchone()[0] != VERSION
+            or schema_version(db) not in versions
             or db.execute("PRAGMA page_size").fetchone()[0] != PAGE_SIZE):
         raise ValueError("Unexpected forecast archive identity, schema version or page size")
     # Compare SQLite's stored definitions. No automatic schema upgrades or repairs.
@@ -118,8 +125,12 @@ def connect(path, *, write=False, timeout=0.25):
         yield db
 
 
-def prepare(path):
+def prepare(path, *, version=VERSION):
     private(path.parent, directory=True)
+    if version != VERSION:
+        # Expanded writers require a migrated archive. A missing DB is an error.
+        check_files(path)
+        return
     if not os.path.lexists(path):
         store.require_no_sidecars(path)
         with TemporaryDirectory(dir=path.parent) as scratch:
@@ -151,8 +162,8 @@ def size(path):
     return bytes_at(path) + wal_size(path)
 
 
-def configure_writer(db):
-    validate(db)
+def configure_writer(db, *, version=VERSION):
+    validate(db, versions=(version,))
     if db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
         raise ValueError("Forecast archive requires WAL mode")
     db.execute("PRAGMA synchronous=FULL")
@@ -176,33 +187,51 @@ def envelope(source, request, data, retrieved_us):
     }).encode()
 
 
-def record(db, path, message, *, budget=BUDGET, free_floor=FREE_FLOOR, clock=time.time_ns):
-    try:
-        if len(message) > MAX_ENVELOPE:
-            raise ValueError("Oversized archive envelope")
-        capture = json.loads(message)
-        source = SOURCES[capture["source"]]
-        retrieved = capture["retrieved_us"]
-        if (type(retrieved) is not int or retrieved <= 0 or capture["revision"]["source"] != source.key
-                or capture["revision"]["contract"] != HANDOFF_CONTRACT):
-            raise ValueError("Invalid capture identity or timestamp")
-        canonical = store.encode(capture["revision"]).encode()
-    except (KeyError, TypeError, ValueError, RecursionError) as exc:
-        raise InvalidEnvelope("Invalid archive envelope") from exc
-    digest = hashlib.sha256(canonical).hexdigest()
-    compressed = zlib.compress(canonical, level=1)
-
+def require_capacity(db, path, *, budget, free_floor, version):
     if shutil.disk_usage(path.parent).free < free_floor + WAL_RESERVE:
         raise Paused("low_disk")
     if wal_size(path) >= WAL_RESERVE or size(path) + WAL_RESERVE > budget:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         if size(path) + WAL_RESERVE > budget:
             raise Paused("capacity")
+        if version == EXPANDED_VERSION and wal_size(path) >= WAL_RESERVE:
+            raise Paused("wal_reader_held")
     # SQLite enforces a separate main-file bound. Each transaction writes one
     # bounded payload and two indexes, leaving WAL_RESERVE for dirty pages.
     max_pages = (budget - WAL_RESERVE) // PAGE_SIZE
     if db.execute(f"PRAGMA max_page_count={max_pages}").fetchone()[0] > max_pages:
         raise Paused("capacity")
+
+
+def record(db, path, message, *, budget=BUDGET, free_floor=FREE_FLOOR, clock=time.time_ns,
+           version=VERSION):
+    if schema_version(db) != version:
+        raise Paused("incompatible_schema")
+    try:
+        if version == EXPANDED_VERSION:
+            from . import archive_format
+            capture = archive_format.unpack(message)
+            source = SOURCES[capture["source"]]
+        elif version == VERSION:
+            if len(message) > MAX_ENVELOPE:
+                raise ValueError("Oversized archive envelope")
+            capture = json.loads(message)
+            source = POINT_SOURCES[capture["source"]]
+            retrieved = capture["retrieved_us"]
+            if (type(retrieved) is not int or retrieved <= 0
+                    or capture["revision"]["source"] != source.key
+                    or capture["revision"]["contract"] != HANDOFF_CONTRACT):
+                raise ValueError("Invalid capture identity or timestamp")
+        else:
+            raise ValueError("Unsupported writer version")
+        retrieved = capture["retrieved_us"]
+        canonical = store.encode(capture["revision"]).encode()
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, RecursionError, zlib.error) as exc:
+        raise InvalidEnvelope("Invalid archive envelope") from exc
+    digest = hashlib.sha256(canonical).hexdigest()
+    compressed = zlib.compress(canonical, level=1)
+
+    require_capacity(db, path, budget=budget, free_floor=free_floor, version=version)
     with db:
         db.execute("BEGIN IMMEDIATE")
         previous = db.execute("SELECT MAX(retrieved_us) FROM sighting WHERE source = ?", (source.key,)).fetchone()[0]
@@ -233,22 +262,42 @@ def watermarks(db):
             """)}
 
 
-def as_of(path, source, cutoff_us):
+def decode_revision(digest, payload, version):
+    from . import archive_format
+    try:
+        canonical = archive_format.decode_zlib(payload)
+        if hashlib.sha256(canonical).hexdigest() != digest:
+            raise ValueError("Forecast revision checksum mismatch")
+        revision = archive_format.parse(canonical)
+        supported = (HANDOFF_CONTRACT,) if version == VERSION else (HANDOFF_CONTRACT, archive_format.CONTRACT)
+        if type(revision.get("contract")) is not int or revision["contract"] not in supported:
+            raise ValueError("Revision contract is incompatible with the database version")
+        return revision
+    except (zlib.error, RecursionError) as exc:
+        raise ValueError("Invalid forecast revision compression or JSON") from exc
+
+
+def as_of(path, source, cutoff_us, *, owner=None):
     """Return the response available by cutoff, even if its coverage is partial."""
-    check_files(path)
-    with connect(path) as db:
-        validate(db)
+    check_files(path, owner)
+    with connect(path) as db, db:
+        db.execute("BEGIN")
+        version = schema_version(db)
+        validate(db, versions=READ_VERSIONS)
         row = db.execute("""
             SELECT s.retrieved_us, s.ingested_us, r.hash, r.payload
             FROM sighting s JOIN revision r ON r.hash = s.revision_hash
             WHERE s.source = ? AND s.retrieved_us <= ?
             ORDER BY s.retrieved_us DESC, s.id DESC LIMIT 1
         """, (source, cutoff_us)).fetchone()
-    if row is None:
-        return None
-    retrieved, ingested, digest, payload = row
-    canonical = zlib.decompress(payload)
-    if hashlib.sha256(canonical).hexdigest() != digest:
-        raise ValueError("Forecast revision checksum mismatch")
-    return {"retrieved_us": retrieved, "ingested_us": ingested, "revision_sha256": digest,
-            "revision": json.loads(canonical)}
+        if row is None:
+            return None
+        retrieved, ingested, digest, payload = row
+        revision = decode_revision(digest, payload, version)
+        if revision.get("source") != source:
+            raise ValueError("Archived source disagrees with sighting")
+        if revision["contract"] != HANDOFF_CONTRACT:
+            from . import archive_format
+            archive_format.validate_revision(source, retrieved, revision, legacy=False)
+        return {"retrieved_us": retrieved, "ingested_us": ingested, "revision_sha256": digest,
+                "revision": revision}

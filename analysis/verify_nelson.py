@@ -7,7 +7,6 @@ import json
 import math
 import re
 import sqlite3
-import zlib
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -117,8 +116,16 @@ def load_observations(paths, start, end):
     return by_time
 
 
-def forecast_series(source, revision):
+def forecast_series(source, revision, retrieved_us=None):
     model = archive.SOURCES[source]
+    if revision["contract"] == 2:
+        from mountain_service import archive_format
+        archive_format.validate_revision(source, retrieved_us, revision, legacy=False)
+        row = revision["points"]["nelson"]["response"]
+        values = row["hourly"].get("temperature_2m", [None] * len(row["hourly"]["time"]))
+        point = {"requested_point": NELSON, "returned_point": returned_point(row, NELSON, 0.25,
+                                                                             downscaled=True)}
+        return point, dict(zip(row["hourly"]["time"], values))
     forecast = revision["forecast"]
     point = forecast["points"]["nelson"]
     if (revision["source"] != source or revision["contract"] != archive.HANDOFF_CONTRACT
@@ -154,7 +161,7 @@ def inspect_forecast(db, decode, source, cutoff, valid, max_age):
               "age_hours": age / HOUR}
     if age > max_age * HOUR:
         return {**result, "status": "old_sighting"}
-    series = decode(source, digest)
+    series = decode(source, digest, retrieved_us)
     if series is None:
         return {**result, "status": "incompatible_revision"}
     point, values = series
@@ -180,22 +187,18 @@ def verify(archive_path, observations, start, end, max_age):
         raise ValueError("Expected a detached standalone forecast archive in rollback journal format")
     cases = []
     with archive.connect(archive_path) as db:
-        identity = archive.validate(db)
+        version = archive.schema_version(db)
+        identity = archive.validate(db, versions=archive.READ_VERSIONS)
         inventory = archive.watermarks(db)
 
         @lru_cache(maxsize=32)
-        def decode(source, digest):
+        def decode(source, digest, retrieved_us):
             match = db.execute("SELECT payload FROM revision WHERE hash = ?", (digest,)).fetchone()
             if match is None:
                 raise ValueError("Archive sighting references a missing revision")
-            decoder = zlib.decompressobj()
-            canonical = decoder.decompress(match[0], archive.MAX_ENVELOPE + 1)
-            if (len(canonical) > archive.MAX_ENVELOPE or not decoder.eof or decoder.unused_data
-                    or hashlib.sha256(canonical).hexdigest() != digest):
-                raise ValueError("Invalid archive revision size, compression or checksum")
-            revision = json.loads(canonical)
+            revision = archive.decode_revision(digest, match[0], version)
             try:
-                return forecast_series(source, revision)
+                return forecast_series(source, revision, retrieved_us)
             except (KeyError, TypeError, ValueError, OverflowError):
                 return None
 
@@ -216,7 +219,7 @@ def verify(archive_path, observations, start, end, max_age):
                               "horizon_hours": horizon, "local_time_period": period,
                               "observed_regime": regime, "observation": obs,
                               "forecasts": forecasts, "common_pair": paired})
-    return cases, {"uuid": identity, "schema_version": archive.VERSION, "sources": inventory}
+    return cases, {"uuid": identity, "schema_version": version, "sources": inventory}
 
 
 def ratio(numerator, denominator):
@@ -386,7 +389,7 @@ def main(argv=None):
         }
         summary = human_report(report)
         write_exports(args.output, report, cases, summary)
-    except (KeyError, TypeError, ValueError, OverflowError, OSError, sqlite3.Error, zlib.error) as exc:
+    except (KeyError, TypeError, ValueError, OverflowError, OSError, sqlite3.Error) as exc:
         parser.exit(2, f"Verification failed: {exc}\n")
     print(summary, end="")
 
