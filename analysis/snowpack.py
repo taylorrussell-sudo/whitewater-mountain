@@ -113,17 +113,54 @@ def compare(value, reference):
     for method in ("median", "mean"):
         normal = reference.get(method)
         result[f"percent_of_{method}"] = 100 * value / normal if normal and value is not None else None
+    normal = reference.get("median")
+    result["departure_from_median"] = value - normal if value is not None and normal is not None else None
     return result
 
 
-def study_metric(archive, current, station, ref_start, ref_end, as_of, hour, minimum):
+def seasonal_comparison(by_day, ref_start, ref_end, as_of, hour, minimum):
+    """Align four water years on a leap-capable Oct–Sep axis, preserving nulls."""
+    season = water_year_start(as_of)
+    if not 1 <= ref_start <= ref_end < season or not 2 <= minimum <= ref_end - ref_start + 1:
+        raise ValueError("Select completed reference years and a supported minimum")
+    if not 0 <= hour < 24:
+        raise ValueError("Expected a fixed UTC hour from 0 to 23")
+    seasons = list(range(season, season - 4, -1))
+    curve = reference_curve(by_day, ref_start, ref_end, minimum)
+    rows = []
+    for template in expected_dates(2019, date(2020, 9, 30)):
+        key = template.strftime("%m-%d")
+        values = []
+        observation_utc = None
+        for year in seasons:
+            try:
+                day = template.replace(year=year + (template.month < 10))
+            except ValueError:  # Never fold a missing Feb 29 into a neighbouring day.
+                values.append(None)
+                continue
+            value = by_day.get(day) if day <= as_of else None
+            values.append(value)
+            if year == season and value is not None:
+                observation_utc = f"{day}T{hour:02d}:00:00Z"
+        rows.append({"day": key, "observation_utc": observation_utc, "previous": values[1:],
+                     **compare(values[0], curve[key])})
+    return {"seasons": seasons, "days": rows}
+
+
+def study_metric(archive, current, station, ref_start, ref_end, as_of, hour, minimum, *, seasonal=False):
     history, history_source = parse_edition(archive, station)
     recent, recent_source = parse_edition(current, station)
     season = water_year_start(as_of)
     rollover = datetime(season, 10, 1)
     if max(history) >= rollover or min(recent) < rollover:
         raise ValueError("Expected distinct archived water years and the as-of current water-year edition")
-    if max(history).year < ref_end + 1 or not min(recent).date() <= as_of <= max(recent).date():
+    if seasonal:
+        if max(recent).date() >= date(season + 1, 10, 1):
+            raise ValueError("Current edition extends beyond the as-of water year")
+        first_label, last_label = min(history).date(), max(history).date()
+        if first_label > date(ref_start, 10, 1) or last_label < date(ref_end + 1, 9, 30):
+            raise ValueError("Archive labels must span the completed reference years")
+    elif max(history).year < ref_end + 1 or not min(recent).date() <= as_of <= max(recent).date():
         raise ValueError("Input editions do not cover the requested periods")
     by_day = {}
     hourly = {}
@@ -144,6 +181,9 @@ def study_metric(archive, current, station, ref_start, ref_end, as_of, hour, min
                 samples.append(at)
                 if at.hour == hour:
                     by_day[at.date()] = value
+    if seasonal:
+        return {"archive": history_source, "current": recent_source,
+                **seasonal_comparison(by_day, ref_start, ref_end, as_of, hour, minimum)}
     seasons = {year: seasonal_summary(year, by_day, hourly, as_of)
                for year in range(first_year, season + 1)}
     seasons[season]["hourly"]["expected"] -= 23 - hour
@@ -177,6 +217,7 @@ def main():
     parser.add_argument("--reference", nargs=2, type=int, required=True, metavar=("FIRST", "LAST"),
                         help="Inclusive water-year start years")
     parser.add_argument("--minimum", type=int, default=10, help="Minimum valid years per calendar date")
+    parser.add_argument("--seasonal", action="store_true", help="Export daily comparison and previous season traces")
     args = parser.parse_args()
     start, end = args.reference
     if not 1 <= start <= end < water_year_start(args.as_of) or not 2 <= args.minimum <= end - start + 1:
@@ -188,7 +229,7 @@ def main():
         archive = getattr(args, f"{metric}_archive")
         current = getattr(args, f"{metric}_current")
         report["metrics"][metric] = {"unit": unit, **study_metric(
-            archive, current, args.station, start, end, args.as_of, args.hour, args.minimum)}
+            archive, current, args.station, start, end, args.as_of, args.hour, args.minimum, seasonal=args.seasonal)}
     print(json.dumps(report, indent=2, allow_nan=False))
 
 
