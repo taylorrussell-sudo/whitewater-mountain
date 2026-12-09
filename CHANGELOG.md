@@ -1,5 +1,11 @@
 # Changelog
 
+## Monthly forecast archive development candidate · 2026-12-09
+
+- Add monthly UTC sealing with stable SQLite paths, a checksummed catalog and indexed replay across intake months.
+- Preserve the installed archive through an optional direct migration under the existing staged encrypted acceptance gates.
+- Verify complete monthly inventory from each accepted System snapshot and qualify synthetic retention, pruning and capacity. [Development evidence](research/forecast-archive-expansion/monthly.md)
+
 ## Forecast archive v2 development candidate · 2026-12-08
 
 - Retain original validated GFS pressure arrays and four additional IFS/HRDPS fields with separate default-off controls and the existing provider budgets.

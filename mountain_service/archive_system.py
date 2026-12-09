@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import archive, archive_backup, archive_install, store
+from . import archive, archive_backup, archive_install, archive_segments, store
 
 ARCHIVE_FAILED = 3
 SYSTEM_FAILED = 1
@@ -61,7 +61,10 @@ def restic(command, arguments, timeout, lock_fd):
     return run_child([*command, *arguments], timeout, pass_fds=(lock_fd,))
 
 
-def stage(source, directory, deadline, *, runtime_directory=None, version=archive.VERSION, runtime_commit=None):
+def stage(source, directory, deadline, *, runtime_directory=None, version=archive.VERSION, runtime_commit=None,
+          layout=None):
+    if (source.name == archive_segments.CATALOG) != (layout == archive_segments.LAYOUT):
+        raise ValueError("System source path differs from the recorded archive layout")
     owner = source.parent.lstat()
     archive.private(source.parent, directory=True, owner=owner.st_uid, group=owner.st_gid)
     if (owner.st_uid, owner.st_gid) != (os.geteuid(), os.getegid()):
@@ -77,30 +80,46 @@ def stage(source, directory, deadline, *, runtime_directory=None, version=archiv
               env={"LANG": "C.UTF-8"}, **identity)
     manifest = archive_backup.verify(directory, owner=owner.st_uid, group=owner.st_gid,
                                      timeout=archive_backup.remaining(deadline),
-                                     version=version, runtime_commit=runtime_commit)
+                                     version=version, runtime_commit=runtime_commit, layout=layout,
+                                     sealed_root=source.parent if layout else None)
     return owner.st_uid, owner.st_gid, manifest
 
 
 def recover(restic_cmd, snapshot_id, paths, scratch, timeout, lock_fd):
-    if (len(snapshot_id) != 64 or any(c not in "0123456789abcdef" for c in snapshot_id)
-            or {p.name for p in paths} != set(archive_backup.ARTIFACTS)
-            or len({p.parent for p in paths}) != 1 or any(not p.is_absolute() for p in paths)):
-        raise ValueError("Expected a full snapshot ID and two exact archive paths")
+    if (not re.fullmatch(r"[0-9a-f]{64}", snapshot_id) or not paths
+            or len(set(paths)) != len(paths) or any(not p.is_absolute() for p in paths)):
+        raise ValueError("Expected a full snapshot ID and exact archive paths")
     bundle = paths[0].parent
-    # Keep the archived bundle as a child node so Restic applies its archived
-    # UID, GID and mode. Restic's restore target itself is System-job scratch.
+    # Restore archive directories as child nodes so Restic applies their modes and ownership.
     if not re.fullmatch(r"\.system-archive-[a-z0-9_-]+", bundle.name):
         raise ValueError("Expected the archived archive staging directory")
-    filters = [arg for p in paths for arg in ("--include", f"/{bundle.name}/{p.name}")]
-    subtree = f"{snapshot_id}:{bundle.parent}"
+    staged = [p for p in paths if p.parent == bundle]
+    sealed = [p for p in paths if p.parent != bundle]
+    names = {p.name for p in staged}
+    monthly = archive_segments.CATALOG in names
+    if monthly:
+        if (len(staged) != 3 or archive_backup.MANIFEST not in names
+                or not all(re.fullmatch(r"segment-[0-9]{8}\.sqlite", p.name)
+                           for p in paths if p.name not in (archive_segments.CATALOG, archive_backup.MANIFEST))
+                or any(p.parent != bundle.parent / archive_segments.LAYOUT for p in sealed)
+                or len({p.name for p in paths}) != len(paths)):
+            raise ValueError("Invalid monthly archive restore selection")
+    elif sealed or names != set(archive_backup.ARTIFACTS):
+        raise ValueError("Expected two exact monolithic archive artifacts")
     archive.private(scratch, directory=True)
     if any(scratch.iterdir()):
         raise ValueError("Selective archive restore requires empty scratch")
-    restored = scratch / bundle.name
-    restic(restic_cmd, ["restore", subtree, "--target", str(scratch), *filters], timeout, lock_fd)
+    deadline = time.monotonic() + timeout
+    filters = [arg for p in paths for arg in ("--include", f"/{p.parent.name}/{p.name}")]
+    subtree = f"{snapshot_id}:{bundle.parent}"
+    restic(restic_cmd, ["restore", subtree, "--target", str(scratch), *filters],
+           archive_backup.remaining(deadline), lock_fd)
     files = {p for p in scratch.rglob("*") if p.is_symlink() or not p.is_dir()}
-    if files != {restored / name for name in archive_backup.ARTIFACTS}:
+    if files != {scratch / p.parent.name / p.name for p in paths}:
         raise ValueError("Selective archive restore contains unexpected files")
+    restored = scratch / bundle.name
+    for file in sealed:
+        os.rename(scratch / file.parent.name / file.name, restored / file.name)
     return restored
 
 
@@ -172,13 +191,26 @@ def backup(source, scratch, lock, lock_fd, restic_cmd, backup_args, *, tag="Syst
                         raise ValueError("Expanded System callout must load from the exact runtime pin")
                     mode = {"version": archive.EXPANDED_VERSION,
                             "runtime_commit": configuration["runtime"]["commit"]}
-            stage_dir = TemporaryDirectory(prefix=".system-archive-", dir=source.parent)
+                    if "layout" in configuration["runtime"]:
+                        mode["layout"] = configuration["runtime"]["layout"]
+            monthly = mode.get("layout") == archive_segments.LAYOUT
+            root = source.parent.parent if monthly else source.parent
+            if monthly and source.parent != root / archive_segments.LAYOUT:
+                raise ValueError("Unexpected monthly archive path")
+            stage_dir = TemporaryDirectory(prefix=".system-archive-", dir=root)
             directory = Path(stage_dir.name)
             owner, group, manifest = stage(source, directory, stage_deadline,
                                            runtime_directory=runtime_directory, **mode)
-            if shutil.disk_usage(scratch).free < (directory / archive_backup.DATABASE).stat().st_size + archive.FREE_FLOOR:
+            if monthly:
+                paths = [directory / archive_backup.MANIFEST, directory / archive_segments.CATALOG,
+                         directory / manifest["active"]["name"],
+                         *(source.parent / entry["name"] for entry in manifest["sealed"])]
+                restore_bytes = manifest["active"]["bytes"] + sum(entry["bytes"] for entry in manifest["sealed"])
+            else:
+                paths = [directory / name for name in archive_backup.ARTIFACTS]
+                restore_bytes = (directory / archive_backup.DATABASE).stat().st_size
+            if shutil.disk_usage(scratch).free < restore_bytes + archive.FREE_FLOOR:
                 raise ValueError("Insufficient space to verify a selective restore")
-            paths = [directory / name for name in archive_backup.ARTIFACTS]
         except (OSError, ValueError, KeyError, TypeError, sqlite3.Error, subprocess.SubprocessError):
             archive_error = "staging_failed_check_configuration_archive_identity_space_and_permissions"
             paths = []

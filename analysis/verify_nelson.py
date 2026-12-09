@@ -8,13 +8,14 @@ import math
 import re
 import sqlite3
 from collections import Counter
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from statistics import mean, median
 from zoneinfo import ZoneInfo
 
-from mountain_service import archive, store
+from mountain_service import archive, archive_migration, archive_segments, store
 from mountain_service.sources import NELSON, returned_point
 
 HORIZONS = (6, 12, 24)
@@ -146,22 +147,17 @@ def forecast_series(source, revision, retrieved_us=None):
     return point, dict(zip(times, values))
 
 
-def inspect_forecast(db, decode, source, cutoff, valid, max_age):
-    # Match archive.as_of: retrieval time is authoritative, capture ID breaks ties.
-    row = db.execute("""
-        SELECT id, retrieved_us, revision_hash
-        FROM sighting WHERE source = ? AND retrieved_us <= ?
-        ORDER BY retrieved_us DESC, id DESC LIMIT 1
-        """, (source, cutoff * MICRO)).fetchone()
+def inspect_forecast(select, decode, source, cutoff, valid, max_age):
+    row = select(source, cutoff * MICRO)
     if row is None:
         return {"status": "no_sighting"}
-    sighting, retrieved_us, digest = row
+    sighting, retrieved_us, _, digest, payload = row
     age = (cutoff * MICRO - retrieved_us) / MICRO
     result = {"sighting_id": sighting, "retrieved_us": retrieved_us, "revision_sha256": digest,
               "age_hours": age / HOUR}
     if age > max_age * HOUR:
         return {**result, "status": "old_sighting"}
-    series = decode(source, digest, retrieved_us)
+    series = decode(source, digest, retrieved_us, payload)
     if series is None:
         return {**result, "status": "incompatible_revision"}
     point, values = series
@@ -177,26 +173,34 @@ def inspect_forecast(db, decode, source, cutoff, valid, max_age):
 
 
 def verify(archive_path, observations, start, end, max_age):
-    archive.check_files(archive_path)
-    store.require_no_sidecars(archive_path)
-    # A detached, sealed DELETE-journal snapshot has rollback-format header bytes.
-    # The guard runs before SQLite can open a WAL-format input and create sidecars.
-    with archive_path.open("rb") as file:
-        header = file.read(20)
-    if header[:16] != b"SQLite format 3\x00" or header[18:20] != b"\x01\x01":
-        raise ValueError("Expected a detached standalone forecast archive in rollback journal format")
     cases = []
-    with archive.connect(archive_path) as db:
-        version = archive.schema_version(db)
-        identity = archive.validate(db, versions=archive.READ_VERSIONS)
-        inventory = archive.watermarks(db)
+    with ExitStack() as stack:
+        if archive_path.name == archive_segments.CATALOG:
+            catalog = archive_segments.load(archive_path)
+            for segment in archive_segments.inventory(archive_path, catalog):
+                archive_migration.check_detached(segment)
+            reader = stack.enter_context(archive_segments.Reader(archive_path))
+            version, identity, inventory = archive.EXPANDED_VERSION, reader.identifier, reader.watermarks()
+            select = reader.select
+        else:
+            archive_migration.check_detached(archive_path)
+            db = stack.enter_context(archive.connect(archive_path))
+            version = archive.schema_version(db)
+            identity = archive.validate(db, versions=archive.READ_VERSIONS)
+            inventory = archive.watermarks(db)
+
+            def select(source, cutoff):
+                row = archive_segments.read_row(db, source, cutoff)
+                if row is None:
+                    return None
+                match = db.execute("SELECT payload FROM revision WHERE hash = ?", (row[3],)).fetchone()
+                if match is None:
+                    raise ValueError("Archive sighting references a missing revision")
+                return (*row, match[0])
 
         @lru_cache(maxsize=32)
-        def decode(source, digest, retrieved_us):
-            match = db.execute("SELECT payload FROM revision WHERE hash = ?", (digest,)).fetchone()
-            if match is None:
-                raise ValueError("Archive sighting references a missing revision")
-            revision = archive.decode_revision(digest, match[0], version)
+        def decode(source, digest, retrieved_us, payload):
+            revision = archive.decode_revision(digest, payload, version)
             try:
                 return forecast_series(source, revision, retrieved_us)
             except (KeyError, TypeError, ValueError, OverflowError):
@@ -211,7 +215,7 @@ def verify(archive_path, observations, start, end, max_age):
                 regime = REGIMES[0] if temp < -1 else REGIMES[2] if temp > 1 else REGIMES[1]
             for horizon in HORIZONS:
                 cutoff = valid - horizon * HOUR
-                forecasts = {key: inspect_forecast(db, decode, key, cutoff, valid, max_age)
+                forecasts = {key: inspect_forecast(select, decode, key, cutoff, valid, max_age)
                              for key in SOURCES}
                 paired = obs["status"] == "eligible" and all(
                     value["status"] == "eligible" for value in forecasts.values())
@@ -348,7 +352,7 @@ def write_exports(output, report, cases, summary):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archive", type=Path, required=True, help="detached owner-only archive copy")
+    parser.add_argument("--archive", type=Path, required=True, help="detached owner-only SQLite archive or monthly catalog")
     obs_group = parser.add_mutually_exclusive_group(required=True)
     obs_group.add_argument("--observations", action="append", type=Path,
                            help="ECCC Climate Hourly GeoJSON file (repeat for multiple pages)")

@@ -125,6 +125,16 @@ def connect(path, *, write=False, timeout=0.25):
         yield db
 
 
+def create(path, version, identifier):
+    path.touch(mode=0o600, exist_ok=False)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute(f"PRAGMA page_size = {PAGE_SIZE}")
+        db.executescript(f"BEGIN IMMEDIATE; {SCHEMA} PRAGMA application_id = {APP_ID}; "
+                         f"PRAGMA user_version = {version}; COMMIT;")
+        with db:
+            db.execute("INSERT INTO archive_identity VALUES (?)", (identifier,))
+
+
 def prepare(path, *, version=VERSION):
     private(path.parent, directory=True)
     if version != VERSION:
@@ -135,13 +145,7 @@ def prepare(path, *, version=VERSION):
         store.require_no_sidecars(path)
         with TemporaryDirectory(dir=path.parent) as scratch:
             staged = Path(scratch) / "initial"
-            staged.touch(mode=0o600, exist_ok=False)
-            with closing(sqlite3.connect(staged)) as db:
-                db.execute(f"PRAGMA page_size = {PAGE_SIZE}")
-                db.executescript(f"BEGIN IMMEDIATE; {SCHEMA} PRAGMA application_id = {APP_ID}; "
-                                 f"PRAGMA user_version = {VERSION}; COMMIT;")
-                with db:
-                    db.execute("INSERT INTO archive_identity VALUES (?)", (str(uuid.uuid4()),))
+            create(staged, VERSION, str(uuid.uuid4()))
             # Writer owns the stable flock. Publish the committed inode once.
             os.replace(staged, path)
         sync_directory(path.parent)
@@ -204,7 +208,7 @@ def require_capacity(db, path, *, budget, free_floor, version):
 
 
 def record(db, path, message, *, budget=BUDGET, free_floor=FREE_FLOOR, clock=time.time_ns,
-           version=VERSION):
+           version=VERSION, after_id=0, previous_retrieved=None):
     if schema_version(db) != version:
         raise Paused("incompatible_schema")
     try:
@@ -235,12 +239,16 @@ def record(db, path, message, *, budget=BUDGET, free_floor=FREE_FLOOR, clock=tim
     with db:
         db.execute("BEGIN IMMEDIATE")
         previous = db.execute("SELECT MAX(retrieved_us) FROM sighting WHERE source = ?", (source.key,)).fetchone()[0]
+        prior = (previous_retrieved or {}).get(source.key, {}).get("last_retrieved_us")
+        if prior is not None:
+            previous = prior if previous is None else max(previous, prior)
         gap = (retrieved - previous) // 1_000_000 if previous is not None else 0
         db.execute("INSERT OR IGNORE INTO revision VALUES (?, ?)", (digest, compressed))
         ingested = clock() // 1000
         gap = gap if gap >= 2 * source.interval else None
-        db.execute("INSERT INTO sighting(source,retrieved_us,ingested_us,revision_hash,gap_before_seconds)"
-                   " VALUES (?,?,?,?,?)", (source.key, retrieved, ingested, digest, gap))
+        db.execute("INSERT INTO sighting(id,source,retrieved_us,ingested_us,revision_hash,gap_before_seconds)"
+                   " VALUES ((SELECT max(?, coalesce(max(id), 0)) + 1 FROM sighting),?,?,?,?,?)",
+                   (after_id, source.key, retrieved, ingested, digest, gap))
     return source.key, retrieved, ingested, gap
 
 
@@ -279,25 +287,32 @@ def decode_revision(digest, payload, version):
 
 def as_of(path, source, cutoff_us, *, owner=None):
     """Return the response available by cutoff, even if its coverage is partial."""
-    check_files(path, owner)
-    with connect(path) as db, db:
-        db.execute("BEGIN")
-        version = schema_version(db)
-        validate(db, versions=READ_VERSIONS)
-        row = db.execute("""
-            SELECT s.retrieved_us, s.ingested_us, r.hash, r.payload
-            FROM sighting s JOIN revision r ON r.hash = s.revision_hash
-            WHERE s.source = ? AND s.retrieved_us <= ?
-            ORDER BY s.retrieved_us DESC, s.id DESC LIMIT 1
-        """, (source, cutoff_us)).fetchone()
-        if row is None:
-            return None
-        retrieved, ingested, digest, payload = row
-        revision = decode_revision(digest, payload, version)
-        if revision.get("source") != source:
-            raise ValueError("Archived source disagrees with sighting")
-        if revision["contract"] != HANDOFF_CONTRACT:
-            from . import archive_format
-            archive_format.validate_revision(source, retrieved, revision, legacy=False)
-        return {"retrieved_us": retrieved, "ingested_us": ingested, "revision_sha256": digest,
-                "revision": revision}
+    from . import archive_segments
+
+    if path.name == archive_segments.CATALOG:
+        version = EXPANDED_VERSION
+        with archive_segments.Reader(path, owner=owner) as reader:
+            row = reader.select(source, cutoff_us)
+    else:
+        check_files(path, owner)
+        with connect(path) as db, db:
+            db.execute("BEGIN")
+            version = schema_version(db)
+            validate(db, versions=READ_VERSIONS)
+            row = db.execute("""
+                SELECT s.id, s.retrieved_us, s.ingested_us, r.hash, r.payload
+                FROM sighting s JOIN revision r ON r.hash = s.revision_hash
+                WHERE s.source = ? AND s.retrieved_us <= ?
+                ORDER BY s.retrieved_us DESC, s.id DESC LIMIT 1
+            """, (source, cutoff_us)).fetchone()
+    if row is None:
+        return None
+    _, retrieved, ingested, digest, payload = row
+    revision = decode_revision(digest, payload, version)
+    if revision.get("source") != source:
+        raise ValueError("Archived source disagrees with sighting")
+    if revision["contract"] != HANDOFF_CONTRACT:
+        from . import archive_format
+        archive_format.validate_revision(source, retrieved, revision, legacy=False)
+    return {"retrieved_us": retrieved, "ingested_us": ingested, "revision_sha256": digest,
+            "revision": revision}

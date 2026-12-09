@@ -131,7 +131,7 @@ def anchor(text, pattern, label):
     return matches[0]
 
 
-def patch_script(original, layout, pin, commit, seconds, *, expanded=False):
+def patch_script(original, layout, pin, commit, seconds, *, expanded=False, monthly=False):
     text = original.decode("utf-8")
     need("\r" not in text and "\0" not in text, "Unsupported backup script encoding.")
     anchor(text, r"^set -Eeuo pipefail\numask 077$", "shell options")
@@ -159,7 +159,10 @@ def patch_script(original, layout, pin, commit, seconds, *, expanded=False):
     # The normal category path and credentials retain the caller's cwd and
     # environment. Load the pinned callout before publishing the configuration.
     launch = "@ARCHIVE_LAUNCH@"
-    schema_flag = " --schema 2" if expanded else ""
+    if monthly and not expanded:
+        raise ValueError("The monthly layout requires the expanded runtime.")
+    database = layout.state / "monthly" / "forecast-archive.catalog.json" if monthly else layout.database
+    schema_flag = (" --schema 2" if expanded else "") + (" --layout monthly" if monthly else "")
     block = f'''    if [[ "$category" == {TAG} ]]; then
       (
         cd "$STAGE"
@@ -182,7 +185,7 @@ def patch_script(original, layout, pin, commit, seconds, *, expanded=False):
           /usr/bin/python3 -EsB -c {launch} {quote(pin)} \\
             "$STAGE/.mountain-archive" "$STAGE/$category/mountain-archive" \\
             --relative-system-root --configuration-root "$STAGE/$category" \\
-            --source {quote(layout.database)} --scratch {quote(layout.private)} \\
+            --source {quote(database)} --scratch {quote(layout.private)} \\
             --lock "$LOCK_FILE" --lock-fd 9 --timeout {seconds} --tag "$category" --restic "$(command -v restic)" \\
             -- --tag "$category" "$category" || archive_rc=$?
           if [[ -d "$STAGE/$category/mountain-archive" ]]; then

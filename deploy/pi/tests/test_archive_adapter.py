@@ -320,10 +320,16 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
         self.assertFalse(list(self.root.glob("russell-backup-stage.*")))
 
     def test_interrupted_cutover_retries_and_rollback_preserves_new_records(self):
+        self.interrupted_cutover(monthly=False)
+
+    def test_interrupted_monthly_cutover_retries_and_rollback_preserves_new_records(self):
+        self.interrupted_cutover(monthly=True)
+
+    def interrupted_cutover(self, *, monthly):
         import pwd
         import archive_migrate
         from analysis.archive_expansion import fixtures
-        from mountain_service import archive, archive_format, archive_migration
+        from mountain_service import archive, archive_format, archive_migration, archive_segments
 
         p = self.paths
         self.install()
@@ -346,13 +352,16 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
         old["writer_sha256"] = adapter.fingerprint(p.writer)["sha256"]
         old["pin_tree_sha256"] = adapter.tree_digest(upgrade.file_tree(self.pin))
         utility = archive_migrate.Migration(self.utility, None, pwd.getpwuid(os.geteuid()))
-        patched = adapter.patch_script(p.original.read_bytes(), p, pin, pin.name, old["deadline"], expanded=True)
+        journal_options = {"monthly": monthly}
+        database = utility.archive_path(journal_options)
+        patched = adapter.patch_script(p.original.read_bytes(), p, pin, pin.name, old["deadline"],
+                                       expanded=True, monthly=monthly)
         dashboard = {"version": "0.5.3"}
-        utility.save({"old": old, "commit": pin.name, "version": "0.5.3", "dashboard": dashboard,
+        utility.save({**journal_options, "old": old, "commit": pin.name, "version": "0.5.3", "dashboard": dashboard,
                       "tree": adapter.tree_digest(upgrade.file_tree(pin)),
                       "checkpoints": {"v1": {"audit": predecessor, "manifest": {
                           "captured_at": archive_migration.store.iso(archive_migration.time.time())}}},
-                      "max_backup_age_hours": 1, "new_writer": utility.render_writer(self.pin, pin).decode(),
+                      "max_backup_age_hours": 1, "new_writer": utility.render_writer(self.pin, pin, monthly=monthly).decode(),
                       "old_writer": p.writer.read_text(), "new_script_sha256": adapter.sha(patched),
                       "old_script_sha256": adapter.fingerprint(p.script)["sha256"],
                       "baseline_dropin": dropin}, "prepared")
@@ -360,17 +369,25 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
         def local_runtime(runtime_pin, module, command, database, *args, **kwargs):
             if command == "prepare-expansion":
                 return archive_migration.prepare(database, args[0], prefix_id=args[2])
+            if command == "prepare-monthly":
+                return archive_migration.prepare_monthly(database, args[0], prefix_id=args[2])
+            if command == "audit":
+                return archive_migration.audit(database, prefix_id=args[1])
+            if database.name == archive_segments.CATALOG:
+                with archive_segments.Reader(database) as reader:
+                    return reader.identity()
             with archive.connect(database) as connection:
                 return {"archive_uuid": archive.validate(connection, versions=(1, 2)),
                         "schema_version": archive.schema_version(connection)}
 
         save = utility.save
-        atomic_replace = os.replace
+        atomic_publish = os.rename if monthly else os.replace
+        destination = database.parent if monthly else database
 
-        def interrupt_before_database(source, destination):
-            if destination == p.database:
+        def interrupt_before_database(source, target):
+            if target == destination:
                 raise KeyboardInterrupt
-            atomic_replace(source, destination)
+            atomic_publish(source, target)
 
         def interrupt_after_publish(record, phase):
             if phase == "starting":
@@ -384,7 +401,7 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
               patch.object(archive_migrate, "verify_writer"), patch.object(archive_migrate, "verify_collector"),
               patch.object(archive_migrate, "runtime", side_effect=local_runtime),
               patch.object(utility.host, "stop", create=True)):
-            with patch.object(os, "replace", side_effect=interrupt_before_database):
+            with patch.object(os, "rename" if monthly else "replace", side_effect=interrupt_before_database):
                 with self.assertRaises(KeyboardInterrupt):
                     utility.cutover()
             self.assertEqual(utility.journal()["phase"], "publishing")
@@ -393,38 +410,54 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
                 with self.assertRaises(KeyboardInterrupt):
                     utility.cutover()
             self.assertEqual(utility.journal()["phase"], "publishing")
-            self.assertEqual(archive_migration.audit(p.database)["schema_version"], 2)
+            self.assertEqual(archive_migration.audit(database)["schema_version"], 2)
             self.assertFalse(p.dropin.exists())
             utility.cutover()
             transitioned = utility.journal()
             self.assertEqual(transitioned["phase"], "checkout-v2")
             self.assertEqual(transitioned["copy"]["audit"]["history_sha256"], predecessor["history_sha256"])
-            with archive.connect(p.database, write=True) as db:
+            file, floor = database, 0
+            if monthly:
+                active = archive_segments.load(database)["active"]
+                file, floor = database.parent / active["name"], active["after_id"]
+            with archive.connect(file, write=True) as db:
                 packet = archive_format.packet(archive_format.PROFILE, *fixtures.captures(archive_format.PROFILE))
-                archive.record(db, p.database, packet, version=2)
-                archive.record(db, p.database, fixtures.legacy_packet("ifs", 2), version=2)
-            mixed = archive_migration.audit(p.database)
+                archive.record(db, file, packet, version=2, after_id=floor)
+                archive.record(db, file, fixtures.legacy_packet("ifs", 2), version=2, after_id=floor)
+            mixed = archive_migration.audit(database)
             utility.rollback()
             self.assertEqual(utility.journal()["phase"], "checkout-v2")
-            self.assertEqual(archive_migration.audit(p.database), mixed)
+            self.assertEqual(archive_migration.audit(database), mixed)
             self.assertEqual(adapter.fingerprint(p.script)["sha256"], adapter.sha(patched))
             self.assertFalse(p.dropin.exists())
-            authoritative = p.state / "preserved-v2.sqlite"
-            os.replace(p.database, authoritative)
-            shutil.copyfile(Path(transitioned["stage"]) / "forecast-archive.sqlite", p.database)
-            p.database.chmod(0o600)
+            if monthly:
+                preserved = p.state / "preserved-monthly"
+                os.rename(database.parent, preserved)
+                authoritative = preserved / archive_segments.CATALOG
+            else:
+                authoritative = p.state / "preserved-v2.sqlite"
+                os.replace(p.database, authoritative)
+                shutil.copyfile(Path(transitioned["stage"]) / "forecast-archive.sqlite", p.database)
+                p.database.chmod(0o600)
             with self.assertRaisesRegex(upgrade.UpgradeError, "published v2 archive"):
                 utility.rollback()
             self.assertEqual(archive_migration.audit(authoritative), mixed)
 
     @unittest.skipUnless(RESTIC, "Restic binary required for complete staged acceptance")
     def test_sequential_activation_with_exact_encrypted_stage_recovery(self):
+        self.sequential_activation(monthly=False)
+
+    @unittest.skipUnless(RESTIC, "Restic binary required for monthly staged acceptance")
+    def test_monthly_sequential_activation_with_exact_encrypted_stage_recovery(self):
+        self.sequential_activation(monthly=True)
+
+    def sequential_activation(self, *, monthly):
         import pwd
         import time
 
         import archive_migrate
         from analysis.archive_expansion import fixtures
-        from mountain_service import archive, archive_format, archive_migration
+        from mountain_service import archive, archive_format, archive_migration, archive_segments
         from mountain_service.tests.test_archive_acceptance import packet
 
         p = self.paths
@@ -437,10 +470,12 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
         module = pin / "mountain_service/archive_install.py"
         module.write_text(module.read_text().replace("/opt/whitewater-mountain/archive-releases", str(p.pin_parent)))
         argv = " ".join(archive_migrate.flags(pin.name))
-        writer = p.writer.read_text().replace(str(self.pin), str(pin)).replace(
-            "archive.sqlite\n", f"archive.sqlite {argv}\n")
+        database = p.state / "monthly" / archive_segments.CATALOG if monthly else p.database
+        writer = p.writer.read_text().replace(str(self.pin), str(pin))
+        command = next(line for line in writer.splitlines() if line.startswith("ExecStart="))
+        writer = writer.replace(command, f"{command.rsplit(' ', 1)[0]} {database} {argv}")
         upgrade.write_private(p.writer, writer.encode(), mode=0o644)
-        script = adapter.patch_script(p.original.read_bytes(), p, pin, pin.name, 120, expanded=True)
+        script = adapter.patch_script(p.original.read_bytes(), p, pin, pin.name, 120, expanded=True, monthly=monthly)
         upgrade.write_private(p.script, script, mode=0o700)
         p.dropin.parent.mkdir(mode=0o755)
         archive.prepare(p.database)
@@ -449,10 +484,19 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
                 archive.record(db, p.database, fixtures.legacy_packet(key))
         staged = p.state / "migration-copy"
         staged.mkdir(mode=0o700)
-        final = archive_migration.prepare(p.database, staged)
-        os.replace(staged / "expanded.sqlite", p.database)
+        if monthly:
+            final = archive_migration.prepare_monthly(p.database, staged,
+                                                      clock=lambda: time.time_ns() - 45 * 86400 * 10**9)
+            os.rename(staged / "monthly", database.parent)
+        else:
+            final = archive_migration.prepare(p.database, staged)
+            os.replace(staged / "expanded.sqlite", p.database)
 
-        env = self.backup_tools(f'exec {RESTIC} --no-cache "$@"\n')
+        env = self.backup_tools(f'''if [[ "${{FIXTURE_FAIL_MONTHLY_RESTORE:-}}" == yes && "$*" == restore*catalog.json* ]]; then
+  exit 42
+fi
+exec {RESTIC} --no-cache "$@"
+''')
         subprocess.run([RESTIC, "--repo", env["FIXTURE_REPO"], "--password-file", env["FIXTURE_PASSWORD"], "init"],
                        check=True, capture_output=True, timeout=20)
         env["FIXTURE_BOOT"] = "enabled"
@@ -463,7 +507,7 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
                                      system_tag=adapter.TAG, operator_uid=os.geteuid())
         utility = archive_migrate.Migration(self.utility, restic, pwd.getpwuid(os.geteuid()))
         utility.stage_zero({"old": old, "commit": pin.name, "tree": adapter.tree_digest(upgrade.file_tree(pin)),
-                            "checkpoints": {}, "copy": final, "new_writer": writer,
+                            "checkpoints": {}, "copy": final, "new_writer": writer, "monthly": monthly,
                             "new_script_sha256": adapter.sha(script),
                             "baseline_dropin": f"[Service]\nEnvironment=MOUNTAIN_FORECAST_ARCHIVE_SOCKET="
                                                f"{p.state / 'ingest.sock'}\n"})
@@ -478,10 +522,14 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
 
         def record(*keys, expanded=False):
             retrieved = time.time_ns() // 1000
-            with archive.connect(p.database, write=True) as db:
+            path, floor = database, 0
+            if monthly:
+                active = archive_segments.load(database)["active"]
+                path, floor = database.parent / active["name"], active["after_id"]
+            with archive.connect(path, write=True) as db:
                 for key in keys:
-                    archive.record(db, p.database, packet(key, retrieved, expanded=expanded),
-                                   version=2, clock=lambda: time.time_ns())
+                    archive.record(db, path, packet(key, retrieved, expanded=expanded),
+                                   version=2, clock=lambda: time.time_ns(), after_id=floor)
 
         with (patch.object(upgrade, "RESTIC_EXECUTABLE", RESTIC),
               patch.object(utility, "finalized"), patch.object(utility, "check_writer"),
@@ -545,6 +593,8 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
             with self.assertRaisesRegex(upgrade.UpgradeError, "one at a time"):
                 utility.intake(3)
             utility.intake(2)
+            if monthly:
+                archive_segments.rollover(database, archive_segments.load(database), time.time_ns() // 1000)
             record("ifs", "hrdps")
             without_profile = backup()
             record(archive_format.PROFILE, expanded=True)
@@ -569,6 +619,12 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
             self.assertEqual(stages[3]["coverage"]["sources"]["hrdps"]["coverage"]["lodge"]
                              ["variables"]["rain"]["zero"], 40)
             self.assertEqual(stages[3]["audit"]["last_sighting_id"], 10)
+            if monthly:
+                self.assertEqual(len(stages[3]["manifest"]["sealed"]), 2)
+                previous = self.utility.receipt()["last_verified"]
+                failed = self.run_backup({**env, "FIXTURE_FAIL_MONTHLY_RESTORE": "yes"})
+                self.assertEqual(failed.returncode, 3, failed.stderr)
+                self.assertEqual(self.utility.receipt()["last_verified"], previous)
             with self.assertRaisesRegex(upgrade.UpgradeError, "different verified recovery"):
                 utility.verify(stage2)
             self.assertEqual(utility.verify(None), stage3)
@@ -585,7 +641,7 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
                 self.assertIn("MOUNTAIN_ARCHIVE_POINT_EXTRAS=0", p.dropin.read_text())
             record("ifs", "hrdps")
             record(archive_format.PROFILE, expanded=True)
-            history = archive_migration.audit(p.database)
+            history = archive_migration.audit(database)
             exact_recovery = archive_migrate.exact_recovery
 
             def pause_during_restore(*args, **kwargs):
@@ -600,7 +656,7 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
                 with self.assertRaisesRegex(upgrade.UpgradeError, "Intake changed during verification"):
                     utility.verify(None)
             self.assertFalse(p.dropin.exists())
-            self.assertEqual(archive_migration.audit(p.database), history)
+            self.assertEqual(archive_migration.audit(database), history)
             self.assertEqual(set(utility.journal()["checkpoints"]), {"stage-0"})
             self.assertEqual(utility.journal()["recovery_floor"], stages[3]["audit"])
             with self.assertRaisesRegex(upgrade.UpgradeError, "one at a time"):

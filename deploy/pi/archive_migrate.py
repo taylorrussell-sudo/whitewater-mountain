@@ -26,6 +26,8 @@ INSTALLATION_STATE = "active-verified"
 V1_PIN = "6f99edd726585a3a8de4254bbc2ab0b97497cb21"
 ARCHIVE_DB = "forecast-archive.sqlite"
 ARCHIVE_MANIFEST = "forecast-archive.json"
+CATALOG = "forecast-archive.catalog.json"
+MONTHLY = "monthly"
 MIN_FREE = 256 * 1024**2
 CAP = 512 * 1024**2
 V2 = {"application_id": 0x574D4641, "schema_version": 2,
@@ -56,14 +58,14 @@ def staged_runtime(data):
          "The approved archive runtime lacks staged recovery evidence support.")
 
 
-def verify_writer(host, paths, pin, flags=()):
+def verify_writer(host, paths, pin, flags=(), *, database=None):
     pid = host.show_value(adapter.WRITER, "MainPID")
     need(host.show_value(adapter.WRITER, "FragmentPath") == str(paths.writer)
          and not host.show_value(adapter.WRITER, "DropInPaths") and pid.isdecimal() and int(pid) > 0,
          "An effective archive writer override or inactive process requires review.")
     process = Path("/proc") / pid
     expected = ["/usr/bin/python3", "-EsB", "-m", "mountain_service.forecast_archive",
-                "writer", str(paths.database), *flags]
+                "writer", str(database or paths.database), *flags]
     stat_fields = (process / "status").read_text().splitlines()
     account = pwd.getpwnam("whitewater-mountain")
     need((process / "cwd").resolve(strict=True) == pin
@@ -146,7 +148,7 @@ def capture_us(manifest):
 
 
 def exact_recovery(restic, receipt, paths, pin, candidate, version, account, *, audit_flags=(),
-                   activation=None):
+                   activation=None, monthly=False):
     """Independently restore one exact System snapshot using the existing Restic credential path."""
     snapshot = receipt["snapshot_id"]
     selected = replace(restic, snapshot=snapshot)
@@ -166,11 +168,25 @@ def exact_recovery(restic, receipt, paths, pin, candidate, version, account, *, 
         config["files"][key] == {"installed_path": str(path),
                                   "file": adapter.fingerprint(path) if os.path.lexists(path) else None}
         for key, path in installed.items()), "The verified System configuration differs from the installed set.")
+    need((manifest.get("layout"), config["runtime"].get("layout")) ==
+         ((MONTHLY, MONTHLY) if monthly else (None, None)),
+         "The recovery receipt does not match the approved archive layout.")
     artifacts = [Path(selected.literal_path(item)) for item in receipt["paths"]]
     bundle = artifacts[0].parent
-    need(set(artifacts) == {bundle / ARCHIVE_DB, bundle / ARCHIVE_MANIFEST}
-         and len(artifacts) == 2 and bundle.parent == paths.state and bundle.name.startswith(".system-archive-"),
+    need(bundle.parent == paths.state and bundle.name.startswith(".system-archive-"),
          "The recorded archive selection differs from the existing System staging layout.")
+    database = CATALOG if monthly else ARCHIVE_DB
+    sealed = []
+    expected = {bundle / database, bundle / ARCHIVE_MANIFEST}
+    if monthly:
+        segment_names = [entry["name"] for entry in [manifest["active"], *manifest["sealed"]]]
+        need(all(name == f"segment-{number:08d}.sqlite"
+                 for number, name in enumerate([*segment_names[1:], segment_names[0]])),
+             "The recovery receipt segment sequence is invalid.")
+        sealed = [paths.state / MONTHLY / name for name in segment_names[1:]]
+        expected.update([*sealed, bundle / segment_names[0]])
+    need(set(artifacts) == expected and len(artifacts) == len(expected),
+         "The recovery receipt archive selection differs from its inventory.")
     with TemporaryDirectory(prefix="migration-restore-", dir=paths.private) as scratch:
         target = Path(scratch)
         opts = {"timeout": selected.restore_timeout, "stdout": subprocess.DEVNULL}
@@ -182,26 +198,30 @@ def exact_recovery(restic, receipt, paths, pin, candidate, version, account, *, 
              and all(installation[key] == config[key] for key in ("runtime", "files", "writer_at_boot")),
              "Restored archive installation differs from the exact receipt.")
         selected.command("restore", f"{snapshot}:{bundle.parent}", "--target", target, "--verify",
-                         *[f"--include=/{bundle.name}/{item.name}" for item in artifacts], **opts)
+                         *[f"--include=/{item.parent.name}/{item.name}" for item in artifacts], **opts)
         restored = target / bundle.name
+        for file in sealed:
+            os.rename(target / MONTHLY / file.name, restored / file.name)
         mode = flags(pin.name) if version == 2 else ()
+        if monthly:
+            mode += ("--layout", MONTHLY)
         recovered_manifest = runtime(pin, "mountain_service.forecast_archive", "verify", restored,
                                      "--file-owner", account.pw_uid, "--group", account.pw_gid, *mode,
                                      timeout=120)
         need(manifest == recovered_manifest, "Restored archive manifest differs from its receipt.")
         coverage = None
         if activation is not None and activation["stage"]:
-            coverage = runtime(candidate, "mountain_service.forecast_archive", "coverage", restored / ARCHIVE_DB,
+            coverage = runtime(candidate, "mountain_service.forecast_archive", "coverage", restored / database,
                                activation["stage"], activation["started_us"], activation["after_id"],
                                capture_us(manifest), "--file-owner", account.pw_uid, timeout=60)
             need(not coverage["errors"], "Restored forecast coverage failed:\n" + "\n".join(coverage["errors"]))
-        audit = runtime(candidate, "mountain_service.forecast_archive", "audit", restored / ARCHIVE_DB,
+        audit = runtime(candidate, "mountain_service.forecast_archive", "audit", restored / database,
                         "--file-owner", account.pw_uid, "--timeout", 600, *audit_flags, timeout=610)
         probes = {}
         for key, evidence in audit["sources"].items():
             for cutoff in (evidence["first_retrieved_us"], evidence["last_retrieved_us"]):
                 result = runtime(candidate, "mountain_service.forecast_archive", "as-of",
-                                 restored / ARCHIVE_DB, key, cutoff, "--file-owner", account.pw_uid)
+                                 restored / database, key, cutoff, "--file-owner", account.pw_uid)
                 probes[f"{key}/{cutoff}"] = result["revision_sha256"]
         return {"snapshot_id": snapshot, "repository_id": repository, "manifest": manifest,
                 "audit": audit, "replay": probes, "coverage": coverage}
@@ -244,6 +264,7 @@ def accepted_chain(journal, through):
              and capture_us(manifest) >= activation["started_us"]
              and manifest["archive_uuid"] == identity["archive_uuid"]
              and manifest["runtime_commit"] == identity["runtime_commit"] and manifest["schema_version"] == 2
+             and manifest.get("layout") == (MONTHLY if journal.get("monthly") else None)
              and upgrade.RESTIC_ID.fullmatch(proof["snapshot_id"])
              and upgrade.RESTIC_ID.fullmatch(proof["repository_id"])
              and proof["previous_snapshot"] == (previous["snapshot_id"] if previous else None)
@@ -291,11 +312,15 @@ class Migration:
         verify_effective_backup(self.host, p)
         return final
 
-    def preflight(self, commit, version, snapshot, max_age_hours, *, prepare):
+    def archive_path(self, journal):
+        return self.p.state / MONTHLY / CATALOG if journal.get("monthly") else self.p.database
+
+    def preflight(self, commit, version, snapshot, max_age_hours, *, prepare, monthly=False):
         p = self.p
         predecessor = self.journal() if os.path.lexists(self.journal_path) else None
         need(predecessor is None or predecessor["phase"] == "rolled-back-v1",
              "Resume or inspect the existing migration journal.")
+        need(not os.path.lexists(p.state / MONTHLY), "A monthly archive already exists. Preserve and inspect it.")
         dashboard = self.finalized()["release"]
         version_tuple = tuple(map(int, dashboard["version"].split(".")))
         need(upgrade.VERSION.fullmatch(dashboard["version"]) and version_tuple >= (0, 5, 3),
@@ -324,7 +349,10 @@ class Migration:
             scratch.chmod(0o755)
             staged = scratch / "runtime"
             self.git.stage(commit, version, staged)
-            staged_runtime(compatible(staged, 2, account=self.account))
+            compatibility = compatible(staged, 2, account=self.account)
+            staged_runtime(compatibility)
+            need(not monthly or compatibility.get("monthly_catalog") == 1,
+                 "The approved runtime lacks monthly catalog support.")
             staged_tree = adapter.tree_digest(upgrade.file_tree(staged))
             if os.path.lexists(candidate):
                 need(adapter.tree_digest(upgrade.file_tree(candidate)) == staged_tree,
@@ -334,8 +362,9 @@ class Migration:
             original_script = adapter.protected_path(p.original, 0o600).read_bytes()
             expected = adapter.patch_script(original_script, p, old, old.name, original["deadline"])
             need(expected == self.v1.script(), "The installed backup script differs from the exact reviewed pin.")
-            patched = adapter.patch_script(original_script, p, candidate, commit, original["deadline"], expanded=True)
-            writer = self.render_writer(old, candidate)
+            patched = adapter.patch_script(original_script, p, candidate, commit, original["deadline"],
+                                           expanded=True, monthly=monthly)
+            writer = self.render_writer(old, candidate, monthly=monthly)
             (scratch / adapter.WRITER).write_bytes(writer)
             (scratch / "backup").write_bytes(patched)
             self.host.command("/bin/bash", "-n", str(scratch / "backup"))
@@ -352,7 +381,7 @@ class Migration:
                 if not candidate.exists():
                     os.rename(staged, candidate)
                     upgrade.sync_directory(p.pin_parent)
-                self.save({"old": original, "commit": commit, "version": version, "tree": staged_tree,
+                self.save({"old": original, "commit": commit, "version": version, "tree": staged_tree, "monthly": monthly,
                            "checkpoints": {"v1": evidence}, "new_writer": writer.decode(),
                            "max_backup_age_hours": max_age_hours, "dashboard": dashboard,
                            "new_script_sha256": adapter.sha(patched), "old_script_sha256": adapter.sha(expected),
@@ -360,15 +389,17 @@ class Migration:
                            "baseline_dropin": p.dropin.read_text()}, "prepared")
         return evidence["snapshot_id"]
 
-    def render_writer(self, old, candidate):
+    def render_writer(self, old, candidate, *, monthly=False):
         writer = self.p.writer.read_bytes()
         prior = b"WorkingDirectory=" + os.fsencode(old)
         exec_line = (b"ExecStart=/usr/bin/python3 -EsB -m mountain_service.forecast_archive writer "
                      + os.fsencode(self.p.database))
         need(writer.splitlines().count(prior) == writer.splitlines().count(exec_line) == 1,
              "The writer unit does not match the reviewed v1 command.")
+        path = self.archive_path({"monthly": monthly})
+        target = exec_line.removesuffix(os.fsencode(self.p.database)) + os.fsencode(path)
         return writer.replace(prior, b"WorkingDirectory=" + os.fsencode(candidate)).replace(
-            exec_line + b"\n", exec_line + b" " + " ".join(flags(candidate.name)).encode() + b"\n")
+            exec_line + b"\n", target + b" " + " ".join(flags(candidate.name)).encode() + b"\n")
 
     def candidate(self, journal):
         p = self.p
@@ -434,7 +465,8 @@ class Migration:
                     journal["stage"] = str(stage)
                     self.save(journal, "copying")
                     minimum = journal["checkpoints"]["v1"]["audit"]
-                    result = runtime(pin, "mountain_service.forecast_archive", "prepare-expansion",
+                    action = "prepare-monthly" if journal.get("monthly") else "prepare-expansion"
+                    result = runtime(pin, "mountain_service.forecast_archive", action,
                                      p.database, stage, "--prefix-id", minimum["last_sighting_id"],
                                      account=self.account, timeout=1800)
                     current = result["audit"]
@@ -461,20 +493,42 @@ class Migration:
         p = self.p
         before = journal["source_sha256"]
         after = journal["copy"]["candidate_sha256"]
+        monthly = journal.get("monthly", False)
         sidecars_clear(p.database)
         live = upgrade.digest(p.database)
-        need(live in (before, after), "The authoritative archive differs from both verified cutover states.")
-        candidate = stage / "expanded.sqlite"
-        if live == before:
-            local_owner(candidate, self.account)
-            sidecars_clear(candidate)
-            need(upgrade.digest(candidate) == after, "The expanded working copy differs from its verified hash.")
+        if monthly:
+            need(live == before, "The final legacy archive differs from the journal.")
+            live_directory = self.archive_path(journal).parent
+            staged_directory = stage / MONTHLY
+            candidate = live_directory if os.path.lexists(live_directory) else staged_directory
+            local_owner(candidate, self.account, directory=True)
+            catalog = candidate / CATALOG
+            local_owner(catalog, self.account)
+            need(upgrade.digest(catalog) == journal["copy"]["candidate_catalog_sha256"],
+                 "The monthly catalog differs from the verified candidate.")
+            observed = runtime(pin, "mountain_service.forecast_archive", "audit", catalog,
+                               "--prefix-id", journal["checkpoints"]["v1"]["audit"]["last_sighting_id"],
+                               account=self.account, timeout=610)
+            need(observed == journal["copy"]["audit"], "The monthly candidate changed after preparation.")
+        else:
+            need(live in (before, after), "The authoritative archive differs from both verified cutover states.")
+            candidate = stage / "expanded.sqlite"
+            if live == before:
+                local_owner(candidate, self.account)
+                sidecars_clear(candidate)
+                need(upgrade.digest(candidate) == after, "The expanded working copy differs from its verified hash.")
         original = adapter.protected_path(p.original, 0o600).read_bytes()
-        script = adapter.patch_script(original, p, pin, pin.name, journal["old"]["deadline"], expanded=True)
+        script = adapter.patch_script(original, p, pin, pin.name, journal["old"]["deadline"],
+                                      expanded=True, monthly=monthly)
         need(adapter.sha(script) == journal["new_script_sha256"], "The new backup pin differs from its journal.")
         upgrade.write_private(p.writer, journal["new_writer"].encode(), mode=0o644)
         upgrade.write_private(p.script, script, mode=0o700)
-        if live == before:
+        if monthly:
+            if candidate == staged_directory:
+                os.rename(staged_directory, live_directory)
+            upgrade.sync_directory(p.state)
+            upgrade.sync_directory(stage)
+        elif live == before:
             sidecars_clear(p.database)
             os.replace(candidate, p.database)
             upgrade.sync_directory(p.state)
@@ -494,8 +548,9 @@ class Migration:
 
     def check_writer(self, journal, pin):
         self.check_v2_files(journal)
-        verify_writer(self.host, self.p, pin, flags(pin.name))
-        status = self.host.status(pin, self.p.database, wait=True)
+        database = self.archive_path(journal)
+        verify_writer(self.host, self.p, pin, flags(pin.name), database=database)
+        status = self.host.status(pin, database, wait=True)
         endpoint = (self.p.state / "ingest.sock").lstat()
         need(self.host.enabled(adapter.WRITER) and stat.S_ISSOCK(endpoint.st_mode)
              and stat.S_IMODE(endpoint.st_mode) == 0o600 and endpoint.st_uid == self.account.pw_uid
@@ -602,7 +657,7 @@ class Migration:
             minimum = current_journal.get("recovery_floor", current_journal["copy"]["audit"])
             checkpoint = exact_recovery(self.restic, receipt, self.p, pin, pin, 2, self.account,
                                         audit_flags=("--prefix-id", minimum["last_sighting_id"]),
-                                        activation=activation)
+                                        activation=activation, monthly=journal.get("monthly", False))
         audit = checkpoint["audit"]
         need(audit["archive_uuid"] == activation["archive_uuid"]
              and audit["last_sighting_id"] >= minimum["last_sighting_id"]
@@ -638,7 +693,10 @@ class Migration:
         self.quiesce()
         with writer_guard(p, self.account):
             sidecars_clear(p.database)
-            observed = runtime(pin, "mountain_service.forecast_archive", "identity", p.database,
+            database = self.archive_path(journal)
+            if journal.get("monthly") and not os.path.lexists(database.parent):
+                database = p.database
+            observed = runtime(pin, "mountain_service.forecast_archive", "identity", database,
                                account=self.account)
             need(observed["archive_uuid"] == journal["checkpoints"]["v1"]["audit"]["archive_uuid"],
                  "Archive identity is ambiguous. Intake is quiesced and files have been preserved.")
@@ -735,7 +793,7 @@ class Migration:
             return
         self.v1.health()
         pin = self.candidate(journal)
-        observed = runtime(pin, "mountain_service.forecast_archive", "identity", p.database, account=self.account)
+        observed = runtime(pin, "mountain_service.forecast_archive", "identity", self.archive_path(journal), account=self.account)
         need(observed["schema_version"] == 2 and observed["archive_uuid"] == pending["archive_uuid"],
              "The archive identity changed while applying intake.")
         journal["activation"] = {**pending, "after_id": observed["last_sighting_id"],
@@ -759,6 +817,7 @@ def main():
         stage.add_argument("--version", required=True)
         stage.add_argument("--checkpoint", required=True)
         stage.add_argument("--max-backup-age-hours", type=int, required=True)
+        stage.add_argument("--monthly", action="store_true", help="prepare a direct transition to monthly segments")
     commands.add_parser("cutover")
     verify = commands.add_parser("verify")
     verify.add_argument("--snapshot", help="restore a named existing receipt instead of running the existing job")
@@ -805,7 +864,7 @@ def main():
                 with v1.system_lock():
                     if args.action in ("preflight", "prepare"):
                         print(utility.preflight(args.commit, args.version, args.checkpoint, args.max_backup_age_hours,
-                                                prepare=args.action == "prepare"))
+                                                prepare=args.action == "prepare", monthly=args.monthly))
                     elif args.action == "cutover":
                         utility.cutover()
                     elif args.action == "rollback":

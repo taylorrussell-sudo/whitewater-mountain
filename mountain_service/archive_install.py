@@ -10,7 +10,7 @@ import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import __version__, archive, store
+from . import __version__, archive, archive_segments, store
 from .archive_writer import expanded_compatibility
 
 BUNDLE = "mountain-archive"
@@ -30,10 +30,15 @@ def fingerprint(path):
             "mode": mode, "uid": info.st_uid, "gid": info.st_gid}
 
 
-def runtime(commit, version=archive.VERSION):
+def runtime(commit, version=archive.VERSION, layout=None):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Use the reviewed full pinned runtime commit")
     common = {"commit": commit, "path": str(RUNTIME_ROOT / commit), "version": __version__}
+    if layout == archive_segments.LAYOUT and version == archive.EXPANDED_VERSION:
+        return {**common, **expanded_compatibility(), "layout": layout,
+                "catalog_version": archive_segments.VERSION}
+    if layout is not None:
+        raise ValueError("Unknown archive installation layout")
     if version == archive.EXPANDED_VERSION:
         return {**common, **expanded_compatibility()}
     if version != archive.VERSION:
@@ -42,10 +47,10 @@ def runtime(commit, version=archive.VERSION):
             "handoff_contract": archive.HANDOFF_CONTRACT}
 
 
-def record(directory, commit, writer, opt_in, system_job, writer_at_boot, *, version=archive.VERSION):
+def record(directory, commit, writer, opt_in, system_job, writer_at_boot, *, version=archive.VERSION, layout=None):
     """Create one configuration set under the existing fresh System stage."""
     archive.private(directory.parent, directory=True)
-    pin = runtime(commit, version)
+    pin = runtime(commit, version, layout)
     if os.path.lexists(directory):
         raise FileExistsError(directory)
     with TemporaryDirectory(prefix='.archive-config-', dir=directory.parent) as scratch:
@@ -82,7 +87,8 @@ def verify(directory):
         raise ValueError("Oversized archive installation record")
     evidence = json.loads((directory / RECORD).read_text())
     if (type(evidence["format"]) is not int
-            or evidence["runtime"] != runtime(evidence["runtime"]["commit"], evidence["format"])
+            or evidence["runtime"] != runtime(evidence["runtime"]["commit"], evidence["format"],
+                                             evidence["runtime"].get("layout"))
             or type(evidence["writer_at_boot"]) is not bool or set(evidence["files"]) != set(FILES)):
         raise ValueError("Archive installation record is incompatible with this runtime")
     expected = {RECORD}
@@ -107,6 +113,9 @@ def verify(directory):
         command = [line for line in unit if line.startswith("ExecStart=")]
         if len(command) != 1 or not command[0].endswith(f" --schema 2 --runtime-commit {commit}"):
             raise ValueError("Writer command and System backup use different runtime contracts")
+        database = command[0].rsplit(" --schema 2", 1)[0].rsplit(" ", 1)[-1]
+        if (Path(database).name == archive_segments.CATALOG) != bool(evidence["runtime"].get("layout")):
+            raise ValueError("Writer command and System backup use different runtime contracts")
     return evidence
 
 
@@ -121,12 +130,13 @@ def main():
     stage.add_argument("--system-job", required=True, type=Path)
     stage.add_argument("--writer-at-boot", action="store_true")
     stage.add_argument("--schema", type=int, choices=archive.READ_VERSIONS, default=archive.VERSION)
+    stage.add_argument("--layout", choices=(archive_segments.LAYOUT,))
     commands.add_parser("verify").add_argument("directory", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     try:
         if args.action == "record":
-            record(args.directory, args.commit, args.writer, args.opt_in, args.system_job, args.writer_at_boot, version=args.schema)
+            record(args.directory, args.commit, args.writer, args.opt_in, args.system_job, args.writer_at_boot, version=args.schema, layout=args.layout)
         else:
             print(store.encode(verify(args.directory)))
     except (OSError, ValueError, KeyError, TypeError):
