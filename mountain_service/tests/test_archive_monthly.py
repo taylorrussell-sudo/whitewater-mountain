@@ -204,8 +204,12 @@ class MonthlyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 archive_backup.verify(staged, layout="monthly", **mode)
             file.write_bytes(prior)
-        catalog = segments.load(staged / segments.CATALOG)
+        path = staged / segments.CATALOG
+        catalog = segments.load(path)
+        segments.write_catalog(path, {**catalog, "version": segments.VERSION + 1})
+        with self.assertRaisesRegex(ValueError, "catalog checksum, identity or version"):
+            archive_backup.verify(staged, layout="monthly", **mode)
         catalog["active"]["after_id"] = 0
-        segments.write_catalog(staged / segments.CATALOG, catalog)
+        segments.write_catalog(path, catalog)
         with self.assertRaisesRegex(ValueError, "sequence"):
             archive_backup.verify(staged, layout="monthly", **mode)

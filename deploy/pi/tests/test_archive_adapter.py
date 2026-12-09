@@ -607,7 +607,39 @@ exec {RESTIC} --no-cache "$@"
 
             utility.intake(3)
             record("ifs", "hrdps", archive_format.PROFILE, expanded=True)
-            stage3 = utility.verify(None)
+            if monthly:
+                prior = self.utility.receipt()["last_verified"]
+                failed = self.run_backup({**env, "FIXTURE_FAIL_MONTHLY_RESTORE": "yes"})
+                self.assertEqual(failed.returncode, 3, failed.stderr)
+                status = self.utility.receipt()
+                self.assertTrue(status["status"].startswith("verification_failed"))
+                self.assertEqual(status["last_verified"], prior)
+                with self.assertRaisesRegex(upgrade.UpgradeError, "did not produce a verified System receipt"):
+                    utility.verify(prior["snapshot_id"])
+
+                exact = backup()
+                before = utility.journal()
+                routine = self.utility.receipt()
+                command = upgrade.ResticBackup.command
+
+                def fail_archive_restore(recovery, *args, **kwargs):
+                    if args[0] == "restore" and any(archive_segments.CATALOG in str(arg) for arg in args):
+                        raise upgrade.UpgradeError("Independent monthly archive restore failed")
+                    return command(recovery, *args, **kwargs)
+
+                with patch.object(upgrade.ResticBackup, "command", new=fail_archive_restore):
+                    with self.assertRaisesRegex(upgrade.UpgradeError, "Independent monthly archive restore failed"):
+                        utility.verify(exact)
+                with patch.object(archive_migrate, "exact_recovery", side_effect=KeyboardInterrupt):
+                    with self.assertRaises(KeyboardInterrupt):
+                        utility.verify(exact)
+                self.assertEqual(utility.journal(), before)
+                self.assertEqual(self.utility.receipt(), routine)
+                self.assertNotIn("stage-3", before["checkpoints"])
+                stage3 = utility.verify(exact)
+                self.assertEqual(stage3, exact)
+            else:
+                stage3 = utility.verify(None)
             journal = utility.journal()
             stages = [journal["checkpoints"][f"stage-{number}"] for number in range(4)]
             self.assertEqual([entry["snapshot_id"] for entry in stages], [stage0, first_capture, stage2, stage3])
@@ -621,10 +653,6 @@ exec {RESTIC} --no-cache "$@"
             self.assertEqual(stages[3]["audit"]["last_sighting_id"], 10)
             if monthly:
                 self.assertEqual(len(stages[3]["manifest"]["sealed"]), 2)
-                previous = self.utility.receipt()["last_verified"]
-                failed = self.run_backup({**env, "FIXTURE_FAIL_MONTHLY_RESTORE": "yes"})
-                self.assertEqual(failed.returncode, 3, failed.stderr)
-                self.assertEqual(self.utility.receipt()["last_verified"], previous)
             with self.assertRaisesRegex(upgrade.UpgradeError, "different verified recovery"):
                 utility.verify(stage2)
             self.assertEqual(utility.verify(None), stage3)

@@ -1,6 +1,6 @@
 # Forecast archive installation and recovery
 
-This procedure prepares a fresh v1 installation. Use the [separate guarded v2 migration](forecast-archive-v2.md) when a populated v1 archive already exists.
+This procedure prepares a fresh v1 installation. Use the [direct monthly commissioning procedure](forecast-archive-monthly.md) when a populated v1 archive already exists.
 
 
 The owner reports that production v0.5.1 is finalized and physically accepted. The archive writer is absent and handoff is disabled. The installer below is a review candidate. Run it only in an approved maintenance window after the runtime pin and backup setup have been reviewed. The archive is a separate infrastructure change from the dashboard.

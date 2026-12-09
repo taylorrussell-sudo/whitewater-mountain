@@ -2,6 +2,8 @@
 
 ## Decision
 
+The final sprint separately verified policy grouping, authenticated recovery and commissioning budgets. [Final qualification](production-qualification.md)
+
 Use monthly SQLite with Restic repository-v2 native compression. PR #34 saw 67.16 MiB of actual encrypted repository bytes for 42.53 MiB of complete monthly history, compared with 431.73 MiB for the monolithic v2 layout under the same backup sampling. The monthly layout reduced encrypted storage by 84.4%. The existing controlled comparisons favored ordinary SQLite over quarterly and annual archives and over wrapping the sealed files in gzip. [Controlled comparison and per-cycle data](backup-storage.md)
 
 Use direct copy-only v1 migration plus one sealed legacy segment. Reuse SQLite’s online snapshot, archive UUID, exact revision payloads and source/replay indexes. A single catalog rename commits the monthly rollover. Backups stage only the catalog, manifest and active SQLite copy. They send immutable files as ordinary Restic path inputs and every selected snapshot retains their references. Seal hashes and exact recovered bytes can be compared at routine backups even when sealed files have appeared in other snapshots. Restic may have to reread stable files when the randomized staging path changes, and routine restore still pays the full download cost.

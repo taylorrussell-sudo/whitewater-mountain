@@ -64,7 +64,7 @@ Six full manual batches add at most 18 early HTTP requests per UTC day. For budg
 
 ### Independent forecast archive expansion
 
-The archive v2 candidate keeps the existing point archive envelope for baseline capture and independent dashboard rollback. After staged encrypted recovery, the separate `MOUNTAIN_ARCHIVE_GFS` and `MOUNTAIN_ARCHIVE_POINT_EXTRAS` options can enable original arrays and optional point variables through the pinned v2 writer. Both default off. The expanded sender requires the runtime commit and archive UUID in the approved opt-in and a matching live writer. [Migration and activation](../deploy/pi/forecast-archive-v2.md)
+The archive v2 candidate keeps the existing point archive envelope for baseline capture and independent dashboard rollback. After staged encrypted recovery, the separate `MOUNTAIN_ARCHIVE_GFS` and `MOUNTAIN_ARCHIVE_POINT_EXTRAS` options can enable original arrays and optional point variables through the pinned v2 writer. Both default off. The expanded sender requires the runtime commit and archive UUID in the approved opt-in and a matching live writer. [Staged activation](../deploy/pi/forecast-archive-monthly.md#4-accept-stages-03-in-order)
 
 For a monthly archive, pass `forecast-archive.catalog.json` to `as-of`, `identity`, `audit` and the offline Nelson analysis in place of the monolithic database. Use `verify --layout monthly` for a complete restored bundle. The archive runtime and System installation record remain independently pinned. [Monthly operations](../deploy/pi/forecast-archive-monthly.md)
 
