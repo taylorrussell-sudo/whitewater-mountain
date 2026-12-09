@@ -1,5 +1,10 @@
 # Changelog
 
+## Atmospheric intelligence offline review · 2026-12-09
+
+- Reuse GFS pressure coverage and crossing semantics to describe sampled warm and cold layers, gradients, inversions, gaps and terrain masks. Compare shared and separate detail layouts with independent synthetic station and point-forecast context. [Visual review](review/atmosphere/README.md)
+- Document phase limitations, data dependencies and a combined integration order for regional snowpack, snowfall attribution and atmospheric guidance. [Roadmap](research/atmosphere/roadmap.md)
+
 ## Proposed offline snowfall attribution · 2026-12-09
 
 - Add a read-only point-product snowfall ledger and same-cell control utilities, with a synthetic Forecast detail and wall/mobile review. Reconcile the published December Lodge event and document remaining exact-cycle, archive-field and fresh-snow observation gaps. [Research](research/snowfall-attribution/README.md) · [Prototype](review/snowfall-attribution/README.md)
