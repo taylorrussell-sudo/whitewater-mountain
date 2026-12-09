@@ -154,7 +154,7 @@ def profile_evidence(revision, retrieved, errors):
     return result
 
 
-def report(db, stage, since_us, after_id, through_us):
+def report(db, stage, since_us, after_id, through_us, *, reader=None):
     """Inspect the latest eligible sighting from each source, without blending revisions."""
     if stage not in (1, 2, 3) or not 0 < since_us <= through_us or after_id < 0:
         raise ValueError("Invalid activation coverage window")
@@ -165,13 +165,16 @@ def report(db, stage, since_us, after_id, through_us):
               "through_us": through_us, "sources": {}, "errors": []}
     errors = result["errors"]
     for key in keys:
-        sighting = db.execute("""
-            SELECT s.id, s.retrieved_us, s.ingested_us, s.revision_hash, r.payload
-            FROM sighting s JOIN revision r ON r.hash = s.revision_hash
-            WHERE s.source = ? AND s.retrieved_us BETWEEN ? AND ?
-              AND s.ingested_us BETWEEN ? AND ? AND s.id > ?
-            ORDER BY s.retrieved_us DESC, s.id DESC LIMIT 1
-        """, (key, since_us, through_us, since_us, through_us, after_id)).fetchone()
+        if reader is not None:
+            sighting = reader.select(key, through_us, since_us=since_us, after_id=after_id)
+        else:
+            sighting = db.execute("""
+                SELECT s.id, s.retrieved_us, s.ingested_us, s.revision_hash, r.payload
+                FROM sighting s JOIN revision r ON r.hash = s.revision_hash
+                WHERE s.source = ? AND s.retrieved_us BETWEEN ? AND ?
+                  AND s.ingested_us BETWEEN ? AND ? AND s.id > ?
+                ORDER BY s.retrieved_us DESC, s.id DESC LIMIT 1
+            """, (key, since_us, through_us, since_us, through_us, after_id)).fetchone()
         if sighting is None:
             site = "lodge_grid" if key == archive_format.PROFILE else "both_sites"
             issue(errors, key, site, "capture", "no eligible sighting in restored snapshot")

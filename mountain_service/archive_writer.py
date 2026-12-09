@@ -15,7 +15,7 @@ from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 
-from . import archive, archive_format, store
+from . import archive, archive_format, archive_segments, store
 
 STATUS_INTERVAL = 60
 PIN = re.compile(r"[0-9a-f]{40}")
@@ -134,6 +134,14 @@ class Writer:
     def __init__(self, path, budget=archive.BUDGET, free_floor=archive.FREE_FLOOR, *,
                  version=archive.VERSION, pin=None):
         self.path = path
+        self.monthly = path.name == archive_segments.CATALOG
+        self.state_directory = path.parent.parent if self.monthly else path.parent
+        self.active_path = path
+        self.catalog = None
+        self.outage_started = None
+        self.capacity_advisory = False
+        if self.monthly and version != archive.EXPANDED_VERSION:
+            raise ValueError("Monthly archive requires the pinned dual-format writer")
         if version not in archive.READ_VERSIONS or (version == archive.EXPANDED_VERSION) != bool(pin):
             raise ValueError("Writer schema and runtime pin disagree")
         if pin and not PIN.fullmatch(pin):
@@ -157,10 +165,27 @@ class Writer:
         try:
             sources = {key: {**self.sources.get(key, {}),
                              "coverage": self.coverage(key, now)} for key in archive.SOURCES}
-            archive.atomic_json(self.path.parent / "status.json", {
+            capacity = {}
+            if self.catalog is not None:
+                sealed_bytes = sum(entry["bytes"] for entry in self.catalog["sealed"])
+                active_bytes = archive.size(self.active_path)
+                total = sealed_bytes + active_bytes
+                free = shutil.disk_usage(self.path.parent).free
+                reserve = archive.FREE_FLOOR + 2 * total
+                advisory = free - reserve < 3 * archive_segments.RUNWAY_BYTES or (
+                    self.budget - active_bytes < self.budget // 10)
+                if advisory and not self.capacity_advisory:
+                    logging.warning("Monthly forecast archive capacity advisory. Check active limit and restore headroom.")
+                self.capacity_advisory = advisory
+                capacity = {"layout": archive_segments.LAYOUT, "active_month": self.catalog["active"]["month"],
+                            "sealed_segments": len(self.catalog["sealed"]), "aggregate_bytes": total,
+                            "restore_and_staging_reserve_bytes": reserve,
+                            "capacity_advisory": advisory}
+            archive.atomic_json(self.state_directory / "status.json", {
                 "status": self.state, "report_at": store.iso(now),
                 "compatibility": self.compatibility, "socket": self.endpoint,
-                "combined_bytes": archive.size(self.path), "budget_bytes": self.budget,
+                "combined_bytes": archive.size(self.active_path), "budget_bytes": self.budget,
+                "possible_loss_since": self.outage_started, **capacity,
                 "free_bytes": shutil.disk_usage(self.path.parent).free,
                 "sources": sources, "writer_drops_since_start": dict(self.drops),
             }, durable=False)
@@ -176,8 +201,8 @@ class Writer:
         return "recent_capture"
 
     def serve(self, address, stop):
-        archive.private(self.path.parent, directory=True)
-        if address.parent != self.path.parent or address.name != "ingest.sock":
+        archive.private(self.state_directory, directory=True)
+        if address.parent != self.state_directory or address.name != "ingest.sock":
             raise ValueError("Use ingest.sock in the private archive state directory")
         lock = address.with_name("writer.lock")
         fd = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -189,6 +214,7 @@ class Writer:
                 if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
                     raise ValueError("Unsafe archive socket entry")
                 address.unlink()
+                logging.warning("Replacing a leftover archive socket. Check source gaps since the last writer report.")
             sock.bind(str(address))
             try:
                 address.chmod(0o600)
@@ -203,51 +229,96 @@ class Writer:
     def run(self, sock, stop):
         with ExitStack() as connection:
             db = None
+            payload = None
             while not stop.is_set():
-                try:
-                    payload = sock.recv(archive.MAX_ENVELOPE + 1)
-                except socket.timeout:
-                    payload = None
+                if payload is None:
+                    try:
+                        payload = sock.recv(archive.MAX_ENVELOPE + 1)
+                    except socket.timeout:
+                        pass
                 before = self.state
+                preparing = True
                 try:
+                    now_us = time.time_ns() // 1000
+                    if self.catalog is not None and archive_segments.month(now_us) > self.catalog["active"]["month"]:
+                        connection.close()
+                        db = None
                     if db is None:
-                        db = self.open(connection)
+                        db = self.open(connection, now_us)
                         self.state = "ready"
+                    preparing = False
                     if payload is not None:
-                        result = archive.record(db, self.path, payload, budget=self.budget,
-                                                free_floor=self.free_floor, version=self.version)
+                        after_id = self.catalog["active"]["after_id"] if self.monthly else 0
+                        result = archive.record(db, self.active_path, payload, budget=self.budget,
+                                                free_floor=self.free_floor, version=self.version,
+                                                after_id=after_id, previous_retrieved=self.sealed_watermark,
+                                                clock=lambda: now_us * 1000)
                         archive.advance_watermarks(self.sources, *result)
                         self.state = "ready"
                     elif self.version == archive.EXPANDED_VERSION and self.state != "ready":
-                        archive.require_capacity(db, self.path, budget=self.budget,
+                        archive.require_capacity(db, self.active_path, budget=self.budget,
                                                  free_floor=self.free_floor, version=self.version)
                         self.state = "ready"
                 except archive.InvalidEnvelope:
                     self.failed("invalid_envelope", True)
                 except archive.Paused as exc:
-                    self.failed(str(exc), payload is not None)
-                except (OSError, sqlite3.Error, ValueError) as exc:
-                    self.failed(error_code(exc), payload is not None)
-                    if db is None or self.state == "check_database_and_permissions":
+                    self.failed(str(exc), payload is not None and not (preparing and self.monthly))
+                except (OSError, sqlite3.Error, ValueError, KeyError, TypeError) as exc:
+                    self.failed(error_code(exc), payload is not None and not (preparing and self.monthly))
+                    if preparing or self.state == "check_database_and_permissions":
                         connection.close()
                         db = None
+                if self.state == "ready" and before not in ("ready", "starting"):
+                    logging.warning("Forecast archive writer resumed after possible loss since %s",
+                                    self.outage_started)
+                    self.outage_started = None
                 self.publish(force=self.state != before)
+                if preparing and self.monthly and db is None and payload is not None:
+                    # Retain the frame across retry. The sender remains nonblocking
+                    # and reports any subsequent backlog overflow.
+                    stop.wait(2)
+                else:
+                    payload = None
+            if payload is not None:
+                self.failed("shutdown_with_uncommitted_capture", True)
             self.state = "stopped"
             self.publish(force=True)
 
-    def open(self, connection):
+    def open(self, connection, now_us):
         if shutil.disk_usage(self.path.parent).free < self.free_floor + archive.WAL_RESERVE:
             raise archive.Paused("low_disk")
-        archive.prepare(self.path, version=self.version)
-        archive.check_files(self.path)
-        db = connection.enter_context(archive.connect(self.path, write=True))
-        archive.configure_writer(db, version=self.version)
+        self.sealed_watermark = {}
+        if self.monthly:
+            # Also resolves interrupted publication where rename succeeded but
+            # directory sync failed. Never write before it is durable.
+            archive.sync_directory(self.path.parent)
+            catalog = archive_segments.load(self.path)
+            archive_segments.writer_inventory(self.path, catalog, verify=self.catalog is None)
+            self.catalog = archive_segments.rollover(self.path, catalog, now_us, free_floor=self.free_floor)
+            self.active_path = self.path.parent / self.catalog["active"]["name"]
+            for entry in self.catalog["sealed"]:
+                archive_segments.summary(self.sealed_watermark, entry["sources"])
+        else:
+            archive.prepare(self.path, version=self.version)
+        archive.check_files(self.active_path)
+        with ExitStack() as opened:
+            db = opened.enter_context(archive.connect(self.active_path, write=True))
+            identifier = archive.validate(db, versions=(self.version,))
+            if self.monthly:
+                if identifier != self.catalog["archive_uuid"]:
+                    raise ValueError("Active segment UUID differs")
+                archive_segments.validate_ids(db, self.catalog["active"]["after_id"])
+            archive.configure_writer(db, version=self.version)
+            self.sources = {key: value.copy() for key, value in self.sealed_watermark.items()}
+            archive_segments.summary(self.sources, archive.watermarks(db))
+            connection.enter_context(opened.pop_all())
         if self.pin:
-            self.compatibility = writer_identity(self.pin, archive.validate(db, versions=(self.version,)))
-        self.sources = archive.watermarks(db)
+            self.compatibility = writer_identity(self.pin, identifier)
         return db
 
     def failed(self, reason, had_capture):
+        if self.outage_started is None:
+            self.outage_started = store.iso(time.time())
         if had_capture:
             self.drops[reason] += 1
         if self.state != reason:

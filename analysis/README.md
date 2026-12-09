@@ -1,5 +1,7 @@
 # Verify Nelson forecasts privately
 
+For a monthly forecast archive, restore and verify a detached bundle first and pass its `forecast-archive.catalog.json` to `--archive`. Keep the required SQLite segments beside the catalog. The analysis uses the same retrieval cutoff and sighting-ID tie break across the full bundle. [Monthly recovery procedure](../deploy/pi/forecast-archive-monthly.md)
+
 Run the standard-library Python 3.10+ utility from a reviewed checkout on the Pi (or an authorized private analysis machine) as the account that owns the detached files. The command makes no network calls and opens the supplied archive read-only. It can run without the dashboard or the archive writer in the analysis checkout.
 
 1. Create owner-only scratch outside the checkout and any live service or backup staging directories. Place a separately prepared, verified, standalone forecast archive copy there. Use a copy of an already prepared snapshot or a restored scratch copy from the existing [selective recovery procedure](../deploy/pi/forecast-archive.md). The SQLite copy must be a single-link regular file at mode 0600, with a mode 0700 parent, rollback journal format and no SQLite sidecars. Copying only the database file from the live WAL-backed writer can omit committed data.

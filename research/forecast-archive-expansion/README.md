@@ -1,5 +1,7 @@
 # Forecast archive expansion
 
+The follow-up monthly archive candidate uses PR #34’s dual-format records and staged acceptance. [Architecture, capacity and retention drill](monthly.md) · [Operator procedure](../../deploy/pi/forecast-archive-monthly.md)
+
 The offline prototype starts at main `880179fd59f333fbfe218d83fcfaeda892fa74f4`. The reported active dashboard is v0.5.1. v0.5.3 is merged and awaits deployment and physical acceptance. The owner reported the independent archive was installed and recovery-verified from `6f99edd726585a3a8de4254bbc2ab0b97497cb21`. The comparison below is between Git trees. The effective processes, files, settings, watermarks and backup age on the Pi remain pending read-only preflight.
 
 - [Transition and acceptance gates](transition.md)

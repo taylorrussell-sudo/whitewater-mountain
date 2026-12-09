@@ -1,0 +1,315 @@
+{
+  "backups": [
+    {
+      "backup_and_stage_seconds": 1.4141986509999924,
+      "day": "2026-01-29",
+      "logical_sqlite_bytes": 3534848,
+      "packed_added_bytes": 2730329,
+      "plain_added_bytes": 3541806,
+      "repository_bytes": 2732497,
+      "repository_delta": 2731892,
+      "stage_bytes": 3439753
+    },
+    {
+      "backup_and_stage_seconds": 1.3664000950000172,
+      "day": "2026-01-30",
+      "logical_sqlite_bytes": 3645440,
+      "packed_added_bytes": 2788243,
+      "plain_added_bytes": 3552790,
+      "repository_bytes": 5522163,
+      "repository_delta": 2789666,
+      "stage_bytes": 3550345
+    },
+    {
+      "backup_and_stage_seconds": 1.3527008300000034,
+      "day": "2026-01-31",
+      "logical_sqlite_bytes": 3760128,
+      "packed_added_bytes": 2875275,
+      "plain_added_bytes": 3667477,
+      "repository_bytes": 8398855,
+      "repository_delta": 2876692,
+      "stage_bytes": 3665033
+    },
+    {
+      "backup_and_stage_seconds": 1.3877237939999532,
+      "day": "2026-02-01",
+      "logical_sqlite_bytes": 3895296,
+      "packed_added_bytes": 510884,
+      "plain_added_bytes": 672538,
+      "repository_bytes": 8910988,
+      "repository_delta": 512133,
+      "stage_bytes": 139951
+    },
+    {
+      "backup_and_stage_seconds": 1.5474000299999489,
+      "day": "2026-02-02",
+      "logical_sqlite_bytes": 4018176,
+      "packed_added_bytes": 184246,
+      "plain_added_bytes": 264086,
+      "repository_bytes": 9096350,
+      "repository_delta": 185362,
+      "stage_bytes": 262833
+    },
+    {
+      "backup_and_stage_seconds": 1.3367718730000888,
+      "day": "2026-02-03",
+      "logical_sqlite_bytes": 4136960,
+      "packed_added_bytes": 273890,
+      "plain_added_bytes": 382871,
+      "repository_bytes": 9371354,
+      "repository_delta": 275004,
+      "stage_bytes": 381618
+    },
+    {
+      "backup_and_stage_seconds": 1.3193423559999928,
+      "day": "2026-02-04",
+      "logical_sqlite_bytes": 4247552,
+      "packed_added_bytes": 363637,
+      "plain_added_bytes": 493463,
+      "repository_bytes": 9736109,
+      "repository_delta": 364755,
+      "stage_bytes": 492210
+    },
+    {
+      "backup_and_stage_seconds": 1.4004683489999934,
+      "day": "2026-02-26",
+      "logical_sqlite_bytes": 6844416,
+      "packed_added_bytes": 2406775,
+      "plain_added_bytes": 3090668,
+      "repository_bytes": 12144250,
+      "repository_delta": 2408141,
+      "stage_bytes": 3089079
+    },
+    {
+      "backup_and_stage_seconds": 1.4654795400000467,
+      "day": "2026-02-27",
+      "logical_sqlite_bytes": 6967296,
+      "packed_added_bytes": 2498832,
+      "plain_added_bytes": 3213610,
+      "repository_bytes": 14644501,
+      "repository_delta": 2500251,
+      "stage_bytes": 3211959
+    },
+    {
+      "backup_and_stage_seconds": 1.4446518290000085,
+      "day": "2026-02-28",
+      "logical_sqlite_bytes": 7081984,
+      "packed_added_bytes": 2589968,
+      "plain_added_bytes": 3328303,
+      "repository_bytes": 17235884,
+      "repository_delta": 2591383,
+      "stage_bytes": 3326647
+    },
+    {
+      "backup_and_stage_seconds": 2.0758651340000824,
+      "day": "2026-03-01",
+      "logical_sqlite_bytes": 7221248,
+      "packed_added_bytes": 513634,
+      "plain_added_bytes": 683087,
+      "repository_bytes": 17750769,
+      "repository_delta": 514885,
+      "stage_bytes": 145635
+    },
+    {
+      "backup_and_stage_seconds": 1.345601466000062,
+      "day": "2026-03-02",
+      "logical_sqlite_bytes": 7340032,
+      "packed_added_bytes": 185120,
+      "plain_added_bytes": 264881,
+      "repository_bytes": 17937007,
+      "repository_delta": 186238,
+      "stage_bytes": 264421
+    },
+    {
+      "backup_and_stage_seconds": 1.3018681450000713,
+      "day": "2026-03-03",
+      "logical_sqlite_bytes": 7458816,
+      "packed_added_bytes": 274668,
+      "plain_added_bytes": 383664,
+      "repository_bytes": 18212789,
+      "repository_delta": 275782,
+      "stage_bytes": 383206
+    },
+    {
+      "backup_and_stage_seconds": 1.369180282000002,
+      "day": "2026-03-04",
+      "logical_sqlite_bytes": 7565312,
+      "packed_added_bytes": 364156,
+      "plain_added_bytes": 490162,
+      "repository_bytes": 18578064,
+      "repository_delta": 365275,
+      "stage_bytes": 489702
+    },
+    {
+      "backup_and_stage_seconds": 1.4423478499999192,
+      "day": "2026-03-29",
+      "logical_sqlite_bytes": 10530816,
+      "packed_added_bytes": 2700071,
+      "plain_added_bytes": 3456072,
+      "repository_bytes": 21279550,
+      "repository_delta": 2701486,
+      "stage_bytes": 3455210
+    },
+    {
+      "backup_and_stage_seconds": 1.4131860759999881,
+      "day": "2026-03-30",
+      "logical_sqlite_bytes": 10653696,
+      "packed_added_bytes": 2801160,
+      "plain_added_bytes": 3578950,
+      "repository_bytes": 24082123,
+      "repository_delta": 2802573,
+      "stage_bytes": 3578090
+    },
+    {
+      "backup_and_stage_seconds": 1.345535785999914,
+      "day": "2026-03-31",
+      "logical_sqlite_bytes": 10776576,
+      "packed_added_bytes": 2897144,
+      "plain_added_bytes": 3701831,
+      "repository_bytes": 26980692,
+      "repository_delta": 2898569,
+      "stage_bytes": 3700970
+    },
+    {
+      "backup_and_stage_seconds": 1.3329183779999312,
+      "day": "2026-04-01",
+      "logical_sqlite_bytes": 10911744,
+      "packed_added_bytes": 515895,
+      "plain_added_bytes": 681352,
+      "repository_bytes": 27497862,
+      "repository_delta": 517170,
+      "stage_bytes": 143127
+    },
+    {
+      "backup_and_stage_seconds": 1.6357519069999853,
+      "day": "2026-04-02",
+      "logical_sqlite_bytes": 11034624,
+      "packed_added_bytes": 184647,
+      "plain_added_bytes": 265661,
+      "repository_bytes": 27683635,
+      "repository_delta": 185773,
+      "stage_bytes": 266009
+    },
+    {
+      "backup_and_stage_seconds": 1.3793315509999502,
+      "day": "2026-04-03",
+      "logical_sqlite_bytes": 11153408,
+      "packed_added_bytes": 275486,
+      "plain_added_bytes": 384460,
+      "repository_bytes": 27960243,
+      "repository_delta": 276608,
+      "stage_bytes": 384794
+    },
+    {
+      "backup_and_stage_seconds": 1.3099212560000524,
+      "day": "2026-04-04",
+      "logical_sqlite_bytes": 11259904,
+      "packed_added_bytes": 366584,
+      "plain_added_bytes": 490953,
+      "repository_bytes": 28327951,
+      "repository_delta": 367708,
+      "stage_bytes": 491290
+    },
+    {
+      "backup_and_stage_seconds": 1.83143311799995,
+      "day": "2026-12-31",
+      "logical_sqlite_bytes": 43331584,
+      "packed_added_bytes": 25525122,
+      "plain_added_bytes": 32587920,
+      "repository_bytes": 53857331,
+      "repository_delta": 25529380,
+      "stage_bytes": 3690689
+    },
+    {
+      "backup_and_stage_seconds": 2.15455202499993,
+      "day": "2028-12-31",
+      "logical_sqlite_bytes": 129994752,
+      "packed_added_bytes": 68248326,
+      "plain_added_bytes": 87291277,
+      "repository_bytes": 122115251,
+      "repository_delta": 68257920,
+      "stage_bytes": 3728915
+    },
+    {
+      "backup_and_stage_seconds": 2.635156889999962,
+      "day": "2030-12-31",
+      "logical_sqlite_bytes": 216522752,
+      "packed_added_bytes": 68137880,
+      "plain_added_bytes": 87216965,
+      "repository_bytes": 190262660,
+      "repository_delta": 68147409,
+      "stage_bytes": 3767173
+    }
+  ],
+  "environment": {
+    "arch": "x86_64",
+    "python": "3.12.14",
+    "repository_version": 2,
+    "restic": "0.18.0",
+    "sqlite": "3.53.1"
+  },
+  "summary": {
+    "after_forget_bytes": 190253402,
+    "after_prune_bytes": 174648438,
+    "before_prune_bytes": 190262660,
+    "recoveries": {
+      "2026-02-02": {
+        "audit_and_replay_seconds": 1.0827886550000585,
+        "last_id": 676,
+        "replay_probes": 104,
+        "restore_and_verify_seconds": 0.6864133540000239,
+        "restore_scratch_bytes": 4022961
+      },
+      "2026-04-02": {
+        "audit_and_replay_seconds": 2.6864631290000034,
+        "last_id": 1856,
+        "replay_probes": 143,
+        "restore_and_verify_seconds": 0.7180931350000037,
+        "restore_scratch_bytes": 11042585
+      },
+      "2026-12-31": {
+        "audit_and_replay_seconds": 10.085647557000016,
+        "last_id": 7316,
+        "replay_probes": 125,
+        "restore_and_verify_seconds": 0.818076388999998,
+        "restore_scratch_bytes": 43352257
+      },
+      "2028-12-31": {
+        "audit_and_replay_seconds": 33.347817284999905,
+        "last_id": 21936,
+        "replay_probes": 121,
+        "restore_and_verify_seconds": 1.2813150179999866,
+        "restore_scratch_bytes": 130053651
+      },
+      "2030-12-31": {
+        "audit_and_replay_seconds": 50.24923257199998,
+        "last_id": 36536,
+        "replay_probes": 122,
+        "restore_and_verify_seconds": 1.7766298230000075,
+        "restore_scratch_bytes": 216619909
+      }
+    },
+    "replay": [
+      {
+        "batched_selection_seconds": 0.031455303000029744,
+        "individual_seconds": 0.955260143999908,
+        "requests": 374,
+        "through": "2026-12-31"
+      },
+      {
+        "batched_selection_seconds": 0.03097728900002039,
+        "individual_seconds": 1.0520006939999575,
+        "requests": 374,
+        "through": "2028-12-31"
+      },
+      {
+        "batched_selection_seconds": 0.054562236000037956,
+        "individual_seconds": 1.506076816000018,
+        "requests": 374,
+        "through": "2030-12-31"
+      }
+    ],
+    "snapshots_expired": 19,
+    "snapshots_retained": 5
+  }
+}

@@ -66,6 +66,8 @@ Six full manual batches add at most 18 early HTTP requests per UTC day. For budg
 
 The archive v2 candidate keeps the existing point archive envelope for baseline capture and independent dashboard rollback. After staged encrypted recovery, the separate `MOUNTAIN_ARCHIVE_GFS` and `MOUNTAIN_ARCHIVE_POINT_EXTRAS` options can enable original arrays and optional point variables through the pinned v2 writer. Both default off. The expanded sender requires the runtime commit and archive UUID in the approved opt-in and a matching live writer. [Migration and activation](../deploy/pi/forecast-archive-v2.md)
 
+For a monthly archive, pass `forecast-archive.catalog.json` to `as-of`, `identity`, `audit` and the offline Nelson analysis in place of the monolithic database. Use `verify --layout monthly` for a complete restored bundle. The archive runtime and System installation record remain independently pinned. [Monthly operations](../deploy/pi/forecast-archive-monthly.md)
+
 Replay and the detached Nelson verifier support both archive schemas. Use the pinned `forecast_archive audit` for full semantic verification of a sealed copy. The GFS request and operational cache remain on their existing contracts.
 
 ### v0.5.3 before-lifts display
