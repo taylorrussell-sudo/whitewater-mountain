@@ -14,14 +14,18 @@ ORDERED_TABLES = ("SELECT uuid FROM archive_identity ORDER BY uuid",
                   "SELECT * FROM sighting ORDER BY id")
 
 
-def audit(path, *, owner=None, timeout=AUDIT_TIMEOUT, prefix_id=None, expanded_since_us=None):
-    """Verify every revision and sighting on a detached, standalone snapshot."""
-    deadline = time.monotonic() + timeout
+def check_detached(path, owner=None):
     archive.check_files(path, owner)
     store.require_no_sidecars(path)
     with path.open("rb") as raw:
         if raw.read(20) != b"SQLite format 3\x00" + b"\x10\x00\x01\x01":
-            raise ValueError("Semantic audit requires a sealed 4 KiB-page archive")
+            raise ValueError("Recovery inspection requires a sealed 4 KiB-page archive")
+
+
+def audit(path, *, owner=None, timeout=AUDIT_TIMEOUT, prefix_id=None, expanded_since_us=None):
+    """Verify every revision and sighting on a detached, standalone snapshot."""
+    deadline = time.monotonic() + timeout
+    check_detached(path, owner)
     with archive.connect(path) as db, db:
         db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
         db.execute("BEGIN")

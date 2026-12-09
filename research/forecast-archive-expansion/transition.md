@@ -1,5 +1,7 @@
 # Proposed transition and acceptance gates
 
+This is PR #33's prototype record. Use the enforced four-stage matrix and recovery criteria in the production candidate runbook. [Archive v2 activation and verification](../../deploy/pi/forecast-archive-v2.md#intake-and-verification)
+
 Schedule archive expansion as a separate milestone after v0.5.3 is deployed, physically accepted and finalized. This PR qualifies a synthetic prototype. The installed v1 adapter is a fresh installer and rejects an existing archive. Its rollback removes archive integration. Neither command is a migration or downgrade utility for this proposal. A future reviewed activation tool must implement the checks and journaling below before there is an executable Pi procedure.
 
 | Gate | Evidence to pass |

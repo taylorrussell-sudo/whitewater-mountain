@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from threading import Event
 
-from . import __version__, archive, archive_backup, archive_migration, store
+from . import __version__, archive, archive_acceptance, archive_backup, archive_migration, store
 from .__main__ import private_path
 from .archive_writer import STATUS_INTERVAL, Writer, expanded_compatibility
 
@@ -18,7 +18,7 @@ from .archive_writer import STATUS_INTERVAL, Writer, expanded_compatibility
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("writer", "as-of", "status", "snapshot", "verify", "audit", "identity", "prepare-expansion"):
+    for name in ("writer", "as-of", "status", "snapshot", "verify", "audit", "identity", "coverage", "prepare-expansion"):
         commands.add_parser(name).add_argument("database", type=Path)
     commands.add_parser("compatibility", help="print runtime, schema and handoff versions")
     for name in ("writer", "snapshot", "verify"):
@@ -27,7 +27,12 @@ def main():
         mode.add_argument("--runtime-commit")
     commands.choices["snapshot"].add_argument("destination", type=Path)
     commands.choices["prepare-expansion"].add_argument("destination", type=Path)
-    for name in ("audit", "as-of", "identity"):
+    coverage = commands.choices["coverage"]
+    coverage.add_argument("stage", type=int, choices=(1, 2, 3))
+    coverage.add_argument("since_us", type=int)
+    coverage.add_argument("after_id", type=int)
+    coverage.add_argument("through_us", type=int)
+    for name in ("audit", "as-of", "identity", "coverage"):
         commands.choices[name].add_argument("--file-owner", type=int)
     commands.choices["audit"].add_argument("--prefix-id", type=int)
     commands.choices["audit"].add_argument("--expanded-since-us", type=int)
@@ -46,7 +51,7 @@ def main():
         print(store.encode({"runtime_version": __version__, "application_id": archive.APP_ID,
                             "schema_version": archive.VERSION, "handoff_contract": archive.HANDOFF_CONTRACT,
                             "read_schemas": list(archive.READ_VERSIONS), "produced_handoffs": [1, 2],
-                            "expansion": expanded_compatibility()}))
+                            "expansion": expanded_compatibility(), "staged_acceptance": 1}))
         return 0
     try:
         # Resolve the containing directory only through a canonical, private
@@ -84,8 +89,18 @@ def main():
         elif args.action == "identity":
             archive.check_files(path, args.file_owner)
             with archive.connect(path) as db:
+                db.execute("BEGIN")
                 identifier = archive.validate(db, versions=archive.READ_VERSIONS)
-                print(store.encode({"archive_uuid": identifier, "schema_version": archive.schema_version(db)}))
+                last_id = db.execute("SELECT coalesce(max(id), 0) FROM sighting").fetchone()[0]
+                print(store.encode({"archive_uuid": identifier, "schema_version": archive.schema_version(db),
+                                    "last_sighting_id": last_id}))
+        elif args.action == "coverage":
+            archive_migration.check_detached(path, args.file_owner)
+            with archive.connect(path) as db:
+                db.execute("BEGIN")
+                archive.validate(db, versions=(archive.EXPANDED_VERSION,))
+                print(store.encode(archive_acceptance.report(db, args.stage, args.since_us,
+                                                             args.after_id, args.through_us)))
         elif args.action == "audit":
             print(store.encode(archive_migration.audit(path, owner=args.file_owner, timeout=args.timeout,
                                                        prefix_id=args.prefix_id,

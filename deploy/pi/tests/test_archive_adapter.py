@@ -417,6 +417,191 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
                 utility.rollback()
             self.assertEqual(archive_migration.audit(authoritative), mixed)
 
+    @unittest.skipUnless(RESTIC, "Restic binary required for complete staged acceptance")
+    def test_sequential_activation_with_exact_encrypted_stage_recovery(self):
+        import pwd
+        import time
+
+        import archive_migrate
+        from analysis.archive_expansion import fixtures
+        from mountain_service import archive, archive_format, archive_migration
+        from mountain_service.tests.test_archive_acceptance import packet
+
+        p = self.paths
+        self.install()
+        old = self.utility.journal()
+        pin = p.pin_parent / ("b" * 40)
+        pin.mkdir(mode=0o755)
+        for name in ("mountain_service", "poc"):
+            shutil.copytree(REPO / name, pin / name, ignore=shutil.ignore_patterns("__pycache__"))
+        module = pin / "mountain_service/archive_install.py"
+        module.write_text(module.read_text().replace("/opt/whitewater-mountain/archive-releases", str(p.pin_parent)))
+        argv = " ".join(archive_migrate.flags(pin.name))
+        writer = p.writer.read_text().replace(str(self.pin), str(pin)).replace(
+            "archive.sqlite\n", f"archive.sqlite {argv}\n")
+        upgrade.write_private(p.writer, writer.encode(), mode=0o644)
+        script = adapter.patch_script(p.original.read_bytes(), p, pin, pin.name, 120, expanded=True)
+        upgrade.write_private(p.script, script, mode=0o700)
+        p.dropin.parent.mkdir(mode=0o755)
+        archive.prepare(p.database)
+        with archive.connect(p.database, write=True) as db:
+            for key in ("ifs", "hrdps"):
+                archive.record(db, p.database, fixtures.legacy_packet(key))
+        staged = p.state / "migration-copy"
+        staged.mkdir(mode=0o700)
+        final = archive_migration.prepare(p.database, staged)
+        os.replace(staged / "expanded.sqlite", p.database)
+
+        env = self.backup_tools(f'exec {RESTIC} --no-cache "$@"\n')
+        subprocess.run([RESTIC, "--repo", env["FIXTURE_REPO"], "--password-file", env["FIXTURE_PASSWORD"], "init"],
+                       check=True, capture_output=True, timeout=20)
+        env["FIXTURE_BOOT"] = "enabled"
+        locator = self.root / "locator"
+        locator.write_text(env["FIXTURE_REPO"] + "\n")
+        locator.chmod(0o600)
+        restic = upgrade.ResticBackup(None, None, None, None, locator, Path(env["FIXTURE_PASSWORD"]),
+                                     system_tag=adapter.TAG, operator_uid=os.geteuid())
+        utility = archive_migrate.Migration(self.utility, restic, pwd.getpwuid(os.geteuid()))
+        utility.stage_zero({"old": old, "commit": pin.name, "tree": adapter.tree_digest(upgrade.file_tree(pin)),
+                            "checkpoints": {}, "copy": final, "new_writer": writer,
+                            "new_script_sha256": adapter.sha(script),
+                            "baseline_dropin": f"[Service]\nEnvironment=MOUNTAIN_FORECAST_ARCHIVE_SOCKET="
+                                               f"{p.state / 'ingest.sock'}\n"})
+
+        def backup(*args):
+            run = self.run_backup(env)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return self.utility.receipt()["last_verified"]["snapshot_id"]
+
+        def installed_collector(host, desired):
+            self.assertEqual(p.dropin.read_text() if p.dropin.exists() else "", desired)
+
+        def record(*keys, expanded=False):
+            retrieved = time.time_ns() // 1000
+            with archive.connect(p.database, write=True) as db:
+                for key in keys:
+                    archive.record(db, p.database, packet(key, retrieved, expanded=expanded),
+                                   version=2, clock=lambda: time.time_ns())
+
+        with (patch.object(upgrade, "RESTIC_EXECUTABLE", RESTIC),
+              patch.object(utility, "finalized"), patch.object(utility, "check_writer"),
+              patch.object(self.host, "backup", side_effect=backup, create=True) as run_backup,
+              patch.object(archive_migrate, "verify_collector", side_effect=installed_collector),
+              patch.object(archive_migrate, "compatible", return_value={"staged_acceptance": 1})):
+            with self.assertRaisesRegex(upgrade.UpgradeError, "one at a time"):
+                utility.intake(2)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Stage 0 requires"):
+                utility.intake(1)
+            stage0 = utility.verify(None)
+            self.assertEqual(utility.verify(stage0), stage0)
+            self.assertEqual(run_backup.call_count, 1)
+
+            self.host.fail_restart = True
+            with self.assertRaisesRegex(upgrade.UpgradeError, "restart interrupted"):
+                utility.intake(1)
+            pending = utility.journal()["pending_activation"]
+            with self.assertRaisesRegex(upgrade.UpgradeError, "pending intake"):
+                utility.intake(2)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Finish"):
+                utility.verify(None)
+            self.host.fail_restart = False
+            utility.intake(1)
+            first = utility.journal()["activation"]
+            self.assertEqual(first["epoch"], pending["epoch"])
+            events_before_retry = self.host.events.copy()
+            utility.intake(1)
+            self.assertEqual(self.host.events, events_before_retry)
+            self.assertEqual(utility.journal()["activation"], first)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Stage 1 requires"):
+                utility.intake(2)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "activation epoch"):
+                utility.verify(stage0)
+
+            record("ifs", "hrdps")
+            first_capture = backup()
+            receipt_path = p.private / "backup-status.json"
+            genuine = self.utility.receipt()
+            for key, value in (("archive_uuid", "wrong-uuid"), ("runtime_commit", "9" * 40)):
+                changed = {**genuine["last_verified"],
+                           "manifest": {**genuine["last_verified"]["manifest"], key: value}}
+                upgrade.write_json(receipt_path, {**genuine, "last_verified": changed})
+                with self.assertRaisesRegex(upgrade.UpgradeError, "activation epoch"):
+                    utility.verify(first_capture)
+            changed = json.loads(json.dumps(genuine))
+            changed["last_verified"]["configuration"]["files"]["opt_in"]["file"]["sha256"] = "0" * 64
+            upgrade.write_json(receipt_path, changed)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "different intake configuration"):
+                utility.verify(first_capture)
+            upgrade.write_json(receipt_path, genuine)
+            self.assertEqual(utility.verify(first_capture), first_capture)
+            accepted = utility.journal()
+            stale = json.loads(json.dumps(accepted))
+            stale["checkpoints"]["stage-1"]["activation"]["epoch"] = "0" * 32
+            upgrade.write_json(utility.journal_path, stale)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Stage 1 recovery receipt"):
+                utility.intake(2)
+            upgrade.write_json(utility.journal_path, accepted)
+
+            with self.assertRaisesRegex(upgrade.UpgradeError, "one at a time"):
+                utility.intake(3)
+            utility.intake(2)
+            record("ifs", "hrdps")
+            without_profile = backup()
+            record(archive_format.PROFILE, expanded=True)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "freezing_profile/lodge_grid/capture"):
+                utility.verify(without_profile)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "Stage 2 requires"):
+                utility.intake(3)
+            stage2 = utility.verify(None)
+            self.assertNotEqual(stage2, without_profile)
+
+            utility.intake(3)
+            record("ifs", "hrdps", archive_format.PROFILE, expanded=True)
+            stage3 = utility.verify(None)
+            journal = utility.journal()
+            stages = [journal["checkpoints"][f"stage-{number}"] for number in range(4)]
+            self.assertEqual([entry["snapshot_id"] for entry in stages], [stage0, first_capture, stage2, stage3])
+            self.assertEqual(stages[3]["previous_snapshot"], stage2)
+            self.assertEqual(len({entry["activation"]["epoch"] for entry in stages}), 4)
+            self.assertEqual({entry["manifest"]["runtime_commit"] for entry in stages}, {pin.name})
+            self.assertEqual({entry["manifest"]["archive_uuid"] for entry in stages},
+                             {final["audit"]["archive_uuid"]})
+            self.assertEqual(stages[3]["coverage"]["sources"]["hrdps"]["coverage"]["lodge"]
+                             ["variables"]["rain"]["zero"], 40)
+            self.assertEqual(stages[3]["audit"]["last_sighting_id"], 10)
+            with self.assertRaisesRegex(upgrade.UpgradeError, "different verified recovery"):
+                utility.verify(stage2)
+            self.assertEqual(utility.verify(None), stage3)
+
+            with (patch.object(self.utility, "system_lock", side_effect=AssertionError("System lock busy")),
+                  patch.object(utility, "check_writer", side_effect=AssertionError("writer unavailable"))):
+                utility.intake(2)
+                self.assertNotIn("stage-2", utility.journal()["checkpoints"])
+                self.assertIn("MOUNTAIN_ARCHIVE_POINT_EXTRAS=0", p.dropin.read_text())
+            record("ifs", "hrdps")
+            record(archive_format.PROFILE, expanded=True)
+            history = archive_migration.audit(p.database)
+            exact_recovery = archive_migrate.exact_recovery
+
+            def pause_during_restore(*args, **kwargs):
+                proof = exact_recovery(*args, **kwargs)
+                # The original System lock is held, but an operator can pause
+                # before the interrupted verifier would otherwise commit.
+                with self.utility.installation.lock():
+                    utility.intake(0)
+                return proof
+
+            with patch.object(archive_migrate, "exact_recovery", side_effect=pause_during_restore):
+                with self.assertRaisesRegex(upgrade.UpgradeError, "Intake changed during verification"):
+                    utility.verify(None)
+            self.assertFalse(p.dropin.exists())
+            self.assertEqual(archive_migration.audit(p.database), history)
+            self.assertEqual(set(utility.journal()["checkpoints"]), {"stage-0"})
+            self.assertEqual(utility.journal()["recovery_floor"], stages[3]["audit"])
+            with self.assertRaisesRegex(upgrade.UpgradeError, "one at a time"):
+                utility.intake(2)
+            self.assertEqual(utility.verify(None), stage0)
+
     @unittest.skipUnless(RESTIC, "Restic binary required for expanded encrypted recovery")
     def test_expanded_system_job_recovers_exact_pin_and_preserves_prior_verified_receipt(self):
         import pwd

@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import time
+import uuid
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -50,6 +51,11 @@ def compatible(pin, expected, *, account=None):
     return data
 
 
+def staged_runtime(data):
+    need(data.get("staged_acceptance") == 1,
+         "The approved archive runtime lacks staged recovery evidence support.")
+
+
 def verify_writer(host, paths, pin, flags=()):
     pid = host.show_value(adapter.WRITER, "MainPID")
     need(host.show_value(adapter.WRITER, "FragmentPath") == str(paths.writer)
@@ -78,7 +84,8 @@ def verify_collector(host, dropin):
     pid = host.show_value(adapter.APP, "MainPID")
     need(pid.isdecimal() and int(pid) > 0, "The collector process is unavailable.")
     scope = ("MOUNTAIN_FORECAST_ARCHIVE_SOCKET", "MOUNTAIN_ARCHIVE_RUNTIME_COMMIT",
-             "MOUNTAIN_ARCHIVE_UUID", "MOUNTAIN_ARCHIVE_GFS", "MOUNTAIN_ARCHIVE_POINT_EXTRAS")
+             "MOUNTAIN_ARCHIVE_UUID", "MOUNTAIN_ARCHIVE_GFS", "MOUNTAIN_ARCHIVE_POINT_EXTRAS",
+             "MOUNTAIN_ARCHIVE_ACTIVATION_EPOCH")
     expected = {item.split("=", 1)[0]: item.split("=", 1)[1] for line in dropin.splitlines()
                 if (item := line.removeprefix("Environment=")).partition("=")[0] in scope}
     current = {}
@@ -130,11 +137,20 @@ def writer_guard(paths, account):
         os.close(descriptor)
 
 
-def exact_recovery(restic, receipt, paths, pin, candidate, version, account, *, audit_flags=()):
+def capture_us(manifest):
+    captured = datetime.fromisoformat(manifest["captured_at"])
+    need(captured.tzinfo is not None and captured.utcoffset().total_seconds() == 0,
+         "Archive capture time must be in UTC.")
+    age = captured - datetime(1970, 1, 1, tzinfo=timezone.utc)
+    return (age.days * 86400 + age.seconds) * 1_000_000 + age.microseconds
+
+
+def exact_recovery(restic, receipt, paths, pin, candidate, version, account, *, audit_flags=(),
+                   activation=None):
     """Independently restore one exact System snapshot using the existing Restic credential path."""
     snapshot = receipt["snapshot_id"]
     selected = replace(restic, snapshot=snapshot)
-    selected.verify_snapshot()
+    repository = selected.verify_snapshot()["repository_id"]
     observed = json.loads(selected.command("snapshots", "--json", snapshot))
     need(len(observed) == 1 and observed[0]["id"] == snapshot
          and adapter.TAG in observed[0].get("tags", []), "The exact System snapshot is unavailable.")
@@ -173,6 +189,12 @@ def exact_recovery(restic, receipt, paths, pin, candidate, version, account, *, 
                                      "--file-owner", account.pw_uid, "--group", account.pw_gid, *mode,
                                      timeout=120)
         need(manifest == recovered_manifest, "Restored archive manifest differs from its receipt.")
+        coverage = None
+        if activation is not None and activation["stage"]:
+            coverage = runtime(candidate, "mountain_service.forecast_archive", "coverage", restored / ARCHIVE_DB,
+                               activation["stage"], activation["started_us"], activation["after_id"],
+                               capture_us(manifest), "--file-owner", account.pw_uid, timeout=60)
+            need(not coverage["errors"], "Restored forecast coverage failed:\n" + "\n".join(coverage["errors"]))
         audit = runtime(candidate, "mountain_service.forecast_archive", "audit", restored / ARCHIVE_DB,
                         "--file-owner", account.pw_uid, "--timeout", 600, *audit_flags, timeout=610)
         probes = {}
@@ -181,7 +203,62 @@ def exact_recovery(restic, receipt, paths, pin, candidate, version, account, *, 
                 result = runtime(candidate, "mountain_service.forecast_archive", "as-of",
                                  restored / ARCHIVE_DB, key, cutoff, "--file-owner", account.pw_uid)
                 probes[f"{key}/{cutoff}"] = result["revision_sha256"]
-        return {"snapshot_id": snapshot, "manifest": manifest, "audit": audit, "replay": probes}
+        return {"snapshot_id": snapshot, "repository_id": repository, "manifest": manifest,
+                "audit": audit, "replay": probes, "coverage": coverage}
+
+
+def stage_features(stage):
+    return {"intake": stage >= 1, "gfs": stage >= 2, "point_extras": stage == 3}
+
+
+def dropin_for(journal, stage, epoch):
+    if stage == 0:
+        return ""
+    result = journal["baseline_dropin"] + f"Environment=MOUNTAIN_ARCHIVE_ACTIVATION_EPOCH={epoch}\n"
+    if stage >= 2:
+        result += (f"Environment=MOUNTAIN_ARCHIVE_RUNTIME_COMMIT={journal['commit']}\n"
+                   f"Environment=MOUNTAIN_ARCHIVE_UUID={journal['copy']['audit']['archive_uuid']}\n"
+                   f"Environment=MOUNTAIN_ARCHIVE_GFS=1\n"
+                   f"Environment=MOUNTAIN_ARCHIVE_POINT_EXTRAS={int(stage == 3)}\n")
+    return result
+
+
+def activation_for(journal, stage, epoch):
+    return {"stage": stage, "epoch": epoch, "features": stage_features(stage),
+            "runtime_commit": journal["commit"], "archive_uuid": journal["copy"]["audit"]["archive_uuid"],
+            "dropin_sha256": adapter.sha(dropin_for(journal, stage, epoch).encode())}
+
+
+def accepted_chain(journal, through):
+    """Validate receipt bindings and snapshot ancestry for the completed stages."""
+    previous = None
+    for stage in range(through + 1):
+        proof = journal["checkpoints"].get(f"stage-{stage}")
+        if proof is None:
+            return None
+        activation = proof["activation"]
+        identity = activation_for(journal, stage, activation["epoch"])
+        manifest = proof["manifest"]
+        coverage = proof["coverage"]
+        need(all(activation[key] == value for key, value in identity.items())
+             and capture_us(manifest) >= activation["started_us"]
+             and manifest["archive_uuid"] == identity["archive_uuid"]
+             and manifest["runtime_commit"] == identity["runtime_commit"] and manifest["schema_version"] == 2
+             and upgrade.RESTIC_ID.fullmatch(proof["snapshot_id"])
+             and upgrade.RESTIC_ID.fullmatch(proof["repository_id"])
+             and proof["previous_snapshot"] == (previous["snapshot_id"] if previous else None)
+             and (previous is None or (proof["repository_id"] == previous["repository_id"]
+                                       and proof["snapshot_id"] != previous["snapshot_id"])),
+             f"Stage {stage} recovery receipt does not match the reviewed activation.")
+        if stage:
+            expected_sources = {"ifs", "hrdps"} | ({"freezing_profile"} if stage >= 2 else set())
+            need(not coverage["errors"] and set(coverage["sources"]) == expected_sources
+                 and coverage["stage"] == stage and coverage["since_us"] == activation["started_us"]
+                 and coverage["after_id"] == activation["after_id"]
+                 and coverage["through_us"] == capture_us(manifest),
+                 f"Stage {stage} coverage does not match its exact recovery window.")
+        previous = proof
+    return previous
 
 
 class Migration:
@@ -247,7 +324,7 @@ class Migration:
             scratch.chmod(0o755)
             staged = scratch / "runtime"
             self.git.stage(commit, version, staged)
-            compatible(staged, 2, account=self.account)
+            staged_runtime(compatible(staged, 2, account=self.account))
             staged_tree = adapter.tree_digest(upgrade.file_tree(staged))
             if os.path.lexists(candidate):
                 need(adapter.tree_digest(upgrade.file_tree(candidate)) == staged_tree,
@@ -311,6 +388,10 @@ class Migration:
              (journal["old"]["writer_sha256"], adapter.sha(journal["new_writer"].encode()))
              and adapter.sha(self.v1.script()) in (journal["old_script_sha256"], journal["new_script_sha256"]),
              "Installed writer or backup script drifted from the journal.")
+        self.check_dropin(journal)
+
+    def check_dropin(self, journal):
+        p = self.p
         if os.path.lexists(p.dropin):
             current = adapter.fingerprint(p.dropin, 0o644)["sha256"]
             known = [journal["baseline_dropin"], journal.get("previous_dropin", ""), journal.get("target_dropin", "")]
@@ -374,7 +455,7 @@ class Migration:
                 self.save(journal, "starting")
         verify_collector(self.host, "")
         self.start_writer(journal, pin)
-        self.save(journal, "checkout-v2")
+        self.stage_zero(journal)
 
     def publish(self, journal, pin, stage):
         p = self.p
@@ -424,54 +505,121 @@ class Migration:
              "The writer boot intent, socket, runtime or database does not match the migration.")
         return status
 
+    def stage_zero(self, journal):
+        existing = accepted_chain(journal, 0)
+        current = journal.get("activation", {})
+        if existing:
+            activation = existing["activation"]
+        elif current.get("stage") == 0:
+            activation = current
+        else:
+            activation = {**activation_for(journal, 0, uuid.uuid4().hex),
+                          "started_us": time.time_ns() // 1000,
+                          "after_id": journal["copy"]["audit"]["last_sighting_id"]}
+        journal["activation"] = activation
+        for stage in (1, 2, 3):
+            journal["checkpoints"].pop(f"stage-{stage}", None)
+        journal.pop("pending_activation", None)
+        journal["target_dropin"] = ""
+        self.save(journal, "paused-v2" if existing else "checkout-v2")
+
+    def check_activation(self, journal):
+        activation = journal["activation"]
+        stage = activation["stage"]
+        need(stage in (0, 1, 2, 3) and "pending_activation" not in journal,
+             "Finish the pending intake transition before proceeding.")
+        desired = dropin_for(journal, stage, activation["epoch"])
+        need(all(activation[key] == value for key, value in activation_for(journal, stage, activation["epoch"]).items())
+             and (adapter.fingerprint(self.p.dropin, 0o644)["sha256"] == activation["dropin_sha256"]
+                  if desired else not os.path.lexists(self.p.dropin)),
+             "The installed drop-in differs from the active archive configuration.")
+        verify_collector(self.host, desired)
+        return activation
+
+    def verification_state(self):
+        journal = self.journal()
+        need(journal["phase"] in ("checkout-v2", "intake-v2", "paused-v2"),
+             "Finish the known cutover or intake operation before verifying recovery.")
+        pin = self.candidate(journal)
+        self.check_v2_files(journal)
+        activation = self.check_activation(journal)
+        return journal, pin, activation
+
+    def reused_receipt(self, journal, activation, expected_id):
+        accepted = accepted_chain(journal, activation["stage"])
+        if accepted is None:
+            return None
+        need(accepted["activation"] == activation and expected_id in (None, accepted["snapshot_id"]),
+             "This activation already has a different verified recovery receipt.")
+        return accepted["snapshot_id"]
+
     def verify(self, expected_id):
-        # Called under the release lock. The original job obtains its own System lock.
-        with self.v1.system_lock():
-            journal = self.journal()
+        # The existing job acquires the System lock itself. A downshift can
+        # acquire the release lock while the job or the targeted restore runs.
+        release_lock = self.v1.installation.lock
+        with release_lock(), self.v1.system_lock():
+            journal, pin, activation = self.verification_state()
+            stage = activation["stage"]
+            reused = self.reused_receipt(journal, activation, expected_id)
+            if reused:
+                return reused
+            previous = accepted_chain(journal, stage - 1)
+            need(stage == 0 or previous is not None, "The preceding stage requires verified encrypted recovery.")
             self.finalized()
-            pin = self.candidate(journal)
-            self.check_artifacts(journal)
             self.check_writer(journal, pin)
-            phase = journal["phase"]
-            verify_collector(self.host, journal.get("target_dropin", "") if phase == "intake-v2" else "")
-            need(phase in ("checkout-v2", "intake-v2", "paused-v2"),
-                 "Finish the known cutover or intake operation before verifying recovery.")
-            prior = self.v1.receipt().get("last_verified") or {}
+            if stage >= 2:
+                compatible(self.v1.installation.active_release(), 2, account=self.account)
+            need(self.restic.password_file is not None, "Supply the approved existing Restic credential paths.")
+            prior = (self.v1.receipt().get("last_verified") or {}).get("snapshot_id")
         if expected_id is None:
             self.host.backup(adapter.JOB, journal["old"]["wrapper_wait"])
         with self.v1.system_lock():
+            current_journal, pin, observed = self.verification_state()
+            need(activation == observed, "Intake changed during verification. Verify the current activation.")
+            reused = self.reused_receipt(current_journal, activation, expected_id)
+            if reused:
+                return reused
             self.finalized()
-            self.check_writer(journal, self.candidate(journal))
-            verify_collector(self.host, journal.get("target_dropin", "") if phase == "intake-v2" else "")
-            current = self.v1.receipt()
-            receipt = current.get("last_verified") or {}
+            self.check_writer(current_journal, pin)
+            receipt = self.v1.receipt()
+            need(receipt["status"] == "verified", "The job did not produce a verified System receipt.")
+            receipt = receipt.get("last_verified") or {}
             identifier = receipt.get("snapshot_id")
-            need(current["status"] == "verified" and upgrade.RESTIC_ID.fullmatch(identifier or "")
-                 and (identifier != prior.get("snapshot_id") if expected_id is None else identifier == expected_id),
+            need(upgrade.RESTIC_ID.fullmatch(identifier or "")
+                 and (identifier != prior if expected_id is None else identifier == expected_id),
                  "The job did not produce the exact requested verified System receipt.")
-            minimum = journal["copy"]["audit"]
-            audit_flags = ["--prefix-id", minimum["last_sighting_id"]]
-            if phase == "intake-v2":
-                audit_flags.extend(("--expanded-since-us", journal["intake_started_us"]))
+            manifest = receipt["manifest"]
+            need(activation["started_us"] <= capture_us(manifest) <= time.time_ns() // 1000
+                 and manifest.get("runtime_commit") == activation["runtime_commit"]
+                 and manifest.get("archive_uuid") == activation["archive_uuid"]
+                 and (previous is None or identifier != previous["snapshot_id"]),
+                 "The System receipt does not match this activation epoch, archive or runtime.")
+            opt_in = receipt["configuration"]["files"]["opt_in"]["file"]
+            need(opt_in is None if not stage else
+                 opt_in is not None and opt_in["sha256"] == activation["dropin_sha256"],
+                 "The System receipt was captured under a different intake configuration or activation epoch.")
+            minimum = current_journal.get("recovery_floor", current_journal["copy"]["audit"])
             checkpoint = exact_recovery(self.restic, receipt, self.p, pin, pin, 2, self.account,
-                                        audit_flags=audit_flags)
-            audit = checkpoint["audit"]
-            need(audit["archive_uuid"] == minimum["archive_uuid"]
-                 and audit["last_sighting_id"] >= minimum["last_sighting_id"]
-                 and audit["prefix_sha256"] == minimum["history_sha256"],
-                 "The recovered archive does not preserve the verified cutover history.")
-            if phase == "intake-v2":
-                need(all(audit["sources"].get(key, {}).get("last_retrieved_us", 0) >= journal["intake_started_us"]
-                         for key in ("ifs", "hrdps")),
-                     "Wait for both scheduled core forecasts before accepting encrypted recovery.")
-                enabled = journal["features"]
-                required = {"ifs", "hrdps"} if enabled["point_extras"] else set()
-                if enabled["gfs"]:
-                    required.add("freezing_profile")
-                need(required <= set(audit["expanded_sources"]),
-                     "Wait for naturally due expanded captures before accepting recovery.")
-            journal["checkpoints"][phase] = checkpoint
-            self.save(journal, "verified-v2" if phase == "checkout-v2" else phase)
+                                        audit_flags=("--prefix-id", minimum["last_sighting_id"]),
+                                        activation=activation)
+        audit = checkpoint["audit"]
+        need(audit["archive_uuid"] == activation["archive_uuid"]
+             and audit["last_sighting_id"] >= minimum["last_sighting_id"]
+             and audit["prefix_sha256"] == minimum["history_sha256"],
+             "The recovered archive does not preserve the previously verified history.")
+
+        with release_lock(), self.v1.system_lock():
+            journal, _, observed = self.verification_state()
+            need(activation == observed, "Intake changed during verification. Verify the current activation.")
+            reused = self.reused_receipt(journal, activation, expected_id)
+            if reused:
+                return reused
+            checkpoint["activation"] = activation
+            checkpoint["previous_snapshot"] = previous["snapshot_id"] if previous else None
+            journal["checkpoints"][f"stage-{stage}"] = checkpoint
+            accepted_chain(journal, stage)
+            journal["recovery_floor"] = audit
+            self.save(journal, "intake-v2" if stage else "paused-v2")
             return identifier
 
     def rollback(self):
@@ -514,7 +662,7 @@ class Migration:
                 self.check_v2_files(journal)
         if observed["schema_version"] == 2:
             self.start_writer(journal, pin)
-            self.save(journal, "paused-v2" if "checkout-v2" in journal["checkpoints"] else "checkout-v2")
+            self.stage_zero(journal)
             return
         self.host.command("systemctl", "daemon-reload")
         self.host.start(adapter.WRITER)
@@ -526,32 +674,52 @@ class Migration:
         self.v1.check_installed(journal["old"], active=True)
         self.save(journal, "rolled-back-v1")
 
-    def intake(self, gfs, point_extras, *, paused):
-        p = self.p
+    def intake(self, stage):
         journal = self.journal()
-        self.finalized()
-        pin = self.candidate(journal)
-        self.check_artifacts(journal)
-        need(journal["phase"] in ("verified-v2", "intake-v2", "paused-v2", "changing-intake")
-             and "checkout-v2" in journal["checkpoints"],
-             "Verify targeted encrypted v2 recovery before opening intake.")
-        if paused:
-            self.check_v2_files(journal)
-        else:
+        need(journal["phase"] in ("checkout-v2", "verified-v2", "intake-v2", "paused-v2", "changing-intake"),
+             "Finish the archive cutover before changing v2 intake.")
+        self.check_dropin(journal)
+        current = journal.get("activation")
+        pending = journal.get("pending_activation")
+        # An older development journal must first be paused and verified under this policy.
+        need(current is not None or stage == 0, "Pause and verify stage 0 under the staged recovery policy.")
+        if not pending and current is not None and stage == current["stage"]:
+            self.check_activation(journal)
+            return
+        if pending:
+            need(stage <= pending["stage"], "Finish the pending intake transition before advancing.")
+        if stage == 0 or (current is not None and stage <= current["stage"]):
+            # A fail-safe reduction only touches the drop-in and the collector.
+            # A running or failed System job or archive writer cannot block it.
+            self.apply_intake(journal, stage)
+            return
+
+        need(stage == current["stage"] + 1, "Archive activation stages must advance one at a time.")
+        proof = accepted_chain(journal, current["stage"])
+        need(proof is not None and proof["activation"] == current,
+             f"Stage {current['stage']} requires verified encrypted recovery before advancing.")
+        with self.v1.system_lock():
+            self.finalized()
+            pin = self.candidate(journal)
             self.check_writer(journal, pin)
-        desired = "" if paused else journal["baseline_dropin"]
-        if not paused and (gfs or point_extras):
-            dashboard = self.v1.installation.active_release()
-            compatible(dashboard, 2, account=self.account)
-            desired += (f"Environment=MOUNTAIN_ARCHIVE_RUNTIME_COMMIT={pin.name}\n"
-                        f"Environment=MOUNTAIN_ARCHIVE_UUID={journal['copy']['audit']['archive_uuid']}\n"
-                        f"Environment=MOUNTAIN_ARCHIVE_GFS={int(gfs)}\n"
-                        f"Environment=MOUNTAIN_ARCHIVE_POINT_EXTRAS={int(point_extras)}\n")
-        journal["previous_dropin"] = p.dropin.read_text() if os.path.lexists(p.dropin) else ""
-        if journal.get("target_dropin") != desired or journal["phase"] != "changing-intake":
-            journal["intake_started_us"] = time.time_ns() // 1000
+            if not pending:
+                self.check_activation(journal)
+            if stage >= 2:
+                compatible(self.v1.installation.active_release(), 2, account=self.account)
+            staged_runtime(compatible(pin, 2, account=self.account))
+            self.apply_intake(journal, stage)
+
+    def apply_intake(self, journal, stage):
+        p = self.p
+        pending = journal.get("pending_activation")
+        if pending is None or pending["stage"] != stage:
+            pending = activation_for(journal, stage, uuid.uuid4().hex)
+            journal["pending_activation"] = pending
+            journal["previous_dropin"] = p.dropin.read_text() if os.path.lexists(p.dropin) else ""
+        desired = dropin_for(journal, stage, pending["epoch"])
+        need(pending == activation_for(journal, stage, pending["epoch"]),
+             "The pending activation does not match the reviewed configuration.")
         journal["target_dropin"] = desired
-        journal["features"] = {"gfs": gfs, "point_extras": point_extras}
         self.save(journal, "changing-intake")
         if desired:
             upgrade.write_private(p.dropin, desired.encode(), mode=0o644)
@@ -560,9 +728,21 @@ class Migration:
             upgrade.sync_directory(p.dropin.parent)
         self.host.command("systemctl", "daemon-reload")
         self.host.command("systemctl", "restart", adapter.APP, timeout=65)
-        self.v1.health()
         verify_collector(self.host, desired)
-        self.save(journal, "paused-v2" if paused else "intake-v2")
+        if stage == 0:
+            self.stage_zero(journal)
+            return
+        self.v1.health()
+        pin = self.candidate(journal)
+        observed = runtime(pin, "mountain_service.forecast_archive", "identity", p.database, account=self.account)
+        need(observed["schema_version"] == 2 and observed["archive_uuid"] == pending["archive_uuid"],
+             "The archive identity changed while applying intake.")
+        journal["activation"] = {**pending, "after_id": observed["last_sighting_id"],
+                                 "started_us": time.time_ns() // 1000}
+        for displaced in range(stage, 4):
+            journal["checkpoints"].pop(f"stage-{displaced}", None)
+        journal.pop("pending_activation")
+        self.save(journal, "intake-v2")
 
 
 def main():
@@ -602,11 +782,24 @@ def main():
         restic = upgrade.ResticBackup(None, None, None, None, args.restic_repository_file, args.restic_password_file,
                                 args.rclone_config, system_tag=adapter.TAG, operator_uid=git.account.pw_uid)
         utility = Migration(v1, restic, pwd.getpwnam("whitewater-mountain"))
+        if args.action == "verify":
+            print(utility.verify(args.snapshot))
+            return 0
         with v1.installation.lock():
-            if args.action in ("preflight", "prepare", "verify"):
+            if args.action in ("preflight", "prepare"):
                 need(args.restic_password_file is not None, "Supply the approved existing Restic credential paths.")
-            if args.action == "verify":
-                print(utility.verify(args.snapshot))
+            if args.action == "pause":
+                utility.intake(0)
+            elif args.action == "intake":
+                need(not args.point_extras or args.gfs, "Stage 3 requires both GFS and point extras.")
+                utility.intake(3 if args.point_extras else 2 if args.gfs else 1)
+            elif args.action == "status":
+                state = utility.journal()
+                print(json.dumps({"phase": state["phase"], "runtime": state["commit"],
+                                  "stage": state.get("activation", {}).get("stage"),
+                                  "pending_stage": state.get("pending_activation", {}).get("stage"),
+                                  "checkpoints": {key: entry["snapshot_id"] for key, entry in
+                                                  state["checkpoints"].items()}}, sort_keys=True))
             else:
                 with v1.system_lock():
                     if args.action in ("preflight", "prepare"):
@@ -614,17 +807,8 @@ def main():
                                                 prepare=args.action == "prepare"))
                     elif args.action == "cutover":
                         utility.cutover()
-                    elif args.action == "status":
-                        state = utility.journal()
-                        print(json.dumps({"phase": state["phase"], "runtime": state["commit"],
-                                          "checkpoints": {key: entry["snapshot_id"] for key, entry in
-                                                          state["checkpoints"].items()}}, sort_keys=True))
                     elif args.action == "rollback":
                         utility.rollback()
-                    elif args.action == "pause":
-                        utility.intake(False, False, paused=True)
-                    else:
-                        utility.intake(args.gfs, args.point_extras, paused=False)
     except upgrade.UpgradeError as error:
         parser.exit(1, f"{error}\n")
     except (OSError, ValueError, TypeError, KeyError, IndexError, KeyboardInterrupt) as error:
