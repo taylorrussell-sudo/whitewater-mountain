@@ -1,5 +1,9 @@
 # Changelog
 
+## Proposed offline snowfall attribution · 2026-12-09
+
+- Add a read-only point-product snowfall ledger and same-cell control utilities, with a synthetic Forecast detail and wall/mobile review. Reconcile the published December Lodge event and document remaining exact-cycle, archive-field and fresh-snow observation gaps. [Research](research/snowfall-attribution/README.md) · [Prototype](review/snowfall-attribution/README.md)
+
 ## Monthly archive commissioning candidate · 2026-12-09
 
 - Preserve complete routine recovery and add Restic policy-grouping, post-prune and corruption regressions for the monthly archive.

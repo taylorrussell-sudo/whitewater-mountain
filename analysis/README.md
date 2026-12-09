@@ -182,3 +182,22 @@ Start is exclusive for bin-end labels and end is inclusive. Read common-hour tot
 For a native replication, choose one available HRDPS Continental cycle and one valid bin with a previous lead. For this case, the dated Datamart path was `/20261208/WXO-DD/model_hrdps/continental/2.5km/00/{026,027}/` or its `/today/model_hrdps/continental/2.5km/00/` alias on the day. Obtain `APCP_Sfc` and `WEASN_Sfc` at each lead. At the final lead optionally obtain `APCP-Accum1h_Sfc`, `WEASN-Accum1h_Sfc`, `PTYPE_Sfc`, `TMP_AGL-2m`, and `HGT_Sfc` from native, plus `APCP-Accum1h_Sfc`, `WEASN-Accum1h_Sfc` and `HGTSNLVL_Sfc` from WEonG. This is a maximum of twelve reference files. Read per-field sizes before fetching (the pilot cap was 6.5 MB per file), check file sizes and SHA-256, and use GDAL with `analysis.hrdps_wcs.native_grid`, `cell_at` and the WGS84 traditional GIS axis order. Check that `GRIB_REF_TIME` matches your requested initialization and `GRIB_VALID_TIME` matches each chosen hour. Inspect product-definition time ranges, grid equivalence and masks before taking run total differences. Compare native and returned-grid centres independently. [Observed native and point results](../research/regional-snowpack-forecast-intelligence/snowfall-and-atmosphere.md#matched-valid-times-and-native-comparison)
 
 For the WEonG classification reproduction, substitute `HRDPS-WEonG_2.5km_SnowLevelHeight` in the WCS request shape above, keeping explicit `TIME=2026-12-09T03:00:00Z` and `DIM_REFERENCE_TIME=2026-12-08T00:00:00Z` or a newly available cycle and matching test hour. Compare masked raw samples against the native `HGTSNLVL` in the independently mapped cell. GeoMet WMS 1.3.0 `GetFeatureInfo` with that same layer in `LAYERS` and `QUERY_LAYERS`, `CRS=CRS:84`, `BBOX=-117.33,49.41,-117.11,49.52`, `WIDTH=5`, `HEIGHT=3`, `FORMAT=image/png`, `INFO_FORMAT=application/json`, and the same time parameters provided the classifications. Sample `I=0,J=0` and `I=4,J=2`. The positive crop used both sides ±0.03° around (−116.9366368, 49.6184571), `OUTPUTCRS=EPSG:4326`, `SIZE=long(3)`, `SIZE=lat(3)` and `INTERPOLATION=NEAREST`. Trace the WCS row/column to the native cell and pair the native hourly WEonG water amount. Leave uncertain categorical values unresolved. Cache or retain the few research files outside Git. No command in the offline analysis tools contacts an upstream service.
+
+## Reconcile the snowfall difference at a point
+
+Use the dry-run study utility with a private saved point manifest or a verified, detached archive. The forecast interval is UTC `(start, end]`, with preceding-hour bins only.
+
+```sh
+study_dir=$(mktemp -d)
+PYTHONPATH=. python -B review/snowfall-attribution/fixtures.py mixed > "$study_dir/example.json"
+python -B -m analysis.snowfall_attribution "$study_dir/example.json"
+```
+
+The generated manifest shows the contract. For a real analysis, replace the synthetic envelopes with one point response per model, plus the declared requested coordinates and adjusted target elevation, accumulation support, model/product, UTC retrieval and exact UTC initialization when known. Use a null initialization for rolling products. Accept UTC ISO hourly labels without offsets (`YYYY-MM-DDTHH:MM`) or UTC Unix hour timestamps with their corresponding axis units. The optional `grid` envelopes test elevation only after the caller confirms the exact same run, processing and actual cell. `grid_id`, `cell` and `processing` describe independently verified identities. `earlier` tests same-model exact-run sensitivity. Control terms describe distinct contrasts and should not be added to the point-product ledger. The older snowfall-water-only command remains available for direct reproduction of the first study.
+
+```sh
+python -B -m analysis.snowfall_attribution --archive "$audit_dir/forecast-archive.catalog.json" \
+  --site lodge --start 2026-12-08T05:00 --end 2026-12-09T23:00 --cutoff 2026-12-08T05:00
+```
+
+The times illustrate a 42-hour comparison. Use a selected window suited to the supplied archive's coverage. The reader uses the existing latest-sighting selection for both legacy SQLite and monthly catalogs. Apply the study's predeclared sighting age screen before interpretation. It retains revision digests, ages, nulls and coverage and does not query the live archive or fall back to older revisions with better coverage. Keep manifests and reports from real inputs in private scratch. [Event analysis](../research/snowfall-attribution/events.md) · [Method](../research/snowfall-attribution/README.md)
