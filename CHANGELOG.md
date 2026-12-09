@@ -1,5 +1,10 @@
 # Changelog
 
+## Monthly archive commissioning candidate · 2026-12-09
+
+- Preserve complete routine recovery and add Restic policy-grouping, post-prune and corruption regressions for the monthly archive.
+- Qualify transfer and resource budgets, extend proof of failed and interrupted acceptance, and consolidate the direct v1 commissioning procedure. [Qualification](research/forecast-archive-expansion/production-qualification.md)
+
 ## Monthly forecast archive development candidate · 2026-12-09
 
 - Add monthly UTC sealing with stable SQLite paths, a checksummed catalog and indexed replay across intake months.

@@ -1,5 +1,7 @@
 # Forecast archive v2 migration and recovery
 
+Historical reference for the monolithic v2 candidate and PR #34 acceptance design. For commissioning the installed v1 archive, use the [direct monthly procedure](forecast-archive-monthly.md).
+
 This procedure is for the installed, populated archive v1 at the exact reported pin `6f99edd726585a3a8de4254bbc2ab0b97497cb21`. The original archive adapter is a fresh-install tool. Use `archive_migrate.py` for an existing archive. This candidate changes only the archive runtime and its integration. Complete and finalize dashboard v0.5.3 physical acceptance as its own milestone before authorizing any Pi archive work. [Installed v1 runbook](forecast-archive.md) · [PR #33 transition design](../../research/forecast-archive-expansion/transition.md)
 
 ## Compatibility

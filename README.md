@@ -51,7 +51,7 @@ The wall correction candidate fits all five tabs at 1920 × 1080 in the embedded
 
 v0.5.0 starts from the owner-accepted v0.4.2 installation. Overview gives priority to five snowfall and snowpack figures, then the seven-day outlook, station profile, inversion signals and camera preview. Forecast contains the detailed report, model guidance and analysis. [Synthetic visual review](review/v0.5.0/README.md) · [Latest handoff](handoffs/LATEST.md)
 
-The owner reports that production v0.5.1 is finalized and physically accepted. The owner also reports the independently pinned IFS and HRDPS archive is installed, collecting and verified by populated encrypted recovery. [Archive and verification](review/forecast-intelligence-phase-2/README.md) · [Installation and recovery candidate](deploy/pi/forecast-archive.md)
+The owner reports that production v0.5.1 is finalized and physically accepted. The owner also reports the independently pinned IFS and HRDPS archive is installed, collecting and verified by populated encrypted recovery. [Archive and verification](review/forecast-intelligence-phase-2/README.md) · [Direct monthly commissioning](deploy/pi/forecast-archive-monthly.md)
 
 v0.5.2 adds an estimate from cached air temperatures and clearer GFS coverage. The new surface estimate requires confirmation of Whitewater's station clock. [v0.5.2 review](review/v0.5.2/README.md)
 
