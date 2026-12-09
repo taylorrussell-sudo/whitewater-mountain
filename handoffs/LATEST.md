@@ -1,3 +1,3 @@
 # Latest handoff
 
-[Offline regional snowpack prototype](2026-12-09_0743_offline-regional-snowpack.md)
+[Offline snowfall attribution](2026-12-09_0832_offline-snowfall-attribution.md)
