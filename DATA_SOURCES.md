@@ -4,6 +4,8 @@ December 8 research qualified the licensed Redfish hourly depth and SWE editions
 
 The archive v2 candidate's bounded Open-Meteo probe returned total precipitation, snowfall water equivalent, rain and wet-bulb temperature for Lodge and Nelson in both named models. IFS populated 170 hourly slots per field and HRDPS populated the first 40 of 48 returned slots. Preserve HRDPS tail nulls and the provider's preceding-hour accumulation and instantaneous temperature conventions. Both optional archive switches require separate activation. [Qualification and usage](research/forecast-archive-expansion/production.md)
 
+The monthly storage candidate preserves this point data, GFS pressure arrays, retrieval times and source provenance through exact recovery. Expanded provider capture still requires each documented coverage and recovery stage and its separate activation. [Monthly archive and staging procedure](deploy/pi/forecast-archive-monthly.md)
+
 The v0.2.1 dashboard is simulated. The v0.3.0 proof of concept (PoC) uses synthetic values for storage and one-shot diagnostics for live validation. Only diagnostic summaries from the development environment are recorded here.
 
 | Source | Evidence and decision |

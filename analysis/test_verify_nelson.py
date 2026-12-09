@@ -12,8 +12,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from analysis import verify_nelson as verify
-from mountain_service import archive
+from mountain_service import archive, archive_migration, archive_segments
 from mountain_service.sources import FORECAST_FIELDS, NELSON
+from mountain_service.tests.test_archive_acceptance import packet
 
 VALID = verify.parse_utc("2026-12-02T18:00:00Z")
 HR = verify.HOUR
@@ -86,6 +87,31 @@ class VerifyNelsonTest(unittest.TestCase):
         self.assertEqual(stats["models"]["hrdps"]["rmse_c"], 2)
         self.assertEqual(six["local_time_period"], "06–11")
         self.assertEqual(six["observed_regime"], "-1_to_1C")
+
+    def test_monthly_analysis_uses_late_retrieval_tie_break(self):
+        cutoff = (VALID - 6 * HR) * MICRO
+        with archive.connect(self.archive, write=True) as db:
+            for source in ("ifs", "hrdps"):
+                archive.record(db, self.archive, packet(source, cutoff, expanded=False))
+        stage = self.root / "transition"
+        stage.mkdir(mode=0o700)
+        archive_migration.prepare_monthly(self.archive, stage, clock=lambda: cutoff * 1000)
+        catalog = stage / archive_segments.LAYOUT / archive_segments.CATALOG
+        next_month = verify.parse_utc("2027-01-01T00:00:00Z") * MICRO
+        updated = archive_segments.rollover(catalog, archive_segments.load(catalog), next_month)
+        active = updated["active"]
+        path = catalog.parent / active["name"]
+        with archive.connect(path, write=True) as db:
+            archive.record(db, path, packet("ifs", cutoff, expanded=True), version=2,
+                           after_id=active["after_id"], clock=lambda: next_month * 1000)
+        end = VALID + HR
+        obs = verify.load_observations([self.obs([feature()])], VALID, end)
+        cases, identity = verify.verify(catalog, obs, VALID, end, max_age=6)
+        self.assertEqual(identity["uuid"], updated["archive_uuid"])
+        self.assertEqual(cases[0]["forecasts"]["ifs"]["sighting_id"], 3)
+        self.assertEqual(cases[0]["forecasts"]["hrdps"]["sighting_id"], 2)
+        self.assertEqual(cases[0]["forecasts"]["ifs"]["revision_sha256"],
+                         archive.as_of(catalog, "ifs", cutoff)["revision_sha256"])
 
     def test_all_horizons_select_their_own_revision(self):
         for horizon in (24, 12, 6):

@@ -31,3 +31,25 @@ python -B -m analysis.archive_expansion.monthly_qualification --restic /path/to/
 ```
 
 Per-cycle output distinguishes logical SQLite bytes, temporary stage bytes, actual encrypted repository file bytes and Restic-reported newly packed/plain bytes. Newly packed bytes indicate archive additions in this local experiment. Network transfer and Google Drive quota accounting need separate private measurements. Post-prune restore timing includes selective encrypted restore and the manifest and SQLite checks. Full semantic audit and replay are timed separately.
+
+### Results
+
+The x86-64 Cloud run used Python 3.12.14, SQLite 3.53.1 and Restic 0.18.0. The fixture generated changing three-hour point and six-hour GFS captures over the full five years. It also injected delayed IFS records across month boundaries and included a small v1 checkpoint. Most synthetic rows used the production canonical encoder with direct SQLite inserts for efficient fixture generation. The delayed rows used the production write path. Full restored-history validation used the production audit on all rows. The 24 successful backups sampled early rollover windows and one-, three- and five-year milestones.
+
+| History | Sightings | Logical SQLite | Encrypted repo before expiry | Latest newly packed data | Temporary stage | Stage and local backup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 year | 7,316 | 41.32 MiB | 51.36 MiB | 24.34 MiB | 3.52 MiB | 1.83 s |
+| 3 years | 21,936 | 123.97 MiB | 116.46 MiB | 65.09 MiB | 3.56 MiB | 2.15 s |
+| 5 years | 36,536 | 206.49 MiB | 181.45 MiB | 64.98 MiB | 3.59 MiB | 2.64 s |
+
+Restic expired 19 snapshots, including snapshots from before rollover, and retained five. Repository objects occupied **190,262,660 bytes** before expiration, **190,253,402 bytes** after `forget`, and **174,648,438 bytes** after `prune`. The repository check read and authenticated all retained data packs. One timed-out backup published no snapshot. The five retained IDs each independently restored their complete inventory and reproduced their recorded as-of results. The latest checkpoint contained 36,536 sightings after prune.
+
+| Restored checkpoint | Restore scratch | Restore and manifest checks | Full audit and replay | Replay probes matched |
+| --- | ---: | ---: | ---: | ---: |
+| February 2026 | 3.84 MiB | 0.69 s | 1.08 s | 104 |
+| April 2026 | 10.53 MiB | 0.72 s | 2.69 s | 143 |
+| 1 year | 41.34 MiB | 0.82 s | 10.09 s | 125 |
+| 3 years | 124.03 MiB | 1.28 s | 33.35 s | 121 |
+| 5 years | 206.58 MiB | 1.78 s | 50.25 s | 122 |
+
+At each horizon, all 374 individual fully decoded replay responses matched a monolithic SQLite oracle. The one-, three- and five-year batches took 0.96 s, 1.05 s and 1.51 s respectively (about 2.6, 2.8 and 4.0 ms per query). With one catalog reader reused, the indexed row-selection portion took 0.031 s, 0.031 s and 0.055 s respectively. The batched figures omit forecast JSON decoding and CLI process launch. The measurements are local and include neither the production backend network path nor the four System categories' unrelated data. Run the ARM64 audit outside the writer service cgroup and measure process RSS, file descriptors and SQLite temp-file use independently at the three- and five-year horizons. [Per-cycle byte counts and timings](monthly-qualification.json)
