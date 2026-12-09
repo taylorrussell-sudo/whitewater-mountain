@@ -1,0 +1,64 @@
+#snow-attribution-review { margin-bottom: 24px; }
+#snow-attribution-review h4 { margin: 0; font-weight: 700; }
+.attribution-heading {
+  padding: 0;
+  align-items: end;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+.attribution-heading h3 { font-size: clamp(20px, 3vw, 29px); line-height: 1.16; margin-top: 5px; }
+.attribution-heading label { color: var(--muted); font-size: 12px; display: grid; gap: 3px; max-width: 100%; }
+.attribution-heading select { width: 100%; font-size: 14px; }
+.attribution-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  background: var(--forecast-tint);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--violet);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.attribution-summary p, .attribution-support, .attribution-context, .attribution-evidence p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.attribution-gap { text-align: right; }
+.attribution-gap strong { color: var(--violet); font-size: 22px; }
+.attribution-gap small { display: block; }
+.attribution-support { margin: 10px 0; }
+.attribution-models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.attribution-model {
+  --model-color: var(--blue);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+.attribution-model + .attribution-model { --model-color: var(--violet); }
+.attribution-depth { color: var(--model-color); font-size: clamp(18px, 3vw, 32px); font-weight: 750; }
+.attribution-bar { height: 5px; border-radius: 5px; background: var(--inner); margin: 6px 0 10px; }
+.attribution-bar i { display: block; height: 100%; border-radius: inherit; background: var(--model-color); }
+#snow-attribution-review dl { margin: 0; font-size: 13px; }
+#snow-attribution-review dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
+#snow-attribution-review dt { color: var(--muted); }
+#snow-attribution-review dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.attribution-context { margin: 9px 0; }
+.attribution-evidence { border: 1px solid var(--line); border-radius: 9px; background: var(--inner); }
+.attribution-evidence summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-weight: 650;
+}
+.attribution-evidence summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.attribution-evidence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 12px 12px; }
+.attribution-evidence-grid section > * { margin-top: 6px; }
+@media (max-width: 520px) {
+  .attribution-heading { display: grid; }
+  .attribution-summary { grid-template-columns: 1fr; gap: 6px; }
+  .attribution-gap { text-align: left; }
+  .attribution-gap strong { font-size: 18px; margin-right: 6px; }
+  .attribution-gap small { display: inline; }
+  .attribution-evidence-grid { grid-template-columns: 1fr; }
+}
