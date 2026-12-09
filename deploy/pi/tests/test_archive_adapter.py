@@ -572,6 +572,11 @@ printf '%s\\n' "$*" >> {self.root / "uploads"}
             with self.assertRaisesRegex(upgrade.UpgradeError, "different verified recovery"):
                 utility.verify(stage2)
             self.assertEqual(utility.verify(None), stage3)
+            with patch.object(archive_migrate, "compatible",
+                              side_effect=upgrade.UpgradeError("dashboard cannot produce expanded handoffs")):
+                with self.assertRaisesRegex(upgrade.UpgradeError, "dashboard cannot produce"):
+                    utility.verify(None)
+            self.assertEqual(utility.journal()["checkpoints"]["stage-3"]["snapshot_id"], stage3)
 
             with (patch.object(self.utility, "system_lock", side_effect=AssertionError("System lock busy")),
                   patch.object(utility, "check_writer", side_effect=AssertionError("writer unavailable"))):

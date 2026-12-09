@@ -543,6 +543,9 @@ class Migration:
         pin = self.candidate(journal)
         self.check_v2_files(journal)
         activation = self.check_activation(journal)
+        if activation["stage"] >= 2:
+            self.v1.health()
+            compatible(self.v1.installation.active_release(), 2, account=self.account)
         return journal, pin, activation
 
     def reused_receipt(self, journal, activation, expected_id):
@@ -567,8 +570,6 @@ class Migration:
             need(stage == 0 or previous is not None, "The preceding stage requires verified encrypted recovery.")
             self.finalized()
             self.check_writer(journal, pin)
-            if stage >= 2:
-                compatible(self.v1.installation.active_release(), 2, account=self.account)
             need(self.restic.password_file is not None, "Supply the approved existing Restic credential paths.")
             prior = (self.v1.receipt().get("last_verified") or {}).get("snapshot_id")
         if expected_id is None:
