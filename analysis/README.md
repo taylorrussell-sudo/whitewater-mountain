@@ -201,3 +201,14 @@ python -B -m analysis.snowfall_attribution --archive "$audit_dir/forecast-archiv
 ```
 
 The times illustrate a 42-hour comparison. Use a selected window suited to the supplied archive's coverage. The reader uses the existing latest-sighting selection for both legacy SQLite and monthly catalogs. Apply the study's predeclared sighting age screen before interpretation. It retains revision digests, ages, nulls and coverage and does not query the live archive or fall back to older revisions with better coverage. Keep manifests and reports from real inputs in private scratch. [Event analysis](../research/snowfall-attribution/events.md) · [Method](../research/snowfall-attribution/README.md)
+
+## Inspect a detached GFS profile
+
+Use the expanded GFS archive contract. Pass a private saved envelope or a detached archive/catalog and an as-of cutoff in UTC epoch microseconds. To select an exact valid hour, use `--valid-unix` with epoch seconds. Outputs are intended for private scratch.
+
+```sh
+python -B -m analysis.atmosphere /path/to/expanded-gfs.envelope --valid-unix 1796828400
+python -B -m analysis.atmosphere /path/to/detached/forecast-archive.catalog.json --cutoff-us 1796828400000000
+```
+
+The archive path selects the latest eligible GFS sighting and retains its revision digest. Output includes pressure samples, terrain/missing status, supported runs, signed 0°C features, gradients and bounded thermal interpretations. The CLI needs no station inputs or provider requests. Run the browser runner for independent synthetic surface context and examples. [Method and source limits](../research/atmosphere/method.md) · [Offline review](../review/atmosphere/README.md)

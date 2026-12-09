@@ -1,0 +1,85 @@
+:root {
+  --atmos-warm: #ffb57e;
+  --atmos-cold: var(--blue);
+  --atmos-sampled: var(--inner);
+  --atmos-zero: var(--violet);
+}
+html[data-theme="light"] { --atmos-warm: #a44818; }
+[data-atmos-review] :is(#profile, #profile-valid, #forecast-freezing, #forecast-inversion, #mountain-stations) { display: none; }
+[data-atmos-review] #profile-detail .detail-body > :not(#atmos-review, .freezing-links),
+[data-atmos-review] #inversion-detail .detail-body > :not(#atmos-surface) { display: none !important; }
+[data-atmos-review] .mountain-card button { -webkit-tap-highlight-color: transparent; }
+[data-atmos-review] .forecast-atmosphere.atmos-shared { grid-template-columns: minmax(0, 1fr); }
+[data-atmos-review] .inversion-card[hidden], #atmos-see-surface[hidden] { display: none; }
+.atmos-overview-label strong { display: block; color: var(--blue); font-size: clamp(15px, 1.4vw, 22px); }
+.atmos-overview-label small { display: block; }
+#atmos-mountain { margin-bottom: 7px; }
+#atmos-mountain .profile { margin-top: 2px; }
+body[data-live] #atmos-stations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 420px) {
+  body[data-live] #atmos-stations { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.atmos-hatch { stroke: var(--muted); stroke-width: .7; opacity: .65; }
+.atmos-legend { display: flex; flex-wrap: wrap; gap: 3px 11px; font-size: 11px; color: var(--muted); }
+.atmos-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.atmos-legend i { width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: 2px; }
+.atmos-legend .sampled { background: var(--atmos-sampled); }
+.atmos-legend .gap, .atmos-legend .ground {
+  --hatch: repeating-linear-gradient(135deg, transparent 0 3px, var(--muted) 3px 4px);
+  background: var(--hatch);
+}
+.atmos-legend .ground {
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--muted) 3px 4px), var(--hatch);
+}
+.atmos-legend .warm, .thermal-warm { --band: var(--atmos-warm); }
+.atmos-legend .cold, .thermal-cold { --band: var(--atmos-cold); }
+.atmos-legend .zero-band, .thermal-zero { --band: var(--atmos-zero); }
+.atmos-legend :is(.warm, .cold, .zero-band) { background: color-mix(in srgb, var(--band) 30%, var(--panel)); }
+.atmos-controls, .atmos-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.atmos-controls label, .atmos-time label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.atmos-controls select, .atmos-time select { padding: 6px 10px; max-width: 100%; }
+.atmos-time { margin: 10px 0 12px; gap: 7px; }
+.atmos-time button { min-width: 44px; padding-block: 0; font-size: 22px; }
+.atmos-time button:disabled { opacity: .55; cursor: default; }
+.atmos-metadata {
+  display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
+  gap: 0 8px; border-top: 1px solid var(--line); padding-top: 10px;
+}
+.atmos-metadata span { color: var(--muted); font-size: 13px; }
+.atmos-grid { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: 18px; }
+.atmos-figure { min-width: 0; }
+.atmos-chart { max-height: 355px; }
+.atmos-chart text { font-size: 13px; }
+.atmos-chart .atmos-gap-label { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+.atmos-zero { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.atmos-trace { stroke: var(--text); stroke-width: 2; fill: none; }
+.atmos-node { stroke: var(--text); stroke-width: 1.5; fill: var(--panel); }
+.atmos-root { stroke: var(--atmos-zero); fill: var(--panel); stroke-width: 2.5; }
+.atmos-root-line { stroke: var(--atmos-zero); stroke-dasharray: 3 3; stroke-width: 1; }
+:is(.thermal-warm, .thermal-cold, .thermal-zero) { fill: color-mix(in srgb, var(--band) 22%, var(--panel)); }
+.atmos-reading { padding-top: 24px; }
+.atmos-reading h3 { font-size: 20px; color: var(--blue); }
+.atmos-reading p { margin-top: 7px; }
+.atmos-evidence, #atmos-surface { border-top: 1px solid var(--line); margin-top: 12px; }
+.atmos-evidence summary { color: var(--blue); font-weight: 650; }
+.atmos-evidence summary:focus-visible { outline: 2px solid var(--blue); }
+#atmos-evidence p { margin: 8px 0; font-size: 13px; }
+#atmos-evidence ul { padding-inline-start: 18px; font-size: 13px; }
+#atmos-evidence caption { text-align: left; color: var(--muted); }
+#atmos-surface { padding-top: 12px; }
+#inversion-detail #atmos-surface { margin: 0; border: 0; padding: 0; }
+#inversion-detail #atmos-surface > h3 { display: none; }
+.atmos-surface-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.atmos-surface-grid > div { padding: 10px 12px; background: var(--inner); border-radius: 8px; }
+.atmos-surface-grid h4 { margin: 0; font-size: 14px; }
+.atmos-surface-grid ul { list-style: none; padding: 0; margin: 5px 0; }
+.atmos-surface-grid li, .atmos-surface-grid p { font-size: 13px; padding-block: 4px; }
+.atmos-surface-grid li { border-bottom: 1px solid var(--line); }
+.atmos-surface-grid li small { display: block; }
+@media (max-width: 640px) {
+  .atmos-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .atmos-controls label { justify-content: space-between; }
+  .atmos-controls select { width: min(100%, 200px); }
+  .atmos-grid, .atmos-surface-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .atmos-reading { padding-top: 0; }
+}
