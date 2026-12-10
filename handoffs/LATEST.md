@@ -1,3 +1,3 @@
 # Latest completion report
 
-[Whitewater Mountain v0.6.0 candidate](2026-12-10_0930_v0-6-0-mountain-guidance.md)
+[Whitewater Mountain v0.6.0 upgrade activation correction](2026-12-10_1002_v0-6-0-upgrade-activation.md)

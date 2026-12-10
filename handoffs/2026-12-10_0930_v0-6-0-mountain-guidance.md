@@ -1,5 +1,7 @@
 # Whitewater Mountain v0.6.0 candidate
 
+> The proposed environment keys below were superseded during independent review. See the [pinned upgrade activation correction](2026-12-10_1002_v0-6-0-upgrade-activation.md) for the verified procedure.
+
 Completed 2026-12-10T09:30:09-07:00 (America/Vancouver).
 
 **Objective.** Deliver one private-household application candidate with official avalanche guidance, matched snowfall and a shared Atmospheric dialog.
