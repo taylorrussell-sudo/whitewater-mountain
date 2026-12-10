@@ -5,7 +5,7 @@
 - Add Weather & Avalanche with opt-in Avalanche Canada Lodge point bulletins, official date/elevation ratings and issues, details for aspects, weather and confidence, plus an optional enlarged Sherpa meteogram. Link to the official expert forecast for Kootenays and South Rockies.
 - Give reported snow and the matched Lodge forecast through the assumed 9 a.m. opening priority on Overview. Expose material model disagreement, seven-day context and the IFS-only extended powder window.
 - Open one Atmospheric dialog from Overview and Forecast with derived GFS crossings, sampled coverage and attributed measured temperatures. Keep the surface-estimate clock gate disabled.
-- Keep source schedules, archive ingestion protocol and durable state contracts intact. [Candidate review](review/v0.6.0/README.md)
+- Use independent guidance switches in the pinned upgrader’s existing collector argument plan. Verify transactional activation and rollback, private proxy forwarding and no-store delivery. Keep source schedules, archive ingestion protocol and durable state contracts intact. [Candidate review](review/v0.6.0/README.md)
 
 ## Atmospheric intelligence offline review · 2026-12-09
 

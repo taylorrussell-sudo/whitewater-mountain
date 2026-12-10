@@ -136,6 +136,10 @@ def main():
     local.add_argument("--db", required=True)
     local.add_argument("--port", type=int, default=8765)
     local.add_argument("--collect", choices=COLLECTABLE, action="append", default=[])
+    local.add_argument("--avcan-bulletin", action="store_true",
+                       help="enable temporary private Avalanche Canada bulletin display")
+    local.add_argument("--avcan-sherpa", action="store_true",
+                       help="enable temporary private Sherpa meteogram display")
     local.add_argument("--allow-origin", type=edge_origin, action="append", default=[],
                        help="exact browser origin for an approved private reverse proxy")
     local.add_argument("--allow-frame", type=frame_origin_pair, action="append", default=[],
@@ -167,8 +171,7 @@ def main():
                       "identifier": os.environ.get("MOUNTAIN_ARCHIVE_UUID", ""),
                   },
                   whitewater_clock_confirmed=os.environ.get("MOUNTAIN_WHITEWATER_CLOCK_CONFIRMED") == "1",
-                  avcan_bulletin=os.environ.get("MOUNTAIN_AVCAN_BULLETIN") == "1",
-                  avcan_sherpa=os.environ.get("MOUNTAIN_AVCAN_SHERPA") == "1")
+                  avcan_bulletin=args.avcan_bulletin, avcan_sherpa=args.avcan_sherpa)
         elif args.command == "probe":
             return probe(SOURCES[args.source])
         elif args.command == "resume-expanded-points":

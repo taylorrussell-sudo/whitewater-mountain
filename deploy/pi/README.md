@@ -154,9 +154,19 @@ To disable imagery, remove the opt-in or set it to `0` and restore the previous 
 
 ## Private Avalanche Canada display
 
-v0.6.0 defaults to official links with both live products disabled. If approved for private household display, independently set `MOUNTAIN_AVCAN_BULLETIN=1` and/or `MOUNTAIN_AVCAN_SHERPA=1` in the existing private service environment. Review how the permanent Mountain upgrade utility handles the configuration change before activation. Confirm outbound HTTPS to the public documented product hosts, same-origin forwarding of `/v1/backcountry/` and `X-Mountain-Guidance`, and no caching or proxy buffering of these responses. The repository's ingress template already forwards them through the existing private listener.
+v0.6.0 defaults to official links. The permanent utility at `1724982bb75d56945974917da0bad5a0eb4ce558` accepts the opt-ins through the existing `MOUNTAIN_COLLECT_ARGS` assignment and its [reviewed configuration plan](#reviewed-configuration-changes). To prepare an approved v0.6.0 activation, copy the exact installed `service.env` to the private plan payload, preserve the existing collector arguments and append `--avcan-bulletin` for the bulletin, `--avcan-sherpa` for the chart, or both. Keep one assignment. For example, if the current collectors are IFS and HRDPS, the approved payload for both opt-ins would contain:
 
-Provider content stays in memory, outside SQLite, the v1 archive and backup jobs. The new settings require no new service, state path or mount. Retain the installed v1 writer and the existing backup configuration. [Candidate deployment and recovery notes](../../review/v0.6.0/README.md#private-activation-and-recovery-impact) · [Source policy](../../review/v0.6.0/source-qualification.md)
+```sh
+MOUNTAIN_COLLECT_ARGS="--collect ifs --collect hrdps --avcan-bulletin --avcan-sherpa"
+```
+
+Use the existing private mode-0600 plan for the reviewed full SHA with just the `config/service.env` payload and its digest. Run the existing `upgrade --sha … --version 0.6.0 --config-plan … --preflight` with the usual LAN and System recovery settings. After owner approval, invoke the same plan through the established activation command without `--preflight`. The utility validates the exact prior System snapshot and applies the argument change in the release transaction. Choose the opt-ins for this reviewed release before activation. A later configuration plan needs a different reviewed release SHA because the utility rejects deploying an already-active revision.
+
+Before physical acceptance, verify that the intended products and official fallback links are available in the private view. Confirm outbound HTTPS to the approved product hosts and the effective private ingress for `/v1/backcountry/bulletin`, `/v1/backcountry/sherpa` and the same-origin versioned PNG. Forward the guidance request header on the JSON routes, retain the existing Host and Origin checks, preserve `Cache-Control: no-store` and disable response buffering and proxy caching. The shipped ingress already does this. [Targeted ingress evidence](../../review/v0.6.0/upgrade-activation.md)
+
+A failed activation rolls back through the same journal. To decline an active candidate during acceptance, use `run_mountain_upgrader reject` so the prior release and exact prior argument list return together. The v0.5.3 CLI requires the prior list. Finalize through the existing System backup and exact recovery verification only after physical acceptance. For rollback after finalization, use the approved previous release and verified configuration together through the established recovery procedure.
+
+Provider content lives in process memory. Keep the v1 writer, database path, System backup lock and existing retention in service. [Candidate deployment and recovery notes](../../review/v0.6.0/README.md#private-activation-and-recovery-impact) · [Source policy](../../review/v0.6.0/source-qualification.md)
 
 ## 5. Monitor health, disk and diagnostics
 
