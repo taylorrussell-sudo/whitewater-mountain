@@ -1,3 +1,3 @@
 # Latest completion report
 
-[Offline atmospheric profile and inversion intelligence](2026-12-09_0927_offline-atmospheric-profile.md)
+[Whitewater Mountain v0.6.0 candidate](2026-12-10_0930_v0-6-0-mountain-guidance.md)

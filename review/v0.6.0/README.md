@@ -28,6 +28,21 @@ Recreate the captures with the existing test dependencies and Chromium. The harn
 PYTHONPATH=. CHROMIUM_PATH=/usr/bin/chromium python -B review/v0.6.0/capture.py
 ```
 
+## Verification
+
+Python 3.12.14 and headless Chromium 156 on the development Cloud host. All browser/API fixtures ran against disposable loopback services.
+
+| Check | Result |
+| --- | --- |
+| `CHROMIUM_PATH=/usr/bin/chromium python -B -m unittest discover -s tests -v` | 48 passed. Covers bulletin and Sherpa touch paths and expiry, matched snowfall and missing bins, modeled coverage and shared focus return, 1080p/900p wall panels with dock reservation, responsive layouts, both themes, webcam gesture and external navigation regressions. |
+| `python -B -m unittest discover -s mountain_service/tests -v` | 76 passed, 3 skipped. Covers Lodge point contract, expiry, stale versions and unknown ratings, PNG limits/cycle, provider backoff and concurrency, cache/HTTP contracts and forecast archive regression. |
+| `python -B -m unittest discover -s deploy/pi/tests -v` | 42 passed, 5 skipped. Covers upgrade preflight, failure/rollback simulation and archive adapter contracts. |
+| Exact writer pin smoke test | The v0.6.0 collector made two synthetic point fetches and the independently staged `6f99edd` writer recorded exactly one IFS and one HRDPS sighting over its socket. Both replayed with schema v1. |
+| Permanent utility staging | `GitRelease.stage` staged the candidate commit in a disposable directory and verified the runtime tree and `--version` output `0.6.0`. |
+| Screenshots | The capture harness rendered both themes, a 390 px phone and the docked 1920×1080 fixture. No provider content was used. |
+
+The skipped checks require optional Restic or Nginx binaries or the isolated root recovery setup. No live recovery or physical Pi acceptance was performed.
+
 ## Private activation and recovery impact
 
 With default configuration, official links are available and Avalanche Canada traffic is off. For separately approved household activation, set `MOUNTAIN_AVCAN_BULLETIN=1` for bulletins and/or `MOUNTAIN_AVCAN_SHERPA=1` for chart loading in the existing private service environment. These values are independent. The app uses the same loopback service, approved Host/Origin checks, CSP and navigation protocol. The private routes are `/v1/backcountry/bulletin` and `/v1/backcountry/sherpa` (both require `X-Mountain-Guidance: 1`) and the revision-specific PNG route. Verify that the existing ingress forwards this prefix and header to loopback, honors no-store and keeps buffering/caching disabled. The existing template does. Egress for enabled products needs only the documented API host and the official meteogram host. [Pi runbook](../../deploy/pi/README.md#private-avalanche-canada-display)
