@@ -18,7 +18,8 @@ The v0.2.1 dashboard is simulated. The v0.3.0 proof of concept (PoC) uses synthe
 | [Southridge via Avalanche Canada](https://avalanche.ca/weather/stations/22) | Hourly provincial ridge observations verified via the public API. Recurring use is pending provider terms. |
 | [Whitewater webcams](https://whitewatermountainresort.com/webcams/) | Owner-confirmed verbal permission for private household display. The opt-in dashboard displays five official stills in the browser. Review and public builds use synthetic images. [v0.4.1 findings](review/v0.4.1/whitewater-webcam-research.md) |
 | [DriveBC highway cameras](https://open.canada.ca/data/en/dataset/6b39a910-6c77-476f-ac96-7b4f18849b1c) | Highway 6 junction camera 759 is eligible for attributed private use. Nelson south and Ymir remain official links. |
-| [Avalanche Canada](https://avalanche.ca/), [Nelson Nordic](https://nelsonnordicski.ca/conditions) | Deferred. Verify rights and source semantics. Expired or missing official avalanche information is unavailable. |
+| [Avalanche Canada](https://avalanche.ca/) | v0.6.0 candidate adds default-off, memory-only Lodge point bulletins and Sherpa graphics for private household use. Official regional expert weather stays on the provider site. [Qualification and request policy](review/v0.6.0/source-qualification.md) |
+| [Nelson Nordic](https://nelsonnordicski.ca/conditions) | Official conditions link. Collection is deferred. |
 
 ## Avalanche Canada and freezing-elevation research
 

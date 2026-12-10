@@ -1,0 +1,37 @@
+# Whitewater Mountain v0.6.0 candidate
+
+Built on repository main `f55c54146abc0e351d83be1d9ee69e9e17ffacd3` and the owner-accepted application v0.5.3 `04f1b68b1f3c36e91571a2a0674195e0703ea527`. The independently installed writer remains pinned at `6f99edd726585a3a8de4254bbc2ab0b97497cb21`.
+
+## Walkthrough
+
+- **Overview.** The Summit snow plot report retains overnight snowfall, last 24 h snowfall and base depth. Lodge guidance shows new forecast snow by the next assumed 9 a.m. opening, with exact start and end shown in Nelson civil time. Select complete future bins within 4 p.m.–9 a.m. and retain missing and zero distinctly. Seven IFS outlook blocks show snowfall over each complete 24-hour interval and temperature at the block start.
+- **Forecast.** Compare IFS and HRDPS over identical complete pre-opening and 24/48/72-hour windows. Consider a spread of 5 cm or greater material for display, using totals before rounding. The matched peak is a common 24-hour window with the strongest single model amount within the next 72 hours, choosing the earliest start on ties. Both model totals are shown for that window. If no common 24-hour window exists, the strongest supported model-only window is labeled with the model. The IFS-only extended peak uses complete IFS windows ending beyond the HRDPS time axis. A gap invalidates the affected model total.
+- **Atmospheric detail.** Open from Overview or Forecast. GFS uses the existing per-hour derived crossings, exact-zero layers and sampled, above-terrain intervals. Station values have their own source and validity. Use Forecast inversion analysis for observed and model temperature contrasts and supported timing brackets.
+- **Weather & Avalanche.** Open the expert outlook on Avalanche Canada for the Kootenays and South Rockies. With private display enabled, the backcountry card uses the official bulletin resolved at the Lodge point. The discussion includes published problem aspects by elevation where available, confidence and bulletin weather. Open the Sherpa dialog by touch for a larger view. Links use the existing wall external-link and copy flow. [Source qualification and request/cache policy](source-qualification.md)
+
+## Synthetic screenshots
+
+The wall captures render the candidate at 1920×1080 with the existing 96 px fixture dock reservation. The phone captures are full-page at 390 CSS px. Every bulletin, chart, weather record and camera image displayed here is synthetic.
+
+| View | Screenshots |
+| --- | --- |
+| Overview | [Dark](wall-overview-dark.jpg) · [Light](wall-overview-light.jpg) · [Phone](phone-overview-dark.jpg) |
+| Forecast | [Dark](wall-forecast-dark.jpg) · [Light](wall-forecast-light.jpg) |
+| Weather & Avalanche | [Dark](wall-avalanche-dark.jpg) · [Light](wall-avalanche-light.jpg) · [Phone](phone-avalanche-dark.jpg) |
+| Avalanche problems and weather | [Detail](wall-bulletin-light.jpg) |
+| Sherpa meteogram | [Enlargement](wall-sherpa-light.jpg) |
+| Atmospheric detail | [Dark](wall-atmospheric-dark.jpg) · [Light](wall-atmospheric-light.jpg) |
+
+Recreate the captures with the existing test dependencies and Chromium. The harness uses loopback servers and fixture responses.
+
+```sh
+PYTHONPATH=. CHROMIUM_PATH=/usr/bin/chromium python -B review/v0.6.0/capture.py
+```
+
+## Private activation and recovery impact
+
+With default configuration, official links are available and Avalanche Canada traffic is off. For separately approved household activation, set `MOUNTAIN_AVCAN_BULLETIN=1` for bulletins and/or `MOUNTAIN_AVCAN_SHERPA=1` for chart loading in the existing private service environment. These values are independent. The app uses the same loopback service, approved Host/Origin checks, CSP and navigation protocol. The private routes are `/v1/backcountry/bulletin` and `/v1/backcountry/sherpa` (both require `X-Mountain-Guidance: 1`) and the revision-specific PNG route. Verify that the existing ingress forwards this prefix and header to loopback, honors no-store and keeps buffering/caching disabled. The existing template does. Egress for enabled products needs only the documented API host and the official meteogram host. [Pi runbook](../../deploy/pi/README.md#private-avalanche-canada-display)
+
+The backcountry adapters are outside the scheduler, SQLite and archive sender. The new provider data is in process memory only. No schema migration, archive commissioning, backup schedule, retention change or extra numerical weather model requests are required. The approved Calendar exchange, home navigation, framing and kiosk contracts are outside the candidate diff. The permanent upgrade utility stages the same runtime paths as before. Review the normal recovery prerequisites and track any independently authorized environment change as private configuration. Rollback uses the approved v0.5.3 release and service configuration for the existing Mountain utility. The writer remains independent throughout.
+
+The project has verified bounded source samples and synthetic behavior. Longitudinal provider availability, sustained image publication, text/numerical access for independent expert weather and physical Pi/wall acceptance remain open. Keep the Whitewater clock confirmation and expanded archive opt-ins off for this candidate. No production installation, merge or approval is recorded.

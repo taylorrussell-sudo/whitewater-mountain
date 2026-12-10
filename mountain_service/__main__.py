@@ -16,6 +16,7 @@ from threading import Event, Thread
 from . import __version__, store
 from .cameras import DRIVEBC
 from .api import LocalAPI, coverage
+from .backcountry import Backcountry
 from .collect import Collector, FetchError, fetch_html, fetch_json, sample
 from .sources import NELSON_CS, RESORT_SNOW, RESORT_WEATHER, SOURCES
 
@@ -64,7 +65,8 @@ def frame_origin_pair(value):
 
 
 def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=False,
-          archive_socket=None, whitewater_clock_confirmed=False, archive_options=None):
+          archive_socket=None, whitewater_clock_confirmed=False, archive_options=None,
+          avcan_bulletin=False, avcan_sherpa=False):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with service_lock(path):
         store.prepare(path)
@@ -85,7 +87,8 @@ def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=
         worker = Thread(target=collector.run, args=(stop, failed), daemon=True)
         with LocalAPI(port, path, enabled, failed, time.time, collector=collector,
                       origins=origins, frame_origins=frame_origins, whitewater_webcams=whitewater_webcams,
-                      whitewater_clock_confirmed=whitewater_clock_confirmed) as api:
+                      whitewater_clock_confirmed=whitewater_clock_confirmed,
+                      backcountry=Backcountry(time.time, bulletins=avcan_bulletin, sherpa=avcan_sherpa)) as api:
             logging.info("Local API listening on http://127.0.0.1:%d", api.server_port)
             worker.start()
             try:
@@ -163,7 +166,9 @@ def main():
                       "pin": os.environ.get("MOUNTAIN_ARCHIVE_RUNTIME_COMMIT", ""),
                       "identifier": os.environ.get("MOUNTAIN_ARCHIVE_UUID", ""),
                   },
-                  whitewater_clock_confirmed=os.environ.get("MOUNTAIN_WHITEWATER_CLOCK_CONFIRMED") == "1")
+                  whitewater_clock_confirmed=os.environ.get("MOUNTAIN_WHITEWATER_CLOCK_CONFIRMED") == "1",
+                  avcan_bulletin=os.environ.get("MOUNTAIN_AVCAN_BULLETIN") == "1",
+                  avcan_sherpa=os.environ.get("MOUNTAIN_AVCAN_SHERPA") == "1")
         elif args.command == "probe":
             return probe(SOURCES[args.source])
         elif args.command == "resume-expanded-points":

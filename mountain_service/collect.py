@@ -48,7 +48,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch_body(url, accepted_types, limit):
+def fetch_response(url, accepted_types, limit):
     request = Request(url, headers={
         "User-Agent": f"Whitewater Mountain Dashboard/{__version__} (private household)",
         "Accept": ", ".join(accepted_types),
@@ -57,6 +57,7 @@ def fetch_body(url, accepted_types, limit):
         with build_opener(NoRedirect()).open(request, timeout=HTTP_TIMEOUT) as response:
             if response.headers.get_content_type() not in accepted_types:
                 raise FetchError("unexpected_content_type", "interval")
+            modified = response.headers.get("Last-Modified")
             deadline = time.monotonic() + HTTP_BODY_DEADLINE
             body = bytearray()
             while len(body) <= limit:
@@ -89,7 +90,12 @@ def fetch_body(url, accepted_types, limit):
         raise FetchError("transport_error") from None
     except (OSError, HTTPException):
         raise FetchError("transport_error") from None
-    return bytes(body)
+    return bytes(body), modified
+
+
+def fetch_body(url, accepted_types, limit):
+    body, _ = fetch_response(url, accepted_types, limit)
+    return body
 
 
 def fetch_json(url):

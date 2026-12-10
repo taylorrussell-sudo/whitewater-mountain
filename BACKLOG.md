@@ -2,7 +2,7 @@
 
 ## Next
 
-- [ ] Independently review the Avalanche Canada weather and local freezing-elevation research before selecting an implementation. [Evidence, design and acceptance criteria](research/avalanche-canada-freezing-level/README.md)
+- [ ] Independently review the v0.6.0 candidate, especially the private Avalanche Canada opt-ins and their effective ingress/cache behavior, Sherpa publication across cycles and physical wall/touch fit. Keep expert weather and numerical guidance on official links until a supported feed is documented. [Candidate review](review/v0.6.0/README.md)
 
 - [x] Production v0.5.1 wall layout physically accepted. The owner confirmed the installed layout. [Wall layout evidence](review/wall-layout-profile/README.md)
 - [x] Independent IFS/HRDPS archive installed, collecting and verified through populated encrypted recovery, as reported by the owner. [Archive procedure](deploy/pi/forecast-archive.md)
@@ -18,7 +18,7 @@
 - [ ] Extend WCS qualification with an internally masked native case, publication turnover across complete cycles and ARM64 resource measurements. Keep the Whitewater clock gate disabled until same-sensor evidence resolves both clocks. Hall Creek collection and WEonG remain deferred. [WCS qualification](research/mountain-verification/atmosphere.md)
 - [x] Prepare v0.5.3 for review from merged v0.5.2 and the subsequent research. Add before-lifts snowfall windows, matched model guidance, visible GFS coverage and temperature trends with existing inputs. [Candidate and synthetic evidence](review/v0.5.3/README.md)
 - [x] Review and merge v0.5.3 in [PR #31](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/31).
-- [ ] Keep production v0.5.1 operational until the owner returns. Separately authorize v0.5.3 Pi preflight, deployment, physical station provenance, wall dock, touch and webcam acceptance and recovery verification.
+- [x] The owner reports production v0.5.3 accepted at the pinned release commit. A later v0.6.0 Pi preflight and activation require separate approval.
 - [x] Qualify Redfish Creek hourly depth/SWE for offline research, compare same-date medians and previous seasons, and screen Gray Creek Upper and Moyie as secondary context. [Results and source limits](research/regional-snowpack-forecast-intelligence/snowpack.md)
 - [x] Prepare an offline Redfish seasonal comparison export and interactive dashboard review. Compare the Forecast-style detail and dedicated view at wall and phone sizes. Preserve Whitewater’s own reported base. [Prototype and evidence](review/regional-snowpack/README.md)
 - [ ] Review the Redfish prototype independently. Before any separately approved integration, complete v0.5.3 physical acceptance and verify station continuity/grade support, approved incremental access and cadence, publication lag, and the cache and recovery budget. [Source and refresh proposal](review/regional-snowpack/method-and-refresh.md)
@@ -31,7 +31,7 @@
 - [x] Build the dual-format production candidate, bounded point-provider qualification, guarded version-stamp migration and local encrypted backup comparison. [Development evidence](research/forecast-archive-expansion/production.md)
 - [x] Prepare the monthly archive and direct v1 migration candidate with isolated rollover, exact replay, encrypted retention and pruning evidence. [Monthly development evidence](research/forecast-archive-expansion/monthly.md)
 - [x] Qualify Restic grouping and encrypted corruption behavior in isolated repositories. Keep full exact routine recovery and document capacity and transfer limits. [Final infrastructure evidence](research/forecast-archive-expansion/production-qualification.md)
-- [ ] Finish the separate dashboard v0.5.3 physical acceptance. Authorize read-only archive Pi preflight, confirm the installed pin and exact v1 encrypted checkpoint, and document the effective backup policy, protected receipt IDs, quota and throughput.
+- [ ] For any separate future archive work, authorize a read-only Pi preflight, confirm the installed pin and exact v1 encrypted checkpoint, and document the effective backup policy, protected receipt IDs, quota and throughput.
 - [ ] Complete isolated ARM64 and cross-UID qualification, confirm the measured time budgets, and approve the provider opt-ins. Commission the direct monthly transition and complete the exact encrypted paused, core, GFS and expanded-point stages. [Commissioning runbook](deploy/pi/forecast-archive-monthly.md)
 - [ ] Continue retrospective forecast timing, amount and phase analysis with detached archive copies and qualified observations. [Research starting point](research/regional-snowpack-forecast-intelligence/README.md)
 - [ ] Revisit independent fresh-snow observation. [Storage comparison and separate forecast history](research/forecast-archive-expansion/backup-storage.md)

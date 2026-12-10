@@ -152,6 +152,12 @@ Before editing, verify the existing System snapshot and preserve the prior app e
 
 To disable imagery, remove the opt-in or set it to `0` and restore the previous CSP. For a v0.4.0 rollback, restore the known-good release pointer and the original app and Nginx configuration from before activation. Keep the original Home Assistant framing exception through the rollback window and verify backend, LAN and wall readiness. Use the manual procedure until System snapshot compatibility is verified on the Pi. [Rollback procedure](#roll-back-or-remove)
 
+## Private Avalanche Canada display
+
+v0.6.0 defaults to official links with both live products disabled. If approved for private household display, independently set `MOUNTAIN_AVCAN_BULLETIN=1` and/or `MOUNTAIN_AVCAN_SHERPA=1` in the existing private service environment. Review how the permanent Mountain upgrade utility handles the configuration change before activation. Confirm outbound HTTPS to the public documented product hosts, same-origin forwarding of `/v1/backcountry/` and `X-Mountain-Guidance`, and no caching or proxy buffering of these responses. The repository's ingress template already forwards them through the existing private listener.
+
+Provider content stays in memory, outside SQLite, the v1 archive and backup jobs. The new settings require no new service, state path or mount. Retain the installed v1 writer and the existing backup configuration. [Candidate deployment and recovery notes](../../review/v0.6.0/README.md#private-activation-and-recovery-impact) · [Source policy](../../review/v0.6.0/source-qualification.md)
+
 ## 5. Monitor health, disk and diagnostics
 
 - Check `systemctl is-active whitewater-mountain.service` and the bounded `/healthz` gate in section 2 with the actual port. Use the existing approved local monitor if available, for example every minute with an alert after three failures. Boot and crash recovery are owned by systemd. A persistent 503 warrants investigation. The health check does not establish weather freshness. The dashboard shows source availability, backoff and stale states separately.

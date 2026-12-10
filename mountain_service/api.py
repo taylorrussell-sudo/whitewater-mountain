@@ -9,6 +9,7 @@ from pathlib import Path
 
 from poc.sources import snowfall_windows, utc
 
+from .backcountry import Backcountry
 from . import cameras, freezing, store
 from .sources import DISABLED, NELSON_CS, RESORT_SNOW, RESORT_WEATHER, SOURCES
 
@@ -161,7 +162,7 @@ class LocalAPI(ThreadingHTTPServer):
     timeout = 0.5
 
     def __init__(self, port, path, enabled, collector_failed, clock, collector=None, origins=(), frame_origins=(),
-                 *, whitewater_webcams=False, whitewater_clock_confirmed=False):
+                 *, whitewater_webcams=False, whitewater_clock_confirmed=False, backcountry=None):
         self.path = path
         self.enabled = enabled
         self.collector_failed = collector_failed
@@ -169,6 +170,7 @@ class LocalAPI(ThreadingHTTPServer):
         self.collector = collector
         self.whitewater_webcams = whitewater_webcams
         self.whitewater_clock_confirmed = whitewater_clock_confirmed
+        self.backcountry = backcountry if backcountry is not None else Backcountry(clock)
         super().__init__(("127.0.0.1", port), Handler)
         port = self.server_port
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -275,6 +277,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(404, {"error": "not_found"})
             else:
                 self.send_content(200, data, "image/webp", cache="private, max-age=3600")
+            return
+        if self.path in ("/v1/backcountry/bulletin", "/v1/backcountry/sherpa"):
+            if self.headers.get_all("X-Mountain-Guidance") != ["1"]:
+                self.reply(403, {"error": "guidance_header_required"})
+                return
+            self.reply(200, self.server.backcountry.status(self.path.rsplit("/", 1)[1]))
+            return
+        if self.path.startswith("/v1/backcountry/sherpa/"):
+            image = self.server.backcountry.image(self.path)
+            if image:
+                self.send_content(200, image, "image/png")
+            else:
+                self.reply(404, {"error": "not_found"})
             return
         now = int(self.server.clock())
         if self.path.startswith("/v1/cameras/"):

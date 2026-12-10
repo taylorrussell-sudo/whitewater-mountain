@@ -1,3 +1,3 @@
 """Private, loopback-only weather collection service."""
 
-__version__ = "0.5.3"
+__version__ = "0.6.0"
