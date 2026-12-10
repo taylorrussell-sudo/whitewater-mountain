@@ -45,6 +45,10 @@ One application, one codebase, one private household deployment on the Raspberry
 
 The intended architecture is a lightweight local service with independent server-side weather adapters, a validated cache, local history storage where permitted, and the existing responsive frontend. LAN access for the wall and family devices; optional authenticated private Tailscale access subject to verification and approval. No public Funnel or new paid service. The [local collection service](mountain_service/README.md) defines the loopback API, SQLite retention and backup, and per-source schedules. The [Pi runbook](deploy/pi/README.md) provides installation preflight, private ingress templates, encrypted configuration recovery, a staged upgrade utility and physical acceptance gates. Production installation and physical-device checks require separate approval.
 
+## v0.6.0 candidate
+
+The candidate adds Weather & Avalanche guidance, matched-window Lodge snowfall and a shared Atmospheric detail dialog. Review the synthetic wall and mobile captures, request/cache policy and deployment notes before approving private activation. [Candidate evidence](review/v0.6.0/README.md) · [Source qualification](review/v0.6.0/source-qualification.md)
+
 ## Release review
 
 The wall correction candidate fits all five tabs at 1920 × 1080 in the embedded fixture and keeps hourly guidance, source diagnostics and refresh outcomes in secondary dialogs. [Screenshots and viewport notes](review/wall-layout-profile/README.md)

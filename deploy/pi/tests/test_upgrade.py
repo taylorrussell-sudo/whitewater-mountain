@@ -6,6 +6,7 @@ import http.server
 import json
 from pathlib import Path
 import os
+import shlex
 import stat
 import shutil
 import subprocess
@@ -17,7 +18,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from deploy.pi import upgrade
-from mountain_service import store
+from mountain_service import __main__ as mountain_main, store
 
 
 TEST_ROOT = Path(__file__).resolve().parents[3]
@@ -480,6 +481,71 @@ class UpgradeTests(unittest.TestCase):
             self.perform(plan=plan)
         self.assertEqual(self.env.read_bytes(), original)
         self.assert_preserved()
+
+    def test_avalanche_opt_in_config_plan_activation_and_rollback(self):
+        original = self.env.read_bytes()
+        flags = ("--avcan-bulletin", "--avcan-sherpa")
+        for key in ("MOUNTAIN_AVCAN_BULLETIN", "MOUNTAIN_AVCAN_SHERPA"):
+            with self.subTest(rejected=key):
+                plan = self.config_plan({"config/service.env": original + f"{key}=1\n".encode()})
+                with self.assertRaisesRegex(upgrade.UpgradeError, "other environment entries"):
+                    self.perform(preflight=True, plan=plan)
+                self.assert_not_activated()
+                self.assertIsNone(self.install.transaction())
+                self.assert_preserved()
+
+        old_collect = 'MOUNTAIN_COLLECT_ARGS="--collect ifs --collect drivebc_whitewater"'
+        new_collect = old_collect[:-1] + " " + " ".join(flags) + '"'
+        approved = original.replace(old_collect.encode(), new_collect.encode())
+        self.assertNotEqual(approved, original)
+        plan = self.config_plan({"config/service.env": approved})
+        self.perform(preflight=True, plan=plan)
+        self.assert_not_activated()
+        self.assert_preserved()
+
+        self.perform(plan=plan)
+        self.assertEqual(self.env.read_bytes(), approved)
+        self.assertEqual(self.current.resolve(), self.new_release)
+        self.assertEqual(self.install.transaction()["phase"], "acceptance")
+        self.assertEqual(self.install.metadata.read_bytes(), self.old_record)
+        self.assertEqual(self.services.units(), self.baseline)
+
+        # The shipped ExecStart splits the expanded collector list into arguments.
+        # Exercise the application parser with the applied list without starting collection.
+        collect_args = shlex.split(shlex.split(new_collect.partition("=")[2])[0])
+        baseline_args = [arg for arg in collect_args if arg not in flags]
+        with tempfile.TemporaryDirectory() as directory:
+            for selected in ((), flags[:1], flags[1:], flags):
+                with self.subTest(flags=selected):
+                    args = ["mountain", "serve", "--db", str(Path(directory) / "mountain.sqlite"),
+                            *baseline_args, *selected]
+                    with (patch.object(sys, "argv", args), patch.object(mountain_main, "serve") as serve,
+                          patch.object(mountain_main.os, "umask")):
+                        self.assertEqual(mountain_main.main(), 0)
+                    self.assertEqual(serve.call_args.args[2], {"ifs", "drivebc_whitewater"})
+                    self.assertEqual(serve.call_args.kwargs["avcan_bulletin"], flags[0] in selected)
+                    self.assertEqual(serve.call_args.kwargs["avcan_sherpa"], flags[1] in selected)
+
+        # Reopen the real journal with a new utility instance, then reject.
+        self.install = upgrade.Installation(self.app, self.config, self.unit_dir, self.services)
+        with self.install.lock():
+            self.install.reject()
+        self.assertIsNone(self.install.transaction())
+        self.assertEqual(os.readlink(self.current), self.original_link)
+        self.assertEqual(self.env.read_bytes(), original)
+        self.assert_preserved()
+
+        # A reviewed plan must also roll back if the newly started edge fails its health gate.
+        receipt = self.receipt.read_bytes()
+        self.services.unhealthy.add((self.new_release, upgrade.EDGE))
+        with self.assertRaisesRegex(upgrade.UpgradeError, "previous release was restored"):
+            self.perform(plan=plan)
+        self.assertIsNone(self.install.transaction())
+        self.assertEqual(os.readlink(self.current), self.original_link)
+        self.assertEqual(self.env.read_bytes(), original)
+        self.assertEqual(self.receipt.read_bytes(), receipt)
+        self.assert_preserved()
+        self.assertNotIn(("backup", "system-backup.service"), self.services.events)
 
     def test_interrupted_activation_stays_pending_until_explicit_rejection(self):
         class PowerLoss(BaseException):

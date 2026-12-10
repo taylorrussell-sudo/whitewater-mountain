@@ -139,12 +139,12 @@ class HomeAssistantViewTest(TestCase):
         page, frame = self.open_shell()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        frame.get_by_role("button", name="Avalanche").click()
-        source = frame.get_by_role("link", name="Read official avalanche bulletin")
+        frame.get_by_role("button", name="Weather & Avalanche").click()
+        source = frame.get_by_role("link", name="Official bulletin")
         source.press("Enter")
         dialog = frame.get_by_role("dialog", name="External source")
         expect(dialog).to_be_visible()
-        source_address = "https://avalanche.ca/"
+        source_address = "https://avalanche.ca/en/map"
         address = dialog.get_by_role("textbox", name="Source address")
         expect(address).to_have_value(source_address)
         self.assertEqual(page.context.pages, [page])
