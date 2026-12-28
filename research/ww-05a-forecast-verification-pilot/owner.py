@@ -36,6 +36,8 @@ def launch(approved):
     if (os.getuid() != os.geteuid() or os.getgid() != os.getegid()
             or os.getuid() < 1000 or os.getuid() == 65534
             or pwd.getpwuid(os.getuid()).pw_name == "whitewater-mountain"
+            or not home.is_absolute() or len(home.parts) < 2
+            or home.parts[1] in {"var", "etc", "run", "srv", "opt", "usr", "proc", "sys", "dev"}
             or home.resolve(strict=True) != home or home.stat().st_uid != os.getuid()
             or home.stat().st_mode & 0o022 or not re.fullmatch("[a-f0-9]{40}", approved)
             or git("rev-parse", "HEAD").strip() != approved.encode()):

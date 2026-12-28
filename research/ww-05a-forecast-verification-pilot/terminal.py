@@ -16,7 +16,7 @@ def render(data):
             f"{name.upper()}  {m['utc'][0]} to {m['utc'][1]}  {m['days'][0]} Nelson dates",
             f"  {m['n']} captures, {m['distinct']} unique revisions, {m['reused']} reuses",
             f"  Of {m['n']-1} adjacent pairs, {identical} identical, {axis} axes moved,"
-            f" {shift} unchanged on shifted overlap, {revised} changed values, {unknown} no overlap",
+            f" {shift} unchanged on shifted overlap, {revised} with value changes, {unknown} no numeric overlap",
             f"  Changed/common numeric bins across fields {values(m['overlap_changed_common'])},"
             f" mask changes in {mask} pairs, grid changes in {cell}",
             f"  Hours median/p95/max {values(m['interval_h'])}, idle {m['idle_h']},"
@@ -28,6 +28,10 @@ def render(data):
             f"  Lodge consecutive whole snow hours after ingest median/p95/max"
             f" {values(m['lodge_whole_h'])}"
         ]
+        if name == "hrdps":
+            snow = m["lodge_snow"]
+            lines.append(f"  Lodge 40/48 tail-only/all {snow['tail8_only']}/{snow['40of48']},"
+                         f" 43/48 tail-only/all {snow['tail5_only']}/{snow['43of48']}")
         if cell:
             lines.append("  Grid changed. Treat differences as mixed-site evidence.")
     lines.append("Lodge snow | tiers >0, >=5/10/15/25/40 cm | end 09 Nelson")
@@ -47,6 +51,12 @@ def render(data):
                  "mean absolute change cm/reused selection")
     for h, row in data["at09_next3"].items():
         lines.append(f"  {h:2d}h -> {h-3:2d}h   " + "     ".join(values(row[k]) for k in MODELS))
+    candidate = data["nelson_candidate"]
+    if candidate:
+        lines.append(f"Nelson 48h [{candidate['start']}, {candidate['end_exclusive']})"
+                     f" 6/12/24h temperature pairs {values(candidate['pair_hours'])} of 48")
+    else:
+        lines.append("Nelson 48h candidate unavailable")
     lines += ["Revisions and agreement share storms. Neither measures accuracy.",
               "Need matching Nelson CS hourly temperatures or timed fresh Lodge board snow."]
     return "\n".join(lines)

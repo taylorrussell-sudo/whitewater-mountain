@@ -148,6 +148,10 @@ def describe(line, through, details, owner=False):
                 stats["40of48"] += len(values) == 48 and values.count(None) == 8
                 stats["tail8_only"] += (len(values) == 48 and values.count(None) == 8
                                         and values[-8:] == [None]*8)
+                if owner and key == "lodge.snowfall":
+                    stats["43of48"] += len(values) == 48 and values.count(None) == 5
+                    stats["tail5_only"] += (len(values) == 48 and values.count(None) == 5
+                                             and values[-5:] == [None]*5)
                 if key == "lodge.snowfall":
                     phases[str((anchor//H) % 6)].append(run)
                     if owner and c.w >= c.r:
@@ -349,6 +353,22 @@ def endpoint_revisions(series, targets):
     return result
 
 
+def nelson_support(series, through):
+    """First 48 complete UTC target hours after 24 hours of both histories. No truth."""
+    start = max(-(-x.rows[0].r // (H*U)) for x in series.values()) * H + 24*H
+    end = start + 48*H
+    if end*U > through:
+        return None
+    counts = []
+    for lead in (6, 12, 24):
+        n = 0
+        for t in range(start, end, H):
+            rows = [series[k].select(t - lead*H)[0] for k in MODELS]
+            n += all(c and c.field("nelson", "temperature_2m").get(t) is not None for c in rows)
+        counts.append(n)
+    return {"start": stamp(start*U), "end_exclusive": stamp(end*U), "pair_hours": counts}
+
+
 def report(series, through, details, owner=False):
     for line in series.values():
         line.order()
@@ -382,7 +402,8 @@ def report(series, through, details, owner=False):
                   day24=plans(series, targets, 24, details, owner))
     if owner:
         result.update(study="WW05A/1-owner", through=stamp(through),
-                      at09_next3=endpoint_revisions(series, targets))
+                      at09_next3=endpoint_revisions(series, targets),
+                      nelson_candidate=nelson_support(series, through))
     if details:
         result["at09"] = hourly(series, targets)
     return result
