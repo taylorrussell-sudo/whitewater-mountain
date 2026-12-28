@@ -1,3 +1,3 @@
 # Latest completion report
 
-[Whitewater Mountain v0.6.0 upgrade activation correction](2026-12-10_1002_v0-6-0-upgrade-activation.md)
+[WW-01 · Whitewater Mountain independent audit](2026-12-27_2316_ww-01-comprehensive-audit.md)
