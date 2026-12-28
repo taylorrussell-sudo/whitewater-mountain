@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Whitewater Mountain · Design study</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="46" viewBox="0 0 50 46" aria-hidden="true"><path d="M3 38 17 16 24 26 34 5 47 38Z M5 42H45" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M34 5 28 19 34 15 40 20Z" fill="currentColor"/></svg>
+  <div><small>NELSON · BRITISH COLUMBIA</small><h1>Whitewater <span>Mountain</span></h1></div></div>
+  <div class="tools"><label>Simulation <select id="scenario" aria-label="Synthetic scenario"></select></label>
+  <select id="theme" aria-label="Theme"><option>Dark</option><option>Light</option><option>Auto</option></select>
+  <button id="check" data-do="check">↻ Check sources</button></div>
+</header>
+<div id="bar"><nav></nav><button data-do="sources" id="status"></button></div>
+<main></main>
+<footer>Simulated · Independent household forecast study <span>Nelson time · 09:00 planning reference · Check resort hours</span></footer>
+<dialog id="modal" aria-labelledby="title"></dialog>
+<dialog id="external" aria-label="Official time-lapse"></dialog>
+<script src="engine.js"></script>
+<script src="fixtures.js"></script>
+<script src="air.js"></script>
+<script src="app.js"></script>
+</body></html>
