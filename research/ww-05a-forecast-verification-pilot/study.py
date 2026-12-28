@@ -252,7 +252,7 @@ def revision_summary(old, new):
             sum(y > x for x, y in significant), sum(y < x for x, y in significant)]
 
 
-def plans(series, targets, width, details, owner=False):
+def plans(series, targets, width, details, owner=False, summary=False):
     output, previous = {}, None
     # Include 09:00 previous civil day as well as 16:00 for overnight.
     leads = sorted(set(LEADS) | {24-width}, reverse=True) if details else (6, 0)
@@ -287,6 +287,8 @@ def plans(series, targets, width, details, owner=False):
         elif h == 0:
             output = {k:row[k] for k in ("n","both","only","abs_cm","ifs","hrdps","joint","split")}
             if owner:
+                if summary:
+                    output["last_update"] = row["from_previous"]
                 output["to_start"] = {
                     h: [sum(all(a) and all(b) for a, b in zip(prior[h], pairs)),
                         *[revision_summary([a[j] for a in prior[h]], [b[j] for b in pairs])
@@ -369,7 +371,7 @@ def nelson_support(series, through):
     return {"start": stamp(start*U), "end_exclusive": stamp(end*U), "pair_hours": counts}
 
 
-def report(series, through, details, owner=False):
+def report(series, through, details, owner=False, summary=False):
     for line in series.values():
         line.order()
     models = {k:describe(series[k], through, details, owner) for k in MODELS}
@@ -398,8 +400,8 @@ def report(series, through, details, owner=False):
         if details:
             models[k]["grid"] = ready
     result["days_both"] = len(set.intersection(*[{day(c.r) for c in x.rows} for x in series.values()]))
-    result.update(overnight=plans(series, targets, 17, details, owner),
-                  day24=plans(series, targets, 24, details, owner))
+    result.update(overnight=plans(series, targets, 17, details, owner, summary),
+                  day24=plans(series, targets, 24, details, owner, summary))
     if owner:
         result.update(study="WW05A/1-owner", through=stamp(through),
                       at09_next3=endpoint_revisions(series, targets),

@@ -60,3 +60,68 @@ def render(data):
     lines += ["Revisions and agreement share storms. Neither measures accuracy.",
               "Need matching Nelson CS hourly temperatures or timed fresh Lodge board snow."]
     return "\n".join(lines)
+
+
+def brief(data, expanded=False):
+    lines = [f"Whitewater | archived through {data['through']} | {data['days_both']} shared Nelson dates",
+             "Retrieval times UTC. Model run times unknown. A gap does not identify its cause."]
+    for k in MODELS:
+        m = data["models"][k]
+        axis, changed, mask, grid, unknown, shifted, identical = m["changes"]
+        median, p95, maximum = m["interval_h"]
+        count, total = m["overlap_changed_common"]
+        horizon = m["lodge_whole_h"]
+        lines += [
+            f"{k.upper()} {m['utc'][0]} to {m['utc'][1]} ({m['days'][0]} dates)",
+            f"  {m['n']} captures, {m['distinct']} unique payloads, {m['reused']} reuses, {identical} adjacent repeats",
+            f"  Interval h median {median}, p95 {p95}, max {maximum}. Gaps >=6h {m['gaps6']}, writer flags {m['writer_flags']}",
+            f"  Possible missed 3h checks inside history {m['suspect_slots']}, after last {m['idle_slots']}",
+            f"  Adjacent pairs with revised values {changed}, axes moved {axis}, unchanged shifted overlaps {shifted}",
+            f"  Changed numeric bins {count} of {total} comparable across fields. Missingness changed in {mask} pairs",
+            f"  Whole Lodge snow hours after ingest median {horizon[0]}, p95 {horizon[1]}, max {horizon[2]}",
+        ]
+        if grid or unknown:
+            lines.append(f"  Caution. Grid changed in {grid} pairs, no comparable values in {unknown}.")
+        for site in ("lodge", "nelson"):
+            numeric, slots = m["numeric_slots"][site+".snowfall"]
+            lead, inner, tail, empty, holes = m["snow_nulls"][site]
+            lines.append(f"  {site.title()} snow {numeric}/{slots} numeric. Nulls leading {lead}, interior {inner},"
+                         f" trailing {tail}, all-null slots {empty}, axis holes {holes}")
+            if expanded:
+                for variable in ("temperature_2m", "wind_speed_10m"):
+                    lines.append(f"    {variable} numeric/total {values(m['numeric_slots'][site+'.'+variable])}")
+        if k == "hrdps":
+            s = m["lodge_snow"]
+            lines.append(f"  Lodge tail-only cases among 40/48 rows {s['tail8_only']}/{s['40of48']}"
+                         f" and 43/48 rows {s['tail5_only']}/{s['43of48']}")
+    lines += ["Lodge snow by 09 Nelson. Complete windows at start. Tiers in cm >0, >=5, 10, 15, 25, 40.",
+              "Revisions from hours before start to start. Each model uses its own eligible pairs.",
+              "Each cell gives unchanged/eligible, mean absolute change in cm, then rises/falls if initially >=5 cm."]
+    for key, label in (("overnight", "16 to 09"), ("day24", "09 to 09")):
+        r = data[key]
+        lines += [f"{label} paired {r['both']}/{r['n']}, IFS only {r['only'][0]}, HRDPS only {r['only'][1]},"
+                  f" mean absolute model difference {r['abs_cm']} cm",
+                  f"  Both meet tier {values(r['joint'])}   Split {values(r['split'])}"]
+        for h in STEPS:
+            shared, *rows = r["to_start"][h]
+            cells = []
+            for model, (n, equal, change, events, up, down) in zip(MODELS, rows):
+                text = f"{equal}/{n}, {change} cm, {up}/{down} of {events}" if n else "unavailable"
+                cells.append(f"{model.upper()} {text}")
+            lines.append(f"  {h:2}h shared {shared}  " + "   ".join(cells))
+        for k in MODELS:
+            s = r["last_update"][k]
+            lines.append(f"  {k.upper()} 6h to start, crossed 15 cm up/down {values(s['up_down'][3])} of {s['n']},"
+                         f" centre moved >=3h {s['moved3']}/{s['timed']} (both >=5 cm)")
+            if expanded:
+                lines.append("    All tier crossings up/down  " + "  ".join(map(values, s["up_down"])))
+    if expanded:
+        lines.append("08-09 snow bin, next 3h decision. New selections/equal/mean absolute change cm/reused.")
+        for h, row in data["at09_next3"].items():
+            lines.append(f"  {h}h before 09  IFS {values(row['ifs'])}  HRDPS {values(row['hrdps'])}")
+    c = data["nelson_candidate"]
+    lines.append(f"Nelson temperature [{c['start']}, {c['end_exclusive']}) paired hours at 6/12/24h"
+                 f" {values(c['pair_hours'])} of 48." if c else "No 48h Nelson candidate.")
+    lines += ["Dependent forecasts only. Agreement and stability do not measure skill.",
+              "Accuracy unscored. Need qualified Nelson CS hourly temperatures and timed Lodge fresh board snow."]
+    return "\n".join(lines)

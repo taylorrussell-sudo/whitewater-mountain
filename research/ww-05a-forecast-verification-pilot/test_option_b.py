@@ -1,0 +1,425 @@
+"""Synthetic only. Run as ordinary Linux user, never sudo. See option-b.md."""
+from contextlib import ExitStack
+from copy import deepcopy
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+import uuid
+
+HERE = Path(__file__).resolve().parent
+BASE = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import option_b as b
+import owner
+from synthetic import fixture, morning_schedule, MORNING, digest
+
+IDS = os.getuid(), os.getgid()
+RESTIC = os.environ.get("RESTIC_PATH", "/usr/bin/restic")
+EXAMPLE = "--example" in sys.argv
+CANARY = b"private-synthetic-password"
+
+
+def files():
+    return {f"{p}/{m}.py": (BASE/p/(m+".py")).read_text()
+            for p, names in owner.MODULES.items() for m in names}
+
+
+def stage_pin(dest, pin):
+    for line in owner.git("ls-tree", "--full-tree", "-r", pin, "index.html", "mountain_service", "poc").decode().splitlines():
+        mode, _, oid, name = line.split()
+        p = dest/name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(owner.git("cat-file", "blob", oid))
+        p.chmod(int(mode, 8) & 0o777)
+
+
+def archive_digest(path):
+    return {p.relative_to(path): b.digest(p.read_bytes()) for p in path.rglob("*") if p.is_file()}
+
+
+class Recovery(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not IDS[0]:
+            raise RuntimeError("Tests require an unprivileged account")
+        cls.addClassCleanup(os.umask, os.umask(0o077))
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        root = cls.root = Path(tmp.name).resolve()
+        cls.archive = root/"namespace"
+        cls.archive.mkdir()
+        cls.staging = root/"russell-backup-stage.aBCD1234"
+        category = cls.staging/b.TAG
+        category.mkdir(parents=True)
+        (category/"unrelated").write_bytes(CANARY)
+        cls.folder = cls.archive/".system-archive-fake0001"
+        fixture(root, morning_schedule(), through=MORNING).rename(cls.folder)
+        cls.manifest = b.parse((cls.folder/b.META).read_bytes())
+        cls.app = root/"app"
+        cls.release = cls.app/"releases"/("v0.6.0-"+b.BASE[:12])
+        stage_pin(cls.release, b.BASE)
+        stage_pin(cls.app/"archive-releases"/b.PIN, b.PIN)
+        (cls.app/"current").symlink_to(cls.release)
+        cls.config_files = {}
+        cls.j = dict(phase="active-verified", commit=b.PIN, version="0.5.1", pin_tree_sha256=b.WRITER_TREE)
+        for name, (_, mode, field) in b.CONFIG.items():
+            p = root/name
+            data = f'STAGE="$(mktemp -d {root}/russell-backup-stage.XXXXXXXX)"\n'.encode()
+            p.write_bytes(data)
+            p.chmod(mode)
+            cls.config_files[name] = (p, mode, field)
+            cls.j[field] = b.digest(data)
+        cls.wrapper = root/"wrapper"
+        cls.wrapper.write_text(f'TRUSTED_UPGRADER="{root}/upgrade.py"\n'
+                               f'--restic-password-file {root}/key --restic-repository-file {root}/locator '
+                               f'--rclone-config {root}/conf\n')
+        cls.j["wrapper_sha256"] = b.digest(cls.wrapper.read_bytes())
+        (root/"upgrade.py").write_bytes(owner.git("cat-file", "blob", owner.OPERATOR+":deploy/pi/upgrade.py"))
+        (root/"key").write_bytes(CANARY)
+        (root/"locator").write_bytes(b"rclone:synthetic:unused")
+        (root/"conf").write_bytes(b"[synthetic]\n")
+        cls.final = dict(release=dict(repository="https://github.com/taylorrussell-sudo/whitewater-mountain",
+                                      commit=b.BASE, version="0.6.0", target=str(cls.release)),
+                         restic=dict(repository_id="a"*64, snapshot_id="b"*64))
+        cls.lock = root/"system.lock"
+        cls.lock.touch()
+        (cls.app/".upgrade.lock").touch()
+        cls.private = root/"private"
+        cls.private.mkdir()
+        cls.scratch = root/"scratch"
+        cls.scratch.mkdir()
+        (cls.scratch/"unrelated").write_text("retain")
+        cls.sid = "c"*64
+        cls.repository = "a"*64
+        if Path(RESTIC).is_file():
+            old = root/"older"
+            old.mkdir()
+            cls.older = cls.archive/".system-archive-fake0000"
+            # Same archive generation, six fewer retrievals and an earlier capture time.
+            with patch.object(uuid, "uuid4", return_value=uuid.UUID(cls.manifest["archive_uuid"])):
+                fixture(old, list(morning_schedule())[:-6], through=MORNING-9*3600).rename(cls.older)
+            repo = cls.repo = root/"local-only"
+            def fixture_command(*args):
+                return subprocess.check_output([RESTIC, "--no-cache", "-r", str(repo),
+                                                "--password-file", str(root/"key"), *args],
+                                               cwd=cls.staging, timeout=45, env={"HOME": str(root)})
+            fixture_command("init", "--repository-version", "2")
+            fixture_command("backup", "--tag", b.TAG, b.TAG, str(cls.older/b.DB), str(cls.older/b.META))
+            cls.old_sid = b.parse(fixture_command("snapshots", "--json"))[0]["id"]
+            fixture_command("backup", "--tag", b.TAG, b.TAG, str(cls.folder/b.DB), str(cls.folder/b.META))
+            cls.sid, = [r["id"] for r in b.parse(fixture_command("snapshots", "--json")) if r["id"] != cls.old_sid]
+            cls.repository = b.parse(fixture_command("cat", "config"))["id"]
+            cls.baseline = archive_digest(repo)
+        cls.final["restic"]["repository_id"] = cls.repository
+        cls.checked = datetime.now(timezone.utc).isoformat()
+
+    def setUp(self):
+        ctx = ExitStack()
+        self.addCleanup(ctx.close)
+        self.ctx = ctx
+        old = b.node
+        def test_node(path, mode=None, directory=False, ids=b.ROOT, limit=b.MIB):
+            if path in self.root.parents:
+                return path.lstat()
+            return old(path, mode, directory, IDS if ids == (0, 0) else ids, limit)
+        ctx.enter_context(patch.multiple(b, ROOT=IDS, APP=self.app, ARCHIVE=self.archive, SYSTEM_LOCK=self.lock,
+                                         STATE=self.private, ANALYST=IDS, CONFIG=self.config_files,
+                                         WRAPPER=self.wrapper, node=test_node, RESTIC=RESTIC))
+        self.journal = deepcopy(self.j)
+        self.config, _, wrapper, script = b.installation(self.journal, self.final)
+        self.secrets, self.stage = b.credentials(wrapper, script)
+        self.receipt = dict(snapshot_id=self.sid, archive_uid=IDS[0], archive_gid=IDS[1],
+                            paths=[str(self.folder/name) for name in (b.DB, b.META)],
+                            manifest=deepcopy(self.manifest), configuration=deepcopy(self.config))
+        self.journal.update(active_receipt=deepcopy(self.receipt), empty_receipt=dict(
+            manifest=dict(archive_uuid=self.manifest["archive_uuid"], source_watermarks={})))
+        self.status = dict(last_verified=self.receipt, checked_at=self.checked, status="verified")
+        self.proof = self.select()
+        self.snap = dict(id=self.sid, paths=self.receipt["paths"]+[str(self.staging/b.TAG)],
+                         tags=[b.TAG], time=self.checked)
+        self.work = b.Scratch(self.scratch)
+        self.addCleanup(self.work.cleanup)
+
+    def select(self):
+        return b.select(self.status, self.journal, self.config, IDS)
+
+    def host(self):
+        # Real status, finalization and activation files. Host account and timer are synthetic.
+        for path, doc in ((self.private/"adapter.json", self.journal),
+                          (self.private/"backup-status.json", self.status),
+                          (self.app/".last-finalized.json", self.final)):
+            path.write_bytes(b.native(doc))
+        account = SimpleNamespace(pw_uid=IDS[0], pw_gid=IDS[1], gr_gid=IDS[1])
+        self.ctx.enter_context(patch.object(b.pwd, "getpwnam", return_value=account))
+        self.ctx.enter_context(patch.object(b.grp, "getgrnam", return_value=account))
+        self.ctx.enter_context(patch.object(b, "platform"))
+        self.ctx.enter_context(patch.object(b.shutil, "disk_usage", return_value=SimpleNamespace(free=500*b.MIB)))
+
+    def test_integrated_preflight(self):
+        self.host()
+        before = archive_digest(self.private)
+        with patch.object(b, "restic_client") as client:
+            self.assertIn("passed", b.transaction("preflight", {}))
+            client.assert_not_called()
+        self.assertEqual(before, archive_digest(self.private))
+        with patch.object(b.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+            self.assertRaisesRegex(b.Stop, "space", b.local)
+        status = self.private/"backup-status.json"
+        status.chmod(0o644)
+        try:
+            self.assertRaisesRegex(b.Stop, "permissions", b.local)
+        finally:
+            status.chmod(0o600)
+
+    def test_pins_and_canonical_receipt(self):
+        self.assertEqual(self.proof["evidence"].splitlines()[0].decode(), digest(self.folder))
+        self.assertEqual(self.proof["expected"], (self.folder/b.META).read_bytes())
+        self.assertEqual(self.stage, str(self.root))
+        self.assertEqual(self.secrets["password"], CANARY)
+        self.journal["pin_tree_sha256"] = "f"*64
+        with self.assertRaises(b.Stop):
+            b.installation(self.journal, self.final)
+
+    def test_operator_and_binding(self):
+        script = (self.root/"system_job").read_text()
+        for wrapper in ("", self.wrapper.read_text().replace("/upgrade.py", "/key"),
+                        self.wrapper.read_text()+"RESTIC_PASSWORD_FILE=/fake\n"):
+            with self.assertRaises(b.Stop):
+                b.credentials(wrapper, script)
+
+    def test_failed_backup_retaining_receipt(self):
+        for state in ("in_progress", "system_backup_failed", "verification_failed"):
+            self.status["status"] = state
+            self.assertRaisesRegex(b.Stop, "deferred", self.select)
+
+    def test_ineligible(self):
+        for record, field, invalid in (
+                (self.receipt, "snapshot_id", self.sid[:12]), (self.status, "last_verified", None),
+                (self.receipt, "archive_gid", 33), (self.receipt, "paths", ["/tmp/a", "/tmp/b"]),
+                (self.receipt["manifest"], "archive_uuid", str(uuid.uuid4())),
+                (self.receipt["manifest"], "source_watermarks", {}),
+                (self.receipt["configuration"], "record_sha256", "f"*64),
+                (self.receipt["configuration"]["runtime"], "handoff_contract", 2),
+                (self.receipt["manifest"]["source_watermarks"]["ifs"], "captures", 0)):
+            with patch.dict(record, {field: invalid}), self.assertRaises(b.Stop):
+                self.select()
+
+    def test_selection(self):
+        for rows in ([], [self.snap]*2, [dict(self.snap, tags=["Other"])],
+                     [dict(self.snap, id="f"*64)], [dict(self.snap, paths=self.receipt["paths"])],
+                     [dict(self.snap, time="2025-01-01T00:00Z")]):
+            def read(cmd, *args):
+                return b.native(dict(id=self.repository, version=2) if cmd == "cat" else rows)
+            self.assertRaises(b.Stop, b.metadata, read, self.proof, self.repository, self.stage)
+        self.assertRaises(b.Stop, b.metadata, read, self.proof, "x"*64, self.stage)
+
+    def test_snapshot_members(self):
+        nodes = [dict(path=str(p), name=p.name, type="dir" if p.is_dir() else "file",
+                      permissions="drwx------" if p.is_dir() else "-rw-------", size=p.stat().st_size,
+                      uid=IDS[0], gid=IDS[1]) for p in (self.folder, self.folder/b.DB, self.folder/b.META)]
+        def read(cmd, *args):
+            if cmd == "cat":
+                return b.native(dict(id=self.repository, version=2))
+            if cmd == "snapshots":
+                return b.native([self.snap])
+            return b.native(self.snap)+b"".join(map(b.native, nodes))
+        def check():
+            b.metadata(read, self.proof, self.repository, self.stage)
+        check()
+        for changes in (dict(type="symlink"), dict(uid=0), dict(size=65*b.MIB),
+                        dict(permissions="-rw-r--r--"), dict(path="/unrelated")):
+            with patch.dict(nodes[1], changes):
+                self.assertRaises(b.Stop, check)
+        nodes.pop()
+        self.assertRaises(b.Stop, check)
+
+    def test_failure_labels(self):
+        prefix = (HERE/"option_b.py").read_text()+"""
+os.getresuid = os.getresgid = lambda: (0,0,0)
+def transaction(*args):
+    raise OSError("synthetic-private-data")
+sys.exit(main("run", {}))
+"""
+        result = subprocess.run(["/usr/bin/python3", "-ISB", "-c", prefix], capture_output=True)
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (9, b"", b"WW05A local_input_or_io\n"))
+
+    def test_busy_upgrade_or_backup(self):
+        for lock in (self.lock, self.app/".upgrade.lock"):
+            with lock.open() as fd:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                with self.assertRaisesRegex(b.Stop, "busy"), b.locked():
+                    self.fail()
+        p = self.app/".pending-upgrade.json"
+        p.symlink_to("missing")
+        try:
+            with self.assertRaisesRegex(b.Stop, "upgrade"), b.locked():
+                self.fail()
+        finally:
+            p.unlink()
+
+    def test_timer_deferral(self):
+        for seconds in (30, 600):
+            responses = [b"ActiveState=inactive\nTriggeredBy=russell-pi-backup.timer\nResult=success\n",
+                         b"ActiveState=active\nUnitFileState=enabled\nSubState=waiting\n",
+                         f"t {int((b.time.time()+seconds)*1e6)}".encode(), b"t 0"]
+            with patch.object(subprocess, "check_output", side_effect=responses):
+                if seconds == 30:
+                    self.assertRaisesRegex(b.Stop, "deferred", b.schedule)
+                else:
+                    b.schedule()
+
+    def test_cleanup_refuses_substitution(self):
+        for link in (False, True):
+            scratch = b.Scratch(self.scratch)
+            p = scratch.create(scratch.root/"handed", b"x")
+            p.rename(p.with_suffix(".moved"))
+            p.symlink_to(self.root/"key") if link else p.write_text("replacement")
+            self.assertRaisesRegex(b.Stop, "cleanup_required", scratch.cleanup)
+            self.assertTrue(p.exists())
+            self.assertEqual((self.root/"key").read_bytes(), CANARY)
+
+    def test_incomplete_or_tampered_restore(self):
+        def restore(*args):
+            folder = Path(args[args.index("--target")+1])/self.folder.name
+            folder.mkdir()
+            if fault == "interrupt":
+                b.interrupt()
+            for name in (b.DB, b.META):
+                if fault == "partial" and name == b.META:
+                    continue
+                shutil.copyfile(self.folder/name, folder/name)
+            if fault == "mode":
+                (folder/b.DB).chmod(0o644)
+            if fault == "corrupt":
+                with (folder/b.DB).open("ab") as f:
+                    f.write(b"x")
+            if fault == "manifest":
+                (folder/b.META).write_bytes(b"{}")
+            if fault == "sidecar":
+                (folder/(b.DB+"-wal")).touch()
+            if fault == "alias":
+                (folder/b.DB).unlink()
+                (folder/b.DB).symlink_to(self.folder/b.DB)
+        for fault in ("interrupt", "partial", "mode", "corrupt", "manifest", "sidecar", "alias"):
+            work = b.Scratch(self.scratch)
+            with self.subTest(fault=fault), patch.object(b, "metadata"):
+                self.assertRaises(b.Stop, b.recover, restore, self.proof, self.repository, self.stage, work)
+                if fault in ("sidecar", "alias"):
+                    self.assertRaisesRegex(b.Stop, "cleanup_required", work.cleanup)
+                else:
+                    work.cleanup()
+                    self.assertFalse(work.root.exists())
+        self.assertEqual(digest(self.folder), self.proof["evidence"].decode().splitlines()[0])
+
+    def test_untrusted_invocation(self):
+        result = subprocess.run(["/usr/bin/python3", "-ISB", "-c",
+                                 (HERE/"option_b.py").read_text()+"\nsys.exit(main('run', {}))"],
+                                capture_output=True)
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (9, b"", b"WW05A identity_or_mode\n"))
+
+    def test_preflight_and_network_failure(self):
+        with patch.object(b, "local", return_value=(self.proof, self.repository, self.secrets, self.stage)), \
+             patch.object(b, "restic_client") as client, patch.object(b, "Scratch", wraps=b.Scratch) as make:
+            self.assertIn("untested", b.transaction("preflight", {}))
+            client.assert_not_called()
+            make.assert_not_called()
+            cls = make._mock_wraps
+            make.side_effect = lambda p: cls(self.scratch)
+            before = set(self.scratch.iterdir())
+            for error in (b.Stop("repository_read"), subprocess.TimeoutExpired("synthetic", 1),
+                          OSError("disk"), b.Stop("interrupted")):
+                client.return_value.side_effect = error
+                self.assertRaises(type(error), b.transaction, "run", {})
+                self.assertEqual(before, set(self.scratch.iterdir()))
+
+    def isolate(self):
+        # The namespace maps just our own UID. Exercise real chroot, clear capabilities,
+        # verify our original non-root IDs instead of attempting an unmapped 65534.
+        if not os.environ.get("WW05A_NAMESPACE"):
+            self.skipTest("enable disposable unshare for isolated analyst")
+        boot = b.BOOT.replace("os.setgroups([])", "").replace("os.getgroups() or", "")
+        boot = boot.replace("65534", str(IDS[0]))
+        if IDS[0] != IDS[1]:
+            self.skipTest("namespace test requires matching non-root uid/gid")
+        boot = boot.replace("import diagnose", """
+assert os.getuid() != 0 and not os.environ.get("RESTIC_PASSWORD")
+assert set(os.listdir("/")) == {"poc","mountain_service","research","study"}
+assert not os.path.exists("/run/docker.sock") and not os.path.exists("/proc")
+import diagnose""")
+        self.ctx.enter_context(patch.object(b, "BOOT", boot))
+        original = subprocess.run
+        def launch(args, **kw):
+            self.assertEqual(set(kw["env"]), {"LANG", "HOME"})
+            self.assertTrue(kw["close_fds"])
+            self.assertEqual(kw["input"], self.proof["evidence"])
+            result = original(["/usr/bin/unshare", "--user", "--map-current-user", "--keep-caps", "--",
+                               *args], **kw)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result
+        self.ctx.enter_context(patch.object(subprocess, "run", launch))
+
+    def test_detail(self):
+        self.isolate()
+        output = b.analyze(self.work, self.folder, files(), self.proof, True)
+        self.assertIn("All tier crossings", output)
+        self.assertIn("temperature_2m", output)
+
+    @unittest.skipUnless(Path(RESTIC).is_file(), "needs local Restic")
+    def test_older(self):
+        self.receipt.update(snapshot_id=self.old_sid, manifest=b.parse((self.older/b.META).read_bytes()),
+                            paths=[str(self.older/name) for name in (b.DB, b.META)])
+        self.journal["active_receipt"] = deepcopy(self.receipt)
+        self.proof = self.select()
+        self.assertNotEqual(self.old_sid, self.sid)
+        self.encrypted(195, "2026-12-28T06:29Z")
+
+    @unittest.skipUnless(Path(RESTIC).is_file(), "needs local Restic")
+    def test_encrypted(self):
+        self.encrypted(198, "2026-12-28T15:29Z")
+
+    def encrypted(self, count, cutoff):
+        self.isolate()
+        self.host()
+        original = b.restic_client
+        def disposable(keys, private, fd):
+            self.assertEqual(self.secrets, private)
+            return original(keys, dict(private, repository=str(self.repo).encode()), fd)
+        receipts = archive_digest(self.private)
+        # No real Rclone remote. Only a new local encrypted repository is reachable.
+        before = set(self.scratch.iterdir())
+        real = b.Scratch
+        with patch.object(b, "restic_client", side_effect=disposable), \
+             patch.object(b, "Scratch", side_effect=lambda p: real(self.scratch)):
+            output = b.transaction("run", files())
+        self.assertEqual(before, set(self.scratch.iterdir()))
+        self.assertEqual(receipts, archive_digest(self.private))
+        self.assertEqual(self.baseline, archive_digest(self.repo))
+        self.assertEqual((self.scratch/"unrelated").read_text(), "retain")
+        self.assertEqual(digest(self.proof["folder"]), b.digest(self.proof["expected"]))
+        for sensitive in (self.sid, self.repository, str(self.root), self.manifest["archive_uuid"],
+                          self.manifest["sha256"], CANARY.decode(), b.DB, b.TAG):
+            self.assertNotIn(sensitive, output)
+        self.assertEqual(output.count(f"{count} captures"), 2)
+        self.assertIn("Accuracy unscored", output)
+        self.assertIn(cutoff, output)
+        self.assertLess(len(output), 4096)
+        if EXAMPLE:
+            print("# SYNTHETIC · selective encrypted recovery\n\nFabricated 396 captures. No household data.\n")
+            print("~~~text\n"+output+"~~~")
+
+
+if __name__ == "__main__":
+    if EXAMPLE:
+        sys.argv[1:] = ["Recovery.test_encrypted"]
+    unittest.main()

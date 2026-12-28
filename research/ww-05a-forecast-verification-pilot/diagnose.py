@@ -87,7 +87,7 @@ def inventory(db, captured):
     return timelines
 
 
-def run(folder, expected, *, detailed=False, owner_uuid=None):
+def run(folder, expected, *, detailed=False, owner_uuid=None, summary=False):
     stage = 3
     try:
         start, raw = seal(folder, expected)
@@ -117,7 +117,7 @@ def run(folder, expected, *, detailed=False, owner_uuid=None):
             owner = owner_uuid is not None
             if owner:
                 check(all(len(line.rows) >= 2 for line in series.values()), 8)
-            result = report(series, through, detailed, owner)
+            result = report(series, through, detailed, owner, summary)
             if owner:
                 check(result["overnight"]["both"] and result["day24"]["both"], 8)
         stage = 3
@@ -143,7 +143,7 @@ def limit(*_):
 def main(args):
     try:
         check(len(args) in (2, 3) and args[0] == "--detached"
-              and (len(args) == 2 or args[2] in ("--details", "--owner")), 2)
+              and (len(args) == 2 or args[2] in ("--details", "--owner", "--summary", "--expanded")), 2)
         check(os.geteuid() != 0 and Path(args[1]) == Path.home() / "ww05a-detached", 3)
         signal.signal(signal.SIGALRM, limit)
         signal.signal(signal.SIGXCPU, limit)
@@ -154,16 +154,18 @@ def main(args):
         resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
         expected = sys.stdin.readline(66).strip()
         check(re.fullmatch("[0-9a-f]{64}", expected), 2)
-        owner = args[-1] == "--owner"
+        summary = args[-1] in ("--summary", "--expanded")
+        owner = summary or args[-1] == "--owner"
         uuid = None
         if owner:
             uuid = sys.stdin.readline(38).strip()
             check(len(uuid) == 36 and not sys.stdin.read(1), 4)
-        result = run(Path(args[1]), expected, detailed=args[-1] == "--details", owner_uuid=uuid)
+        result = run(Path(args[1]), expected, detailed=args[-1] == "--details", owner_uuid=uuid, summary=summary)
         output = json.dumps(result, allow_nan=False, separators=(",", ":"))
         if owner:
-            from terminal import render
-            output = render(result) + "\n" + output
+            from terminal import render, brief
+            output = (brief(result, args[-1] == "--expanded") if summary
+                      else render(result) + "\n" + output)
             check(len(output.encode()) <= 16384, 6)
         print(output)
         return 0
