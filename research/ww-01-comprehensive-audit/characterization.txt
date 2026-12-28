@@ -1,0 +1,42 @@
+simulated new IFS cycle, values revised, both issues unknown
+cold [] no_crossing_in_sampled_layers 1
+warm [] no_crossing_in_sampled_layers 1
+crossing [(1300.0, 1300.0)] resolved 1
+warm nose [(1300.0, 1300.0), (1500.0, 1500.0)] resolved 1
+three [(1300.0, 1300.0), (1500.0, 1500.0), (1700.0, 1700.0)] resolved 1
+zero band [(1400, 1600)] resolved 1
+gap None insufficient_coverage 2
+split [] no_crossing_in_sampled_layers 2
+missing None unavailable 0
+pair fresh 1800 True
+pair fresh 1801 False
+pair stale 0 False
+identical repeat 2027-01-15T08:00:00+00:00 2027-01-15T08:10:00+00:00
+1920 dark [1920, 1080, 984, 984, [344, '13px'], [529, '17px'], [472, '17px'], []]
+1920 light [1920, 1080, 984, 984, [344, '13px'], [529, '17px'], [472, '17px'], []]
+1366 dark [1366, 981, 981, 981, [296, '13px'], [675, '16px'], [623, '16px'], []]
+1366 light [1366, 981, 981, 981, [296, '13px'], [675, '16px'], [623, '16px'], []]
+390 dark [390, 1916, 1916, 1916, [551, '13px'], [971, '16px'], [1419, '16px'], []]
+390 light [390, 1916, 1916, 1916, [551, '13px'], [971, '16px'], [1419, '16px'], []]
+320 dark [320, 2029, 2029, 2029, [623, '13px'], [1108, '16px'], [1558, '16px'], []]
+320 light [320, 2029, 2029, 2029, [623, '13px'], [1108, '16px'], [1558, '16px'], []]
+2026-12-10T16:00 17 24 48 72
+2026-12-10T22:10 10 24 48 72
+2026-12-11T00:00 9 24 48 72
+2026-12-11T06:15 2 24 48 72
+2026-12-11T08:01 None 24 48 72
+2026-12-11T09:00 17 24 48 72
+2025-03-08T16:00 16 24 48 72
+2025-11-01T16:00 18 24 48 72
+2026-03-07T16:00 16 24 48 72
+2026-10-31T16:00 17 24 48 72
+spreads ['Models disagree', 'Models disagree', 'Model range', 'Model range', 'Models disagree', 'Models disagree', 'Models disagree', 'Models disagree', 'HRDPS only', 'No complete model guidance']
+threshold drift [[4.9999999999999964, 0, 'Model range'], [14.999999999999996, 2, 'Models disagree']]
+seventh block by start offset [24, 24, None]
+10/30 tier and null-tail omission (48-slot short axis) ['4', 'Dec 31, 4:00 p.m. – Jan 1, 4:00 p.m.', 'IFS-only extended 24 h peak · 20 cm · Jan 1, 4:00 p.m. – Jan 2, 4:00 p.m.']
+peak vs current -4 {'hour': 144, 'valley': -4, 'lodge': 4, 'delta': 8}
+same SVG, valid hour and detail changed
+4 h as-of advance, resume events 0 reads, stepped poll 1 read
+503 then recovery
+failed PNG, same cycle no retry, next cycle loaded
+PASS synthetic characterization

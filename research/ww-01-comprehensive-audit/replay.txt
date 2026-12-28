@@ -1,0 +1,7 @@
+{'hrdps': {'captures': 5, 'first_retrieved_us': 1800000000000000, 'last_retrieved_us': 1800021720000000, 'last_write_us': 1800021722000000, 'cadence_gaps': 1}, 'ifs': {'captures': 5, 'first_retrieved_us': 1800000000000000, 'last_retrieved_us': 1800021720000000, 'last_write_us': 1800021722000000, 'cadence_gaps': 1}}
+10 sightings, 6 revisions, 2 gap flags, unknown run count
+paired at 6/12/24 [True, False, False]
+page False b19f2820b8f4eebf7926983d8b07a3ff3fda5f3bfb4b1a8f46df89163e6c7890
+page True 47357c82e7dd8e402dcd658a5fae4f6fa9837db85cd2de1aeca6586c16fbc6ec
+script b9c1c41ce7d7ae169ea2ec92dadd4a22e8fdf7eb7d369c72976d19b4481f8b3f
+PASS synthetic replay and renderer fingerprints

@@ -1,0 +1,9 @@
+0 5 split 5 dry vs snow amount gap relative gap
+2 7 split 5 amount gap relative gap
+9 13 split 10
+14 16 split 15
+15 20 joint powder amount gap
+25 30 joint powder amount gap
+35 40 split 40 joint powder amount gap
+10 30 split 15 split 25 amount gap relative gap
+PASS proposed examples and metric checks
