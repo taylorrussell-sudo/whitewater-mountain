@@ -110,7 +110,7 @@ def compare(a, b, fields):
             axis and numeric and not (value or mask or cell), a.digest == b.digest]
 
 
-def describe(line, through, details):
+def describe(line, through, details, owner=False):
     rows = line.rows
     n = len(rows)
     if not n:
@@ -122,6 +122,7 @@ def describe(line, through, details):
     horizons = defaultdict(list)
     phases = defaultdict(list)
     eligible = []
+    whole_hours = []
     for j, c in enumerate(rows):
         if j:
             changes = [x+y for x, y in zip(changes, compare(rows[j-1], c, counts))]
@@ -149,6 +150,13 @@ def describe(line, through, details):
                                         and values[-8:] == [None]*8)
                 if key == "lodge.snowfall":
                     phases[str((anchor//H) % 6)].append(run)
+                    if owner and c.w >= c.r:
+                        # Only full future bins after the ingestion proxy, stop at first hole.
+                        boundary = -(-c.w // (H*U)) * H
+                        duration = 0
+                        while series.get(boundary + (duration+1)*H) is not None:
+                            duration += 1
+                        whole_hours.append(duration)
                     boundary = -(-c.r // (H*U)) * H
                     if c.w >= c.r and all(series.get(boundary + j*H) is not None for j in range(1,25)):
                         eligible.append(c.r)
@@ -169,6 +177,14 @@ def describe(line, through, details):
                     numeric_slots={k:[v["numeric"], v["slots"]] for k,v in counts.items()},
                     lodge_snow=counts["lodge.snowfall"],
                     phase_n_median={k:[len(v), median(v)] for k,v in sorted(phases.items())})
+    if owner:
+        response["lodge_whole_h"] = distribution(whole_hours)
+        response["overlap_changed_common"] = [
+            sum(stats[field] for stats in counts.values()) for field in ("changed", "common")]
+        response["snow_nulls"] = {
+            site: [counts[site+".snowfall"][label] for label in
+                   ("leading", "inside", "tail", "empty_slots", "axis_holes")]
+            for site in SITES}
     if details:
         response.update(daily_n_distribution=distribution(list(Counter(day(c.r) for c in rows).values())),
                         repeated_times=n-len({c.r for c in rows}), fields=counts, consecutive_next_h={k:distribution(v) for k,v in horizons.items()})
@@ -220,10 +236,25 @@ def evolution(earlier, later):
     return result
 
 
-def plans(series, targets, width, details):
+STEPS = (6, 12, 24, 36)
+
+
+def revision_summary(old, new):
+    """Same complete interval, same site. The early forecast defines the >=5 cm subset."""
+    matched = [(a[0], b[0]) for a, b in zip(old, new) if a and b]
+    significant = [(x, y) for x, y in matched if x >= 5]
+    return [len(matched), sum(x == y for x, y in matched),
+            average([abs(y-x) for x, y in matched]), len(significant),
+            sum(y > x for x, y in significant), sum(y < x for x, y in significant)]
+
+
+def plans(series, targets, width, details, owner=False):
     output, previous = {}, None
     # Include 09:00 previous civil day as well as 16:00 for overnight.
     leads = sorted(set(LEADS) | {24-width}, reverse=True) if details else (6, 0)
+    prior = {}
+    if owner:
+        leads = (*reversed(STEPS), 0)
     for h in leads:
         pairs = []
         reasons = {k: Counter() for k in MODELS}
@@ -239,6 +270,8 @@ def plans(series, targets, width, details):
                 reasons[k][status] += 1
                 pair.append(value)
             pairs.append(pair)
+        if owner and h:
+            prior[h] = pairs
         row = agreements(pairs)
         if details:
             row["selection"] = reasons
@@ -249,6 +282,11 @@ def plans(series, targets, width, details):
             output[str(h)] = row
         elif h == 0:
             output = {k:row[k] for k in ("n","both","only","abs_cm","ifs","hrdps","joint","split")}
+            if owner:
+                output["to_start"] = {
+                    h: [sum(all(a) and all(b) for a, b in zip(prior[h], pairs)),
+                        *[revision_summary([a[j] for a in prior[h]], [b[j] for b in pairs])
+                          for j in range(2)]] for h in STEPS}
             output["last_step_n"] = [row["from_previous"][k]["n"] for k in MODELS]
             output["last_step_flips15"] = [row["from_previous"][k]["up_down"][3] for k in MODELS]
     return output
@@ -287,10 +325,34 @@ def hourly(series, targets):
     return out
 
 
-def report(series, through, details):
+def endpoint_revisions(series, targets):
+    """One fixed Lodge snow hour ending at 09. Recompare three hours later."""
+    result = {}
+    for h in STEPS:
+        rows = {}
+        for model in MODELS:
+            counts = Counter()
+            changes = []
+            for end in targets:
+                a, b = (series[model].select(end-lead*H)[0] for lead in (h, h-3))
+                if a is None or b is None:
+                    continue
+                x, y = [c.field("lodge", "snowfall").get(end) for c in (a, b)]
+                if x is None or y is None:
+                    continue
+                if a.i == b.i:
+                    counts["same"] += 1
+                else:
+                    changes.append(abs(x-y))
+            rows[model] = [len(changes), changes.count(0), average(changes), counts["same"]]
+        result[h] = rows
+    return result
+
+
+def report(series, through, details, owner=False):
     for line in series.values():
         line.order()
-    models = {k:describe(series[k], through, details) for k in MODELS}
+    models = {k:describe(series[k], through, details, owner) for k in MODELS}
     result = dict(study="WW05A/1", verification="unscored", models=models)
     times = [line.rows[0].r for line in series.values() if line.rows]
     if not times:
@@ -316,7 +378,11 @@ def report(series, through, details):
         if details:
             models[k]["grid"] = ready
     result["days_both"] = len(set.intersection(*[{day(c.r) for c in x.rows} for x in series.values()]))
-    result.update(overnight=plans(series,targets,17,details), day24=plans(series,targets,24,details))
+    result.update(overnight=plans(series, targets, 17, details, owner),
+                  day24=plans(series, targets, 24, details, owner))
+    if owner:
+        result.update(study="WW05A/1-owner", through=stamp(through),
+                      at09_next3=endpoint_revisions(series, targets))
     if details:
         result["at09"] = hourly(series, targets)
     return result

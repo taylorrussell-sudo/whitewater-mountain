@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import resource
 import signal
@@ -86,7 +87,7 @@ def inventory(db, captured):
     return timelines
 
 
-def run(folder, expected, *, detailed=False):
+def run(folder, expected, *, detailed=False, owner_uuid=None):
     stage = 3
     try:
         start, raw = seal(folder, expected)
@@ -95,6 +96,8 @@ def run(folder, expected, *, detailed=False):
         check(raw == (store.encode(meta) + "\n").encode() and type(meta["application_id"]) is int
               and type(meta["schema_version"]) is int
               and meta["schema_version"] == 1, 4)
+        if owner_uuid is not None:
+            check(meta["archive_uuid"] == owner_uuid, 4)
         captured = datetime.fromisoformat(meta["captured_at"])
         check(captured.tzinfo == timezone.utc and 2026 <= captured.year <= 2035
               and captured <= datetime.now(timezone.utc), 4)
@@ -111,7 +114,12 @@ def run(folder, expected, *, detailed=False):
             stage = 5
             series = inventory(db, through)
             stage = 7
-            result = report(series, through, detailed)
+            owner = owner_uuid is not None
+            if owner:
+                check(all(len(line.rows) >= 2 for line in series.values()), 8)
+            result = report(series, through, detailed, owner)
+            if owner:
+                check(result["overnight"]["both"] and result["day24"]["both"], 8)
         stage = 3
         check(seal(folder, expected)[0] == start, 3)
         return result
@@ -124,7 +132,8 @@ def run(folder, expected, *, detailed=False):
 
 
 ERROR = {2: "usage", 3: "unsafe_or_incomplete_input", 4: "receipt_or_snapshot_invalid",
-         5: "sighting_or_revision_invalid", 6: "resource_limit", 7: "analysis_failed"}
+         5: "sighting_or_revision_invalid", 6: "resource_limit", 7: "analysis_failed",
+         8: "insufficient_paired_history", 9: "unapproved_tool_or_identity"}
 
 
 def limit(*_):
@@ -134,7 +143,7 @@ def limit(*_):
 def main(args):
     try:
         check(len(args) in (2, 3) and args[0] == "--detached"
-              and (len(args) == 2 or args[2] == "--details"), 2)
+              and (len(args) == 2 or args[2] in ("--details", "--owner")), 2)
         check(os.geteuid() != 0 and Path(args[1]) == Path.home() / "ww05a-detached", 3)
         signal.signal(signal.SIGALRM, limit)
         signal.signal(signal.SIGXCPU, limit)
@@ -144,9 +153,19 @@ def main(args):
         cap = 256 * 1024**2
         resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
         expected = sys.stdin.readline(66).strip()
-        check(len(expected) == 64, 2)
-        result = run(Path(args[1]), expected, detailed=len(args) == 3)
-        print(json.dumps(result, allow_nan=False, separators=(",", ":")))
+        check(re.fullmatch("[0-9a-f]{64}", expected), 2)
+        owner = args[-1] == "--owner"
+        uuid = None
+        if owner:
+            uuid = sys.stdin.readline(38).strip()
+            check(len(uuid) == 36 and not sys.stdin.read(1), 4)
+        result = run(Path(args[1]), expected, detailed=args[-1] == "--details", owner_uuid=uuid)
+        output = json.dumps(result, allow_nan=False, separators=(",", ":"))
+        if owner:
+            from terminal import render
+            output = render(result) + "\n" + output
+            check(len(output.encode()) <= 16384, 6)
+        print(output)
         return 0
     except Stop as exc:
         code = exc.args[0]

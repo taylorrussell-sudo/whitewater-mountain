@@ -64,11 +64,27 @@ def schedule():
                 yield key, at+300, 1, forecast(archive.POINT_SOURCES[key],at+300,43 if j%2 and j != 191 else 40)
 
 
+MORNING = BASE + (24*24+15)*H + 29*60  # Dec 28, 08:29 Nelson
+
+
+def morning_schedule():
+    """396 synthetic sightings. Last three per model follow the 390 evening fixture."""
+    # Offset retrieval schedule so the prior check ends at 21:06 Nelson on Dec 27.
+    for key, at, delay, data in schedule():
+        count = sum(x is not None for x in data["points"]["lodge"]["values"]["snowfall"])
+        shifted = at + 7*H
+        yield key, shifted, delay, forecast(archive.POINT_SOURCES[key], shifted, count)
+    for j in range(3):
+        for m, key in enumerate(MODELS):
+            at = BASE + (24*24 + 7 + 3*j)*H + 361 + j + m*10
+            yield key, at, 2, forecast(archive.POINT_SOURCES[key], at, (43, 40, 43)[j])
+
+
 def digest(folder):
     return hashlib.sha256((folder/backup.MANIFEST).read_bytes()).hexdigest()
 
 
-def fixture(root, records=None, writer=archive):
+def fixture(root, records=None, writer=archive, through=THROUGH):
     # Only create fresh fixture files. Never uses operator inputs.
     path = root/"dummy.sqlite"
     folder = root/"ww05a-detached"
@@ -82,7 +98,7 @@ def fixture(root, records=None, writer=archive):
             source = archive.POINT_SOURCES[key]
             packet = archive.envelope(source,source.url(None),data,at*U)
             writer.record(db,path,packet,clock=lambda:(at+delay)*U*1000)
-    with patch.object(backup.time, "time", return_value=THROUGH):
+    with patch.object(backup.time, "time", return_value=through):
         backup.snapshot(path,folder)
     return folder
 
