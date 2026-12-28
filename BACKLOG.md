@@ -2,7 +2,10 @@
 
 ## Next
 
-- [ ] Independently review the v0.6.0 candidate, especially the private Avalanche Canada opt-ins and their effective ingress/cache behavior, Sherpa publication across cycles and physical wall/touch fit. Keep expert weather and numerical guidance on official links until a supported feed is documented. [Candidate review](review/v0.6.0/README.md)
+- [x] Owner identified the installed v0.6.0 release as the accepted rollback baseline for this review.
+- [ ] Independently review [v0.7.0](review/v0.7.0/README.md), including the daytime remainder, agreement wording, wall and phone, same-cycle correction and external-viewer fallback.
+- [ ] Infrastructure owns [dual-version renderer support](review/v0.7.0/HOST.md) and encrypted host recovery. Block Mountain production activation pending its review, installation and verification with v0.6.0.
+- [ ] Verify station publication and timestamp conventions with the provider. Retain current clocks, thresholds and cadence. Check physical Pi wake, Companion, fallback return and paired recovery under separate authorization.
 
 - [x] Production v0.5.1 wall layout physically accepted. The owner confirmed the installed layout. [Wall layout evidence](review/wall-layout-profile/README.md)
 - [x] Independent IFS/HRDPS archive installed, collecting and verified through populated encrypted recovery, as reported by the owner. [Archive procedure](deploy/pi/forecast-archive.md)

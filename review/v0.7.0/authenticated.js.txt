@@ -1,0 +1,16 @@
+  const platform = {
+    request: path => mountain.request(path),
+    async graphic(path) {
+      if (!/^\/v1\/backcountry\/sherpa\/[0-9]{1,11}\.png$/.test(path)) throw new Error('Invalid path');
+      const image = new Image();
+      try {
+        await mountain.loadImage(image, path);
+        const src = image.getAttribute('src') || '';
+        const prefix = 'data:image/png;base64,';
+        if (!src.startsWith(prefix) || src.length > 3333360) throw new Error('Invalid PNG');
+        return new Blob([Uint8Array.from(atob(src.slice(prefix.length)), c => c.charCodeAt(0))], {type:'image/png'});
+      } finally {
+        mountain.clearImage(image);
+      }
+    },
+  };

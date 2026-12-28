@@ -1,6 +1,13 @@
 # Changelog
 
-## Proposed v0.6.0 · 2026-12-10
+## Proposed v0.7.0 · 2026-12-28
+
+- Separate Summit reports from Lodge overnight forecasts and dated skiing decisions. Retain significant remaining snow after 09:00. Use exact decimal thresholds, named model agreement and a common seven-day snow scale.
+- Show sampled air, gaps, layers, dated temperature contrasts, station status and 48-hour progression. Preserve existing timing policy and provider limits.
+- Coalesce weather resume reads, reject late responses and decode expiring Sherpa graphics in memory. Add user-initiated official time-lapse links.
+- [Review evidence](review/v0.7.0/README.md) includes a pinned renderer contract and encrypted recovery requirements. Production activation is blocked pending separate host qualification.
+
+## v0.6.0 · 2026-12-10
 
 - Add Weather & Avalanche with opt-in Avalanche Canada Lodge point bulletins, official date/elevation ratings and issues, details for aspects, weather and confidence, plus an optional enlarged Sherpa meteogram. Link to the official expert forecast for Kootenays and South Rockies.
 - Give reported snow and the matched Lodge forecast through the assumed 9 a.m. opening priority on Overview. Expose material model disagreement, seven-day context and the IFS-only extended powder window.
