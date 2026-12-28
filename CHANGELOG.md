@@ -2,6 +2,7 @@
 
 ## Proposed v0.7.0 · 2026-12-28
 
+- Date Summit snowfall in Nelson and keep eligible earlier reports visible without a current powder badge. Suppress an incorrect forecast agreement claim when neither model covers the selected period.
 - Separate Summit reports from Lodge overnight forecasts and dated skiing decisions. Retain significant remaining snow after 09:00. Use exact decimal thresholds, named model agreement and a common seven-day snow scale.
 - Show sampled air, gaps, layers, dated temperature contrasts, station status and 48-hour progression. Preserve existing timing policy and provider limits.
 - Coalesce weather resume reads, reject late responses and decode expiring Sherpa graphics in memory. Add user-initiated official time-lapse links.

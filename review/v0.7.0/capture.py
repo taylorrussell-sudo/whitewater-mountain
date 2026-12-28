@@ -22,6 +22,8 @@ START = int(datetime.fromisoformat("2027-01-16T09:00:00-07:00").timestamp())
 def fixture(base, case):
     weather = deepcopy(base)
     now = START + {"overnight": 13*H+600, "partial": 60, "daytime": 60, "final": 23*H+60}.get(case, 0)
+    if case == "previous":
+        now = START - 3*H - 20*60  # Saturday 05:40 in Nelson
     anchor = now // H * H
     weather.update(as_of=iso(now), measured_inversion=None)
     sources = weather["sources"]
@@ -32,6 +34,9 @@ def fixture(base, case):
     report.update(report_updated_at=iso(now-(17 if case == "stale" else 3)*H))
     report["values"].update(overnight=1 if case == "normal" else 7, base_depth=152)
     report["values"]["24h"] = 2 if case == "normal" else 26 if case == "major" else 11
+    if case == "previous":
+        report["report_updated_at"] = iso(START - 27*H - 11*60)  # Friday 05:49
+        report["values"]["24h"] = 22
     stations = sources["whitewater_weather"]["data"]["stations"]
     for i, key in enumerate(("lodge", "summit")):
         old = case == "stale" or key == "summit" and case == "partial"
@@ -63,6 +68,8 @@ def fixture(base, case):
             for j, at in enumerate(times):
                 day, slot = divmod((at-START)//H-1, 24)
                 value = totals[day]/10 if 0 <= day < 7 and slot >= 14 else 0
+                if case == "previous" and day == -1:
+                    value = (0.8, 1.0)[i]
                 snow.append(None if i and (j >= 43 or case == "partial" and j == 20) else value)
             point["values"]["snowfall"] = snow
     air = sources["freezing_profile"]["data"]
@@ -96,6 +103,23 @@ def render(browser, dashboard, wall, name, case="powder", theme="dark", width=19
     expect(f.locator("#reported-snow dd")).to_have_count(3)
     f.locator('#camchips [data-cam="0"]').click()
     expect(f.locator("#camhero img")).to_be_visible()
+    if case == "previous":
+        expect(f.locator("#report-tier")).to_have_text("Previous report · Fri Jan 15")
+        expect(f.locator("#reported-snow dd").nth(1)).to_have_text("22 cm")
+        expect(f.locator("#report-meta")).to_have_text("Updated 05:49 · 23 h ago · Awaiting today’s report")
+        expect(f.locator("#powdercards .powder").first).to_have_attribute("data-level", "0")
+        expect(f.locator("#opportunity-headline")).to_have_text("Powder day")
+        assert f.locator("#metrics .snow-card").first.evaluate("""card => {
+          const box = card.getBoundingClientRect()
+          return [...card.querySelectorAll("dt, dd, #report-tier, #report-meta")].every(n => {
+            const text = document.createRange()
+            text.selectNodeContents(n)
+            const ink = text.getBoundingClientRect()
+            return ink.left >= box.left && ink.right <= box.right && ink.top >= box.top
+              && ink.bottom <= box.bottom && n.scrollWidth <= n.clientWidth + 1
+              && (getComputedStyle(n).overflowY === "visible" || n.scrollHeight <= n.clientHeight + 1)
+          })
+        }""")
     if action == "air":
         f.locator('#air-controls [data-air="timeline"]').click()
         f.locator("#air-slider").press("Home")
@@ -157,6 +181,11 @@ if __name__ == "__main__":
         def shot(*args, **kwargs):
             if not sys.argv[1:] or args[0] in sys.argv[1:]:
                 render(browser, *origins, *args, **kwargs)
+        shot("previous-dark", "previous")
+        shot("previous-light", "previous", theme="light")
+        shot("previous-phone", "previous", width=390, height=844)
+        shot("previous-dock", "previous", framed=True, height=900)
+        shot("previous-forecast", "previous", action="forecast", framed=True)
         shot("wall-dark")
         shot("mini", framed=True, height=900)
         shot("wall-light", theme="light")

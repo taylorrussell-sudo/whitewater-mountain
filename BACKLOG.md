@@ -3,7 +3,8 @@
 ## Next
 
 - [x] Owner identified the installed v0.6.0 release as the accepted rollback baseline for this review.
-- [ ] Independently review [v0.7.0](review/v0.7.0/README.md), including the daytime remainder, agreement wording, wall and phone, same-cycle correction and external-viewer fallback.
+- [x] Freeze [the candidate](review/v0.7.0/release.json) with dated prior Summit reports, independent guidance and paired host fixtures.
+- [ ] Complete final review of [v0.7.0](review/v0.7.0/README.md), including the daytime remainder, agreement wording, wall and phone, same-cycle correction and external-viewer fallback.
 - [ ] Infrastructure owns [dual-version renderer support](review/v0.7.0/HOST.md) and encrypted host recovery. Block Mountain production activation pending its review, installation and verification with v0.6.0.
 - [ ] Verify station publication and timestamp conventions with the provider. Retain current clocks, thresholds and cadence. Check physical Pi wake, Companion, fallback return and paired recovery under separate authorization.
 

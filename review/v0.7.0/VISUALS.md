@@ -4,6 +4,18 @@
 
 All images use synthetic weather and local stand-ins. The live application renderer runs in Chromium. The HA shell and phone viewports are simulations. Select any image for the original dimensions.
 
+## Previous report at 05:40 Saturday
+
+Friday’s eligible 22 cm remains visible with the update time and age. The purple powder card belongs to Sunday’s independent Lodge forecast. All three decisions fit in the first phone viewport.
+
+|Wall · dark|Wall · light|
+|---|---|
+|[![Earlier report on the dark wall](screens/previous-dark.jpg)](screens/previous-dark.jpg)|[![Earlier report on the light wall](screens/previous-light.jpg)](screens/previous-light.jpg)|
+
+[390 × 844 phone](screens/previous-phone.jpg) · [Full page](screens/previous-phone-full.jpg) · [804 px frame above dock](screens/previous-dock.jpg) · [Neutral total on Forecast](screens/previous-forecast.jpg) · [Measured layout](layout.log)
+
+## Forecast and mountain conditions
+
 |Full day · 09:00|Remaining · 09:01|
 |---|---|
 |[![Supported opening](screens/wall-dark.jpg)](screens/wall-dark.jpg)|[![23 hours left](screens/daytime.jpg)](screens/daytime.jpg)|

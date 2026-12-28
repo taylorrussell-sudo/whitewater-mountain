@@ -6,6 +6,8 @@ The private Python/SQLite service serves the existing dashboard with ECMWF IFS H
 
 [Review the dashboard](review/v0.7.0/README.md) · [Screens](review/v0.7.0/VISUALS.md) · [Test results](review/v0.7.0/TESTS.md) · [Host contract](review/v0.7.0/HOST.md) · [Activation and recovery gates](review/v0.7.0/RELEASE.md)
 
+The [frozen v0.7.0 candidate](review/v0.7.0/release.json) labels earlier Summit totals as “Previous report” after Nelson midnight. Only a valid, eligible report dated today can confirm reported powder. Lodge guidance remains independent.
+
 The accepted application is v0.6.0. The authenticated household host pins that renderer. Keep the current pair in production until a reviewed dual-version host is installed and verified. The development instructions below apply to local fixtures.
 
 ## Offline forecast verification

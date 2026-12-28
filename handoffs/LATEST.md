@@ -1,3 +1,3 @@
 # Latest completion report
 
-[Whitewater Mountain v0.7.0 implementation review](2026-12-28_0950_v0-7-0-implementation.md)
+[Whitewater Mountain v0.7.0 application freeze](2026-12-28_1652_v0-7-0-renderer-freeze.md)

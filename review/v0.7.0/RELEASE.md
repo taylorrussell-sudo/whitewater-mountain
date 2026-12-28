@@ -4,7 +4,7 @@
 
 |Identity|Immutable reference|
 |---|---|
-|Mountain candidate, CLI 0.7.0|`4b34f101f9145e280086e2529d0859b07ddcc6f1`|
+|Mountain candidate, CLI 0.7.0|`9d991908c9292e72c94ab619a7cc8f55209aff40`|
 |Accepted application and rollback, CLI 0.6.0|`d114cfc567e660edf4edf35c2a7982280dad5a2c`|
 |Approved study, preserved separately|`32d58c0c5d7dd58740c44d846fc68b2d4849c237`|
 |Reviewed host and documented merge|`26b28ce79e1b7cca13f111d70fb0087e71b11009` and `43c3968936ccac07d2bf2dd115a072e774f52126`|
@@ -16,8 +16,13 @@ The candidate is the application commit. Later evidence and handoff commits are 
 
 - Runtime changes are `index.html`, `mountain_service/dashboard.js` and `mountain_service/__init__.py` only. No new build step, Python dependency, data path, migration, configuration key, flag, origin, port, unit, ingress or collector. Webcams and both guidance products retain their independent opt-ins. Static feedback remains simulated.
 - Tests and evidence are in `tests/` and `review/v0.7.0/`. The five root project documents and the dated handoff describe the changes. No research branch, archive interface or infrastructure edits.
-- The [stage check](stage_test.py) used the repository copy of the pinned utility against both commits in disposable directories. It validates archived paths, modes, blob identities and the CLI version. Runtime selection remains `index.html`, `mountain_service` and `poc`. The test verifies candidate HTML bytes and the JS digest after staging. No systemd action, switch, rollback journal or live backup interaction occurred.
-- Reconcile runtime differences with the [manifest](manifest.json) and review the [test limitations](TESTS.md). Freeze bytes before sharing the contract. Recompute and independently approve every change.
+- The [stage check](stage_test.py) used the repository copy of the pinned utility against both commits in disposable directories. It validates archived paths, modes, blob identities and the CLI version. Runtime selection remains `index.html`, `mountain_service` and `poc`. The [release manifest](release.json) records the baseline → candidate → baseline exercise, including runtime Git object IDs and the exact HTTP response lengths and hashes. The stage check started the isolated loopback server from each archive twice, once per webcam setting. It verified no-store, MIME, CSP camera scope and the two served documents plus the script with system sha256sum. Both baseline stages were identical. This reproduces rollback staging only. No systemd action, switch, rollback journal or live backup interaction occurred.
+- Reconcile runtime differences with the [manifest](manifest.json) and review the [test limitations](TESTS.md). Compare the review HEAD against the immutable candidate with the read-only checks below. An empty diff across all three paths verifies that evidence commits did not change the runtime. The release manifest must reproduce without edits. Any later runtime change requires fresh approval of every affected identity.
+
+```sh
+git diff --exit-code 9d991908c9292e72c94ab619a7cc8f55209aff40 HEAD -- index.html mountain_service poc
+python -B review/v0.7.0/stage_test.py | diff review/v0.7.0/release.json -
+```
 
 ## B · Infrastructure owner
 

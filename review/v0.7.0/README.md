@@ -6,13 +6,19 @@
 
 [![Three decisions at the household wall](screens/ha.jpg)](screens/ha.jpg)
 
-[Application commit 4b34f10](https://github.com/taylorrussell-sudo/whitewater-mountain/commit/4b34f101f9145e280086e2529d0859b07ddcc6f1) changes the existing live renderer, its styles and version. The same document still supports the historical static simulation. The application uses the private service's existing API. Fixtures, the compatibility experiment and the screenshots live outside the shipped application.
+[Application commit 9d99190](https://github.com/taylorrussell-sudo/whitewater-mountain/commit/9d991908c9292e72c94ab619a7cc8f55209aff40) changes the existing live renderer, its styles and version. The same document still supports the historical static simulation. The application uses the private service's existing API. Fixtures, the compatibility experiment and the screenshots live outside the shipped application.
 
 ## Three decisions
 
-1. **What fell** shows Summit plot measurements at 1,950 m with a dated update, age and source state. The household tier uses the fresh reported 24 h number. Overnight and base are separate quantities. A source can still be fresh after 17 h under its report policy.
+1. **What fell** shows Summit plot measurements at 1,950 m with a dated update, age and source state. Only a fresh report dated today with a numeric 24 h total earns a household tier. Overnight and base are separate quantities. A source can still be fresh after 17 h under its report policy.
 2. **What's left overnight** uses Lodge guidance at 1,630 m. Opening is the first strictly future 09:00 in Nelson, a household reference. Start at the later of the preceding 16:00 and the next whole hour, including an exact hour. After 08:00 the partly elapsed last bin cannot answer how much remains. Show “Final hour before opening” and expose the full bin separately. No prorating or addition of Summit snow.
 3. **Best upcoming snowfall** shows date, amount, agreement and type of event. The violet filled badge requires both complete models to reach 15 cm over the same entirely future 24 h ending at 09:00. Use the lower total for ranking and tier, earliest tie. An unmatched 30 cm forecast cannot grant that badge. The 5, 10, 15, 25 and 40 cm breaks are household preferences. They imply no avalanche assessment or resort operating schedule.
+
+### Earlier Summit reports
+
+The [previous-report example](screens/previous-dark.jpg) preserves Friday’s 22 cm and update time at 05:40 Saturday. Friday’s total carries no current powder classification. Sunday’s 15–20 cm forecast still qualifies on its own evidence.
+
+The same report state feeds the Overview, accessible card description, detail, Forecast and Sources. Compare the official zoned timestamp with the accepted service snapshot in Nelson. At the first successful read across midnight an eligible report becomes **Previous report**, with the date, local update time, elapsed whole hours or minutes and “Awaiting today’s report”. Never predict a publishing time. Another retrieval of the same report leaves it historical. A new same-day zero is a valid measurement. Stale, absent, malformed and future reports receive distinct messages and no usable amount. No change to the service’s 30-hour eligibility policy, request cadence or budgets.
 
 ### Daytime refinement
 
