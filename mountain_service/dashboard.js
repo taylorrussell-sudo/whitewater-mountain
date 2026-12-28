@@ -88,6 +88,44 @@
     hour: '2-digit', minute: '2-digit',
   });
 
+  // Service freshness decides eligibility. The report's Nelson date separately
+  // decides whether those numbers can describe today's ski conditions.
+  function summitReport(source, asOf) {
+    const data = source?.data;
+    const unavailable = (reason, state = 'unavailable') => ({
+      state, status: source?.status === 'disabled' ? 'Collection disabled' : 'Unavailable',
+      label: reason, meta: 'No usable report',
+    });
+    if (!data) return unavailable('Report unavailable');
+    const stamp = data.report_updated_at;
+    // Only accept an explicit instant. Date.parse alone rolls Feb 30 into March
+    // and interprets zone-less times in the viewing device's time zone.
+    const iso = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+    const match = typeof stamp === 'string' && iso.exec(stamp);
+    const at = match ? Date.parse(stamp) / 1000 : NaN;
+    if (!Number.isFinite(at) || !Number.isFinite(asOf)
+        || new Date(match[1]).toISOString().slice(0, 10) !== match[1]) {
+      return unavailable('Invalid report time', 'invalid');
+    }
+    if (at > asOf) return unavailable('Future report time', 'future');
+    const minutes = Math.floor((asOf - at) / 60);
+    const age = minutes >= 60 ? Math.floor(minutes / 60)+' h ago' : minutes ? minutes+' min ago' : 'Just now';
+    const updated = `Updated ${time(at)} · ${age}`;
+    if (source.status === 'stale') {
+      return {state: 'stale', status: 'Stale', label: 'Stale report', meta: updated+' · Stale'};
+    }
+    if (!fresh(source) || !data.values) return unavailable('Report unavailable');
+    const day = civilParts(at);
+    const today = civilParts(asOf);
+    if (day.year !== today.year || day.month !== today.month || day.day !== today.day) {
+      return {state: 'previous', status: 'Previous report', values: data.values,
+        label: 'Previous report · '+dateLabel(at).replace(',', ''),
+        meta: `Updated ${clock(at)} · ${age} · Awaiting today’s report`};
+    }
+    return {state: 'current', status: 'Fresh', values: data.values,
+      label: 'Reported · Last 24 h', meta: updated+' · Fresh'};
+  }
+
   // Expand the shortest round-trip decimal representation once per hourly bin.
   // Use a shared integer scale through sums, ties, thresholds and spread flags.
   function decimal(value) {
@@ -215,7 +253,7 @@
   const interval = w => `${time(w.start)} – ${time(w.end)}`;
 
   function verdict(p, w) {
-    if (!w) return {headline: 'Forecast unavailable', reason: 'No complete guidance', supported: false};
+    if (w?.high == null) return {headline: 'Forecast unavailable', reason: 'No complete guidance', supported: false};
     const full = w.hours === 24;
     const jointTier = w.pair ? p.tier(w.low) : 0;
     const upper = p.tier(w.high);
@@ -246,9 +284,9 @@
     text('opportunity-time', w ? `${w.hours} h to 09:00 · Lodge · 1,630 m` : 'Opening assumed at 09:00');
   }
 
-  function renderPowder(reported, reportStatus, p) {
+  function renderPowder(summit, p) {
     const w = p?.peak;
-    html('powdercards', `<div class="powderpair">${powderMetric(reported, 'Reported · Last 24 h', false, reportStatus)}
+    html('powdercards', `<div class="powderpair">${powderMetric(summit.values?.['24h'], summit.label, false, summit.state)}
       <div class="powder pred" data-level="0">
         <span>${w?.pair ? 'Lodge · Matched 24 h peak' : 'Lodge · Forecast 24 h peak'}</span>
         <strong>${w ? w.precise + ' <small>cm</small>' : 'Unavailable'}</strong>
@@ -609,7 +647,7 @@
     const sources = weather?.sources ?? {};
     const {ifs, hrdps, nelson_cs: nelson, freezing_profile: freezing,
       whitewater: report, whitewater_weather: mountain} = sources;
-    const reported = fresh(report)?.values;
+    const reported = summit.values;
     const stations = mountain?.data?.stations;
     const rawPair = weather?.measured_inversion;
     const measured = rawPair ? {
@@ -635,13 +673,14 @@
     const next = plan?.days[0];
     const amount = reported?.['24h'];
     html('reported-snow', snowNumbers([
-      ['Overnight', reported?.overnight], ['Last 24 h', amount], ['Base depth', reported?.base_depth],
+      ['Overnight', reported?.overnight],
+      [summit.state === 'previous' ? '24 h total' : 'Last 24 h', amount],
+      ['Base depth', reported?.base_depth],
     ]));
-    text('report-tier', Number.isFinite(amount) ? 'Reported · '+levels[level(amount)] : 'Report unavailable');
-    const stamp = report?.data?.report_updated_at;
-    const age = Math.floor((asOf - Date.parse(stamp) / 1000) / hour);
-    html('report-meta', `${stamp ? `Updated ${time(stamp)} · ${age >= 1 ? age+' h ago' : 'Under 1 h'} · ` : ''}
-      <strong class="${report?.status !== 'fresh' ? 'stale-label' : ''}">${sourceStatus(report)}</strong>`);
+    text('report-tier', summit.state !== 'current' ? summit.label
+      : Number.isFinite(amount) ? 'Reported · '+levels[level(amount)] : '24 h total unavailable');
+    text('report-meta', summit.meta);
+    $('report-meta').classList.toggle('stale-label', !reported);
     text('forecast-model', 'Lodge · 1,630 m'+(night?.pair ? ' · IFS + HRDPS' : ''));
     const final = night && !night.hours;
     const title = !night ? 'Forecast unavailable' : final ? 'Final hour before opening'
@@ -675,9 +714,9 @@
     html('forecast-reference',
       row('Nelson CS · measured', `${temperature(temperatureReading(reading)?.temperature_c)} · ${sourceStatus(nelson)}${reading ? ` · Valid ${time(reading.valid_at)}` : ''}`)
       + row('Lodge · IFS forecast', `${temperature(temp.value)} · ${sourceStatus(ifs)}${temp.at ? ` · Valid ${time(temp.at)}` : ''}`));
-    renderPowder(reported?.['24h'], report?.status, plan);
+    renderPowder(summit, plan);
     html('resort-report', `<p class="smallnote">${report ? credit(report) + ' · ' : ''}Summit snow plot · 1,950 m
-      · ${sourceStatus(report)}${report?.data ? ' · Updated ' + time(report.data.report_updated_at) : ''}</p>
+      · ${summit.label} · ${summit.meta}</p>
       <div class="details">${[
         ['overnight', 'Overnight'], ['24h', 'Last 24 h'], ['48h', 'Last 48 h'], ['3d', 'Last 3 days'],
         ['7d', 'Last 7 days'], ['season', 'Season snowfall'], ['base_depth', 'Snowpack depth'],
@@ -725,7 +764,7 @@
       const data = source?.data;
       const coverage = data?.points?.lodge.coverage.temperature_2m ?? data?.coverage?.crossings;
       let valid = data?.valid_at ? time(data.valid_at) : '—';
-      if (data?.report_updated_at) valid = `Report updated ${time(data.report_updated_at)}`;
+      if (key === 'whitewater') valid = `${summit.label} · ${summit.meta}`;
       if (data?.stations) valid = ['lodge', 'summit'].map(site => {
         const reading = data.stations[site];
         return reading ? `${reading.station} ${time(reading.valid_at)} · ${sourceStatus(reading)}` : '';
@@ -737,12 +776,12 @@
       }
       const outcome = outcomes[refresh?.outcomes?.[key]];
       const provider = {blocked: 'Provider blocked', cooldown: 'Provider cooldown'}[source?.provider_state];
-      return `<li><strong>${name}</strong><small>${sourceStatus(source)}${provider ? ` · ${provider}` : ''}</small>
+      return `<li><strong>${name}</strong><small>${key === 'whitewater' ? summit.status : sourceStatus(source)}${provider ? ` · ${provider}` : ''}</small>
         <small>Last checked ${time(source?.checked_at)}</small>
         <small>Last successful check ${time(source?.last_success_at)}</small>
         ${source?.snapshot_retrieved_at ? `<small>Stored snapshot retrieved ${time(source.snapshot_retrieved_at)}</small>` : ''}
         ${data?.model_issued_at ? `<small>Model issued ${time(data.model_issued_at)}</small>` : ''}
-        <small>${data?.report_updated_at ? valid : `Valid ${valid}`}</small>
+        <small>${key === 'whitewater' ? valid : `Valid ${valid}`}</small>
         ${source?.next_attempt_at ? `<small>Next scheduled check ${time(source.next_attempt_at)}</small>` : ''}
         ${source?.last_error ? `<small>Last error · ${escape(source.last_error)}</small>` : ''}
         ${outcome ? `<small>Manual refresh · ${outcome}</small>` : ''}
@@ -752,6 +791,7 @@
   }
 
   const refreshButton = $('refresh-button');
+  let summit = summitReport();
   let weather, refresh, posting = false, timer, requestError = '', pollGeneration = 0;
 
   const busy = () => ['queued', 'running'].includes(refresh?.state);
@@ -954,8 +994,9 @@
     text('weather-budget', budget
       ? ` · Early weather checks ${budget.remaining}/${budget.limit} left` : '');
     const products = Object.entries(sourceNames).filter(([key]) => key !== 'drivebc_whitewater' && key !== 'southridge');
-    const statuses = products.map(([key, name]) => [name, sourceStatus(weather?.sources?.[key])]);
-    const statusCounts = ['Fresh', 'Stale', 'Unavailable', 'Collection disabled'].flatMap(state => {
+    const statuses = products.map(([key, name]) =>
+      [name, key === 'whitewater' ? summit.status : sourceStatus(weather?.sources?.[key])]);
+    const statusCounts = ['Fresh', 'Previous report', 'Stale', 'Unavailable', 'Collection disabled'].flatMap(state => {
       const count = statuses.filter(([, status]) => state === status).length;
       return count ? [`${count} ${state === 'Collection disabled' ? 'disabled' : lower(state)}`] : [];
     });
@@ -986,6 +1027,7 @@
   let lastServerTime = -Infinity, acceptedAt, resumeTimer;
   function publish(snapshot, status) {
     weather = snapshot;
+    summit = summitReport(weather?.sources?.whitewater, Date.parse(weather?.as_of) / 1000);
     refresh = status;
     if (busy()) requestError = '';
     renderWeather(weather);

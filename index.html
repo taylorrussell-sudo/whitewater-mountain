@@ -715,7 +715,7 @@ footer {font-size:12px}
       <div class="cardhead"><h2><span class="simulation-only">Snow report</span><span class="live-only">Snow received</span></h2><span class="tag">Whitewater · Summit snow plot · 1,950 m</span></div>
       <dl id="reported-snow" class="snow-values"></dl>
       <strong class="live-only" id="report-tier"></strong>
-      <button class="live-only card-action" data-open-detail="snow-detail" aria-describedby="reported-snow report-meta" aria-label="Open Summit snow report"></button>
+      <button class="live-only card-action" data-open-detail="snow-detail" aria-describedby="report-tier reported-snow report-meta" aria-label="Open Summit snow report"></button>
       <p class="snow-status" id="report-meta"></p>
     </article>
     <article class="card snow-card snow-forecast">
@@ -1118,8 +1118,10 @@ function ring(n, pred = false, label = 'LAST 24 HOURS', source = 'simulated', st
 }
 function powderMetric(value, label, predicted = false, status) {
   const available = Number.isFinite(value);
-  const tier = available ? level(value) : 0;
-  const headline = available ? levels[tier] : status === 'stale' ? 'Data stale' : 'No usable data';
+  const previous = status === 'previous';
+  const tier = available && !previous ? level(value) : 0;
+  const headline = available ? (previous ? '24 h total' : levels[tier])
+    : status === 'stale' ? 'Data stale' : 'No usable data';
   return `<div class="powder${predicted ? ' pred' : ''}" data-level="${tier}">
     <span>${label}</span><strong>${available ? `${liveCameraMode ? value : Number(value.toFixed(1))} <small>cm</small>` : 'Unavailable'}</strong>
     <span>${headline}</span></div>`;

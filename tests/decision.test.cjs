@@ -6,9 +6,9 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 const source = readFileSync(join(__dirname, '../mountain_service/dashboard.js'), 'utf8');
 const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
-const {snowPlan, verdict, airState} = vm.runInNewContext(
+const {snowPlan, verdict, airState, summitReport} = vm.runInNewContext(
   slice('  const date =', '  function renderOpportunity') +
-  slice('  function airState', '  function gfsDescription') + '({snowPlan, verdict, airState})',
+  slice('  function airState', '  function gfsDescription') + '({snowPlan, verdict, airState, summitReport})',
   {levels: ['Normal', 'Fresh snow', 'Powder watch', 'Powder day', 'Major powder day', 'Exceptional snowfall']});
 const h = 3600;
 const at = clock => Date.parse('2027-01-16T'+clock+':00-07:00') / 1000;
@@ -128,4 +128,78 @@ test('cold, warm, gaps, layers, unavailable and unsampled observations',()=>{
   assert.match(airState([],{intervals:[]}),/Insufficient/);
   assert.match(airState([{lower_m:1500,upper_m:1700}]),/Layer/);
   assert.match(airState([{},{}]),/Multiple/);
+});
+
+function observed(view, stamp, total, status = 'fresh') {
+  return summitReport({status, data: {report_updated_at: stamp, values: {'24h': total}}},
+    Date.parse(view) / 1000);
+}
+
+test('report calendar follows Nelson midnight even when UTC has advanced', () => {
+  const stamp = '2027-01-15T12:49:00Z'; // 05:49 local
+  for (const [view, state] of [
+    ['2027-01-16T05:55:00Z', 'current'],
+    ['2027-01-16T06:59:59Z', 'current'],
+    ['2027-01-16T07:00:00Z', 'previous'],
+    ['2027-01-16T12:42:00Z', 'previous'],
+  ]) {
+    const report = observed(view, stamp, 22);
+    assert.equal(report.state, state);
+    assert.equal(report.values['24h'], 22);
+  }
+  const current = observed('2027-01-16T12:57:00Z', '2027-01-16T12:50:00Z', 0);
+  assert.equal(current.state, 'current');
+  assert.equal(current.values['24h'], 0);
+  assert.match(current.meta, /7 min ago/);
+});
+
+test('month and year boundaries use local year, month and day, including historical Vancouver offsets', () => {
+  for (const [day, next, offset] of [
+    ['2027-01-31', '2027-02-01', '-07:00'],
+    ['2026-12-31', '2027-01-01', '-07:00'],
+    ['2025-12-31', '2026-01-01', '-08:00'],
+    ['2024-02-29', '2024-03-01', '-08:00'],
+  ]) {
+    const stamp = day+'T05:49:00'+offset;
+    assert.equal(observed(day+'T23:59:59'+offset, stamp, 15).state, 'current');
+    assert.equal(observed(next+'T00:00:00'+offset, stamp, 15).state, 'previous');
+  }
+});
+
+test('service eligibility is distinct from the date and amount of an earlier report', () => {
+  const stamp = '2027-01-15T12:49:00Z';
+  for (const snow of [0, 15, 22, 25, 40, null]) {
+    const previous = observed('2027-01-16T18:49:00Z', stamp, snow);
+    assert.equal(previous.state, 'previous');
+    assert.equal(previous.label, 'Previous report · Fri Jan 15');
+    assert.match(previous.meta, /05:49 · 30 h ago/);
+    assert.equal(previous.values['24h'], snow);
+    const expired = observed('2027-01-16T18:49:01Z', stamp, snow, 'stale');
+    assert.equal(expired.state, 'stale');
+    assert.equal(expired.values, undefined);
+  }
+});
+
+test('missing, ambiguous, invalid and future times cannot qualify as a report', () => {
+  const view = '2027-01-16T12:00:00Z';
+  assert.equal(summitReport(undefined, Date.parse(view)/1000).state, 'unavailable');
+  for (const stamp of [undefined, '', 0, '2027-01-16', '2027-01-16T10:00:00', '2027-02-29T00:00:00Z',
+                        '2027-01-16T24:00:00Z', '2027-14-01T08:30:00Z', 'bad']) {
+    const report = observed(view, stamp, 25);
+    assert.equal(report.state, 'invalid');
+    assert.equal(report.values, undefined);
+  }
+  assert.equal(observed(view, view, 0).state, 'current');
+  assert.equal(observed(view, '2027-01-16T12:00:01Z', 15).state, 'future');
+});
+
+test('opening detail with neither model complete cannot say both expect snow', () => {
+  const p = snowPlan(A);
+  const w = p.days[0];
+  assert.equal(w.hours, 24);
+  assert.equal(w.category, 'missing');
+  assert.equal(verdict(p,w).reason, 'No complete guidance');
+  assert.equal(verdict(p,w).supported, false);
+  const dry = amounts([], []);
+  assert.equal(verdict(dry,dry.days[0]).reason, 'Both models dry');
 });

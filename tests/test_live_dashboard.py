@@ -410,6 +410,102 @@ class LiveDashboardTest(unittest.TestCase):
         expect(more).to_be_hidden()
         expect(page.locator("#bulletin-link")).to_have_attribute("href", "https://avalanche.ca/en/map")
 
+    def test_summit_report_rollover_and_republication_on_normal_poll(self):
+        self.start(resort=True)
+        page = self.page
+        base = page.request.get(self.origin + "/v1/weather").json()
+        page.clock.install()
+        checks = []
+
+        def report_at(checked, published, amount):
+            snapshot = self.snow_fixture(base, checked)
+            data = snapshot["sources"]["whitewater"]["data"]
+            data["report_updated_at"] = published
+            data["values"].update({"24h": amount, "overnight": min(amount, 8)})
+            return snapshot
+
+        day_one = "2027-01-15T05:49:00-07:00"
+        evening = "2027-01-15T22:55:00-07:00"
+        weather = report_at(evening, day_one, 27)
+
+        def serve(route):
+            checks.append(route.request.method)
+            route.fulfill(json=weather)
+
+        page.route("**/v1/weather", serve)
+        page.reload()
+        title = page.locator("#report-tier")
+        meta = page.locator("#report-meta")
+        received = page.locator("#reported-snow dd").nth(1)
+        metric = page.locator("#powdercards .powder").first
+        expect(title).to_have_text("Reported · Major powder day")
+        expect(meta).to_contain_text("17 h ago")
+        expect(metric).to_have_attribute("data-level", "4")
+        expect(received).to_have_text("27 cm")
+
+        def poll():
+            with page.expect_response("**/v1/weather"):
+                page.clock.fast_forward(15100)
+
+        for checked in ("2027-01-16T00:00:00-07:00", "2027-01-16T05:40:00-07:00",
+                        "2027-01-16T05:52:00-07:00"):
+            weather = report_at(checked, day_one, 27)
+            poll()
+            expect(title).to_have_text("Previous report · Fri Jan 15")
+            expect(meta).to_contain_text("Updated 05:49")
+            expect(meta).to_contain_text("Awaiting today’s report")
+            expect(received).to_have_text("27 cm")
+            expect(metric).to_have_attribute("data-level", "0")
+            expect(metric).to_contain_text("Previous report")
+            expect(metric).not_to_contain_text("powder", ignore_case=True)
+            expect(page.locator("#resort-report")).to_contain_text("Previous report")
+            expect(page.locator("#live-sources")).to_contain_text("Previous report")
+            expect(page.locator("#opportunity-headline")).to_have_text("Powder day")
+        expect(meta).to_contain_text("24 h ago")
+        expect(page.get_by_role("button", name="Open Summit snow report")).to_have_accessible_description(
+            re.compile("Previous report.*27 cm.*Awaiting today"))
+        opportunity = page.locator("#opportunity").inner_text()
+        weather = report_at("2027-01-16T05:57:00-07:00", "2027-01-16T05:50:00-07:00", 0)
+        poll()
+        expect(title).to_have_text("Reported · Normal conditions")
+        expect(meta).to_contain_text("7 min ago")
+        expect(received).to_have_text("0 cm")
+        expect(metric).not_to_contain_text("Previous report")
+        expect(page.locator("#resort-report")).not_to_contain_text("Previous report")
+        self.assertEqual(page.locator("#opportunity").inner_text(), opportunity)
+        self.assertEqual(checks, ["GET"] * 5)
+
+    def test_summit_unusable_times_do_not_break_forecast_or_sources(self):
+        self.start(resort=True)
+        page = self.page
+        base = page.request.get(self.origin + "/v1/weather").json()
+        now = "2027-01-16T05:30:00-07:00"
+        weather = self.snow_fixture(base, now)
+        page.route("**/v1/weather", lambda r: r.fulfill(json=weather))
+        for stamp, status, label in [
+            ("2027-01-16T12:30:01Z", "unavailable", "Future report time"),
+            ("invalid", "fresh", "Invalid report time"),
+            ("2026-02-30T12:00:00Z", "fresh", "Invalid report time"),
+            (None, "fresh", "Invalid report time"),
+            ("2027-01-15T05:00:00Z", "stale", "Stale report"),
+            (None, "unavailable", "Report unavailable"),
+        ]:
+            with self.subTest(stamp=stamp, status=status):
+                source = weather["sources"]["whitewater"]
+                source["status"] = status
+                if label == "Report unavailable":
+                    source["data"] = None
+                else:
+                    source["data"]["report_updated_at"] = stamp
+                page.reload()
+                expect(page.locator("#report-tier")).to_have_text(label)
+                expect(page.locator("#reported-snow dd")).to_have_text(["Unavailable"]*3)
+                expect(page.locator("#powdercards .powder").first).to_have_attribute("data-level", "0")
+                expect(page.locator("#resort-report")).to_contain_text(label)
+                expect(page.locator("#live-sources")).to_contain_text(label)
+                expect(page.locator("#opportunity-headline")).to_have_text("Powder day")
+                expect(page.locator("#live-summary")).to_contain_text("ECMWF IFS HRES fresh")
+
     def test_snow_windows_match_bins_without_using_report_cutoff(self):
         self.start(resort=True)
         page = self.page
@@ -437,6 +533,9 @@ class LiveDashboardTest(unittest.TestCase):
     def snow_fixture(base, as_of):
         weather = deepcopy(base)
         weather["as_of"] = as_of
+        # Move the synthetic report along with historical test clocks.
+        weather["sources"]["whitewater"]["data"]["report_updated_at"] = store.iso(
+            int(datetime.fromisoformat(as_of).timestamp()) - 3600)
         anchor = int(datetime.fromisoformat(as_of).timestamp()) // 3600 * 3600
         for key, cm in (("ifs", 1), ("hrdps", 2)):
             point = weather["sources"][key]["data"]["points"]["lodge"]
