@@ -1,5 +1,7 @@
 # Proposed one-pass owner diagnostic · pending review and authorization
 
+**Follow-up** — use [the consolidated operator procedure](operator.md) for the proposed Pi assessment. This page preserves the original compact and detailed research commands and their safety contract.
+
 Use only after independent code review, an approved full research SHA and permission for one existing private recovery copy. No request here to log into a Pi, trigger backup, fetch data, restore a runtime or start the application. Prefer an isolated offline non-service account on a private analysis machine. There is no raw export or upload mode.
 
 ### Input gate

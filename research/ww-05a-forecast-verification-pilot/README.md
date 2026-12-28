@@ -1,5 +1,17 @@
 # WW-05A · What can Whitewater’s forecast history tell us?
 
+## Follow-up · one owner run on the existing Pi
+
+**Yes, without a permanent component.** Reuse one authorized, verified detached pair. If none survived the normal cleanup, separately approve selective recovery of just the two artifacts from an existing accepted System snapshot. The supported live snapshot path needs a separate provenance and writer-impact decision. Never start another backup for this study.
+
+**Start with [input selection](acquisition.md), then [the single proposed owner block](operator.md).** [Synthetic December 28 report](OWNER-EXAMPLE.md) · [follow-up handoff](follow-up.md). No Pi execution, private receipts or native tests here. One unprivileged analysis, no acquisition privileges and no receipt bypass. The example answers questions about coverage, forecast change and agreement only.
+
+The owner reported 198 sightings per model on December 28 at 08:29 Pacific, up three each from the prior evening. A changed fingerprint and HRDPS moving from 40/48 to 43/48 are consistent with refreshed guidance. Only same-hour comparisons and actual null locations can distinguish changes in weather from changes in coverage.
+
+**Smallest observation pilot after the run.** Use the printed first fixed 48 UTC hours and check for one *already authorized* qualified ECCC Climate Hourly Nelson CS edition covering those hours. The forecast-pair counts describe available inputs. [Station identity, flags, cutoffs and Calendar exchange](verification.md#nelson-temperature-first-pilot) still apply. No suitable observation edition has been demonstrated. Preserve nelson-study/1 and leave official Nelson forecasts with Calendar. Whitewater 15:30 clearing and the separate reported ~05:00 ruler change do not establish the reporting window. Summit 1950 m is 320 m above the Lodge target. [Matched board evidence](observations.md) remains unavailable.
+
+## Original WW-05A decision
+
 **Research decision · 28 December 2026** — Keep the installed v1 archive. Review one private, receipt-bound diagnostic on an existing detached recovery pair. Look for an overlapping Nelson CS observation edition next. Defer snow correction, model ranking, weighting, expanded capture and monthly commissioning.
 
 | Owner question | Evidence today | What would change the answer |
@@ -30,10 +42,12 @@ Run from this reviewed repository root as a non-root user with Python 3.10+, SQL
 ```bash
 d=research/ww-05a-forecast-verification-pilot
 python3 -ISB "$d/test_pilot.py"
+python3 -ISB "$d/test_owner.py"
+python3 -ISB "$d/test_owner.py" --example | diff -u "$d/OWNER-EXAMPLE.md" -
 python3 -ISB "$d/synthetic.py" | diff -u "$d/EXAMPLE.md" -
 ```
 
-The generated example intentionally shows one storm with IFS alone at earlier cutoffs, a large split later, and synthetic temperature errors on the same pairs. Its generator defines the weather and errors. Do not use these numbers as priors. Separate ranking, verification and collection approvals remain with the owner.
+The owner tests exercise the published Bash block against the **committed HEAD** in a disposable synthetic home using /usr/bin/python3 and /usr/bin/git. Use a normal non-root Linux login with full local history. The earlier generated example intentionally shows one storm with IFS alone at earlier cutoffs, a large split later, and synthetic temperature errors on the same pairs. Its generator defines the weather and errors. Do not use these numbers as priors. Separate ranking, verification and collection approvals remain with the owner.
 
 ### Evidence trail
 
