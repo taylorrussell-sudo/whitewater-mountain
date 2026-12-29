@@ -1,6 +1,6 @@
-# WW-05A.2 · update the research copy and run local preflight only
+# WW-05A.3 · update the research copy and run local preflight only
 
-**Proposed for independent review.** This supersedes the WW-05A.1 command. No recovery is authorized. The block has no recovery switch or input prompt for private values. [Binding decisions and diagnostic key](credential-compatibility.md) · [Protected evidence](option-b-review.md) · [Earlier configuration finding](compatibility.md).
+**Proposed for independent review.** This supersedes the WW-05A.2 command. No recovery is authorized. The block has no recovery switch or input prompt for private values. [Binding decisions and diagnostic key](credential-compatibility.md) · [Protected evidence](option-b-review.md) · [Earlier configuration finding](compatibility.md).
 
 ## Decision before a run
 
@@ -16,8 +16,8 @@ Approve the two public hashes, implementation and existing research repository u
   umask 077
   ww_stop() { printf 'WW05A %s\n' "$1" >&2; exit 9; }
   repo="$HOME/ww05a-research.git"
-  rev=3442162675a0743f6d22d949ddee74a6629ef8e2
-  pin=c052455a661f1fcf63123ba18a4aff45a0a0f304638df9505f3f9914264b4b1f
+  rev=65afc485190e6b1a4855b1e94a657e945b2a11b3
+  pin=22d5a37e2397bd7dda8e9bf0b04d0dad8483255823659f20e03b9c2cb2e9a262
   [[ $EUID -ne 0 && -O "$repo" && -d "$repo" && "$(/usr/bin/realpath -e "$repo" 2>/dev/null)" == "$repo" ]] || ww_stop research_directory
   perms=$(/usr/bin/stat -c %a "$repo" 2>/dev/null) || ww_stop research_permissions
   (( (8#$perms & 0022) == 0 )) || ww_stop research_permissions
@@ -45,7 +45,7 @@ Approve the two public hashes, implementation and existing research repository u
     /usr/bin/python3 -ISB -c '
 import hashlib, sys
 raw = sys.stdin.buffer.read(65537)
-if hashlib.sha256(raw).hexdigest() != "f512a1ff06e4ba200a8377ecd3057d33c98a4c693e5ab6acb43ba16a7d008e19":
+if hashlib.sha256(raw).hexdigest() != "f4879c7c3b76d3eb7fb181c7f7d394cd3fb2de899f97699df12bea695404aa77":
     sys.exit("WW05A public packer pin refused")
 exec(compile(raw, "<public packer>", "exec"))
 ' "$rev") || ww_stop public_objects
@@ -60,7 +60,7 @@ exec(compile(raw, "<public packer>", "exec"))
 import hashlib, json, os, sys
 os.chdir("/")
 raw = sys.stdin.buffer.read(1048577)
-if hashlib.sha256(raw).hexdigest() != "c052455a661f1fcf63123ba18a4aff45a0a0f304638df9505f3f9914264b4b1f":
+if hashlib.sha256(raw).hexdigest() != "22d5a37e2397bd7dda8e9bf0b04d0dad8483255823659f20e03b9c2cb2e9a262":
     sys.exit("WW05A source pin refused")
 pack = json.loads(raw)
 ns = {"__name__": "ww05a"}

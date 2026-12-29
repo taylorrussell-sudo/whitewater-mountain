@@ -56,7 +56,7 @@ class Block(unittest.TestCase):
     def test_update_bare_repo_from_local_only(self):
         at = ("-C", str(self.repo))
         self.git("init", "--bare", "--quiet", str(self.repo))
-        old = "d907a6023dc8fb6c4ffa121d584e53a9f21defd8"
+        old = "332d2125c004e20f441b6195d32a35eb026cba25"
         self.git(*at, "fetch", "-q", "--no-write-fetch-head", str(SOURCE), old+":refs/heads/keep")
         source = '"$url" refs/heads/codex/ww-05a-forecast-verification-pilot'
         self.assertEqual(self.command.count(source), 1)
