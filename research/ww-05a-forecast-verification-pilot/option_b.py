@@ -26,6 +26,7 @@ ARCHIVE = Path("/var/lib/whitewater-forecast-archive")  # snapshot namespace ONL
 SYSTEM_LOCK = Path("/run/lock/russell-pi-backup.lock")
 WRAPPER = Path("/usr/local/sbin/mountain-upgrade")
 UNITS = Path("/etc/systemd/system")
+JOB = "russell-pi-backup.service"
 CONFIG = {"writer": (UNITS/"whitewater-forecast-archive.service", 0o644, "writer_sha256"),
           "opt_in": (UNITS/"whitewater-mountain.service.d/60-forecast-archive.conf", 0o644, "dropin_sha256"),
           "system_job": (Path("/usr/local/sbin/russell-pi-backup"), 0o700, "patched_sha256")}
@@ -99,6 +100,14 @@ def tree(path):
     return digest(json.dumps(entries, sort_keys=True).encode())
 
 
+def configuration(files):
+    runtime = APP/"archive-releases"/PIN
+    record = dict(runtime=dict(commit=PIN, version="0.5.1", path=str(runtime),
+                               application_id=0x574D4641, schema_version=1, handoff_contract=1),
+                  files=files, writer_at_boot=True)
+    return dict(record, path="/"+TAG+"/mountain-archive", record_sha256=digest(native(dict(record, format=1))))
+
+
 def installation(journal, final):
     release = APP/"releases"/("v0.6.0-" + BASE[:12])
     runtime = APP/"archive-releases"/PIN
@@ -114,17 +123,15 @@ def installation(journal, final):
     files = {}
     for key, (p, mode, label) in CONFIG.items():
         content = protected(p, mode)
-        need(digest(content) == journal[label], "installation_files")
+        if key != "system_job":
+            need(digest(content) == journal[label], "installation_files")
         files[key] = dict(installed_path=str(p), file=dict(sha256=digest(content), mode=mode, uid=0, gid=0))
         if key == "system_job":
             script = content.decode()
     wrapper = protected(WRAPPER)
     need(digest(wrapper) == journal["wrapper_sha256"], "wrapper_pin")
-    record = dict(runtime=dict(commit=PIN, version="0.5.1", path=str(runtime),
-                               application_id=0x574D4641, schema_version=1, handoff_contract=1),
-                  files=files, writer_at_boot=True)
-    config = dict(record, path="/"+TAG+"/mountain-archive", record_sha256=digest(native(dict(record, format=1))))
-    return config, proof["repository_id"], wrapper.decode(), script
+    # The System job is independently bound in local() before any script-derived path is used.
+    return configuration(files), proof["repository_id"], wrapper.decode(), script
 
 
 def instant(t):
@@ -148,9 +155,15 @@ def select(status, journal, config, ids):
          and FULL.fullmatch(m["sha256"]) and m["application_id"] == 0x574D4641
          and m["schema_version"] == 1 and type(m["schema_version"]) is int
          and type(m["application_id"]) is int, "archive_identity")
-    for r in (active, receipt):
-        need(native(r["configuration"]) == native(config)
-             and (r["archive_uid"], r["archive_gid"]) == ids, "configuration")
+    # Only the installed job's byte digest and the derived record digest may differ.
+    original = journal.get("patched_sha256")
+    need(isinstance(original, str) and FULL.fullmatch(original), "historical_fingerprint")
+    historical = parse(native(config["files"]))
+    historical["system_job"]["file"]["sha256"] = original
+    need(native(active["configuration"]) == native(configuration(historical))
+         and (active["archive_uid"], active["archive_gid"]) == ids, "historical_fingerprint")
+    need(native(receipt["configuration"]) == native(config)
+         and (receipt["archive_uid"], receipt["archive_gid"]) == ids, "current_configuration")
     at, checked = instant(m["captured_at"]), instant(status["checked_at"])
     need(instant(first["captured_at"]) <= at <= checked <= datetime.now(timezone.utc)
          and at.utcoffset().total_seconds() == 0 and 2026 <= at.year <= 2035, "clock")
@@ -207,18 +220,98 @@ def credentials(wrapper, script):
         else:
             need(data, "empty_credential")
             values[name] = data
+    match = re.findall(r'(?m)^STAGE="\$\(mktemp -d (/[^\s"]+)/russell-backup-stage\.XXXXXXXX\)"$', script)
+    if len(match) != 1 or ".." in Path(match[0]).parts:
+        issues.append("stage")
     need(not issues, "local_binding_" + "_".join(issues))
     need(re.fullmatch(rb"rclone:[^\s]+", values["repository"].strip())
          and b"RCLONE_ENCRYPT_V" not in values["rclone.conf"], "local_binding_backend")
-    match = re.findall(r'(?m)^STAGE="\$\(mktemp -d (/[^\s"]+)/russell-backup-stage\.XXXXXXXX\)"$', script)
-    need(len(match) == 1 and ".." not in Path(match[0]).parts, "local_binding_stage")
     return values, match[0]
+
+
+def guard():
+    # WD-00 qualification.enroll writes this exact drop-in. No root argument or discovery scan.
+    path = UNITS/(JOB+".d")/"wd00.conf"
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return None
+    raw = protected(path, 0o644)
+    match = re.fullmatch(rb"\[Service\]\nExecStart=\nExecStart=(/[a-zA-Z0-9_./+-]+)/program/wd00\.py"
+                         rb" --root \1 --socket (/[a-zA-Z0-9_./+-]+) guard backup\n", raw)
+    need(match, "unsupported_guard")
+    root = Path(match[1].decode())
+    need(str(root) == match[1].decode() and root != Path("/") and ".." not in root.parts
+         and ARCHIVE not in (root, *root.parents), "unsupported_guard")
+    node(root, 0o700, True)
+    need(protected(root/"backup.conf", 0o600) == raw, "guard_mismatch")
+    return root, raw.decode().split("ExecStart=")[-1].strip()
+
+
+def deployment(binding, job_hash, timer, status):
+    """Require an independent, already recovered WD-00 deployment for the current job."""
+    root, _ = binding
+
+    def record(name):
+        raw = protected(root/name, 0o600, limit=2*MIB)
+        data = parse(raw)
+        # WD-00 artifacts.atomic_json uses Python's default separators, unlike Mountain.
+        need(raw == (json.dumps(data, sort_keys=True, allow_nan=False)+"\n").encode(), "deployment_encoding")
+        return data, digest(raw)
+
+    site, fingerprint = record("site.json")
+    proof, _ = record("system-proof.json")
+    program, _ = record("program/revision.json")
+    need(proof["site"] == fingerprint and FULL.fullmatch(proof["snapshot"])
+         and FULL.fullmatch(proof["system"]) and proof["revision"] == program["revision"]
+         and re.fullmatch("[0-9a-f]{40}", proof["revision"]), "stale_deployment_proof")
+    job = str(CONFIG["system_job"][0])
+    inputs = site["recovery_inputs"]
+    need(site["backup_unit"] == JOB and site["backup_timer"] == timer
+         and site["dropin"] == str(UNITS/(JOB+".d")/"wd00.conf")
+         and site["shared_lock"] == str(SYSTEM_LOCK)
+         and isinstance(inputs, list) and inputs.count(job) == 1 and len(set(inputs)) == len(inputs)
+         and isinstance(site["backup_argv"], list) and site["backup_argv"].count(job) == 1
+         and site["backup_inputs"].get(job) == job_hash, "current_script_binding")
+    directory = root/"program"
+    node(directory, 0o700, True)
+    modules = program["files"]
+    need("wd00.py" in modules and len(modules) <= 128
+         and {p.name for p in directory.iterdir()} == set(modules) | {"revision.json"}, "guard_program")
+    for name, expected in modules.items():
+        need(re.fullmatch(r"[a-z][a-z0-9_]*\.py", name)
+             and digest(protected(directory/name, 0o700 if name == "wd00.py" else 0o600)) == expected,
+             "guard_program")
+    latest, _ = record("backup-receipt.json")
+    state = [None, None]
+    try:
+        (root/"transaction.json").lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        txn, _ = record("transaction.json")
+        need(txn["phase"] in ("accepted", "rolled_back"), "deferred_transaction")
+        state = [txn["plan"]["run"], txn["phase"]]
+        need(native(txn["plan"]["deployment"]) == native(site) and txn["backup"] == latest,
+             "deployment_transaction")
+    need(proof["transaction"] == state, "stale_deployment_proof")
+    # Proof qualifies the deployment. Its snapshot may predate later guarded backups.
+    r = status["last_verified"]
+    need(FULL.fullmatch(latest["system"]) and
+         (proof["snapshot"] != r["snapshot_id"] or proof["system"] == latest["system"])
+         and 0 < latest["started"] <= instant(r["manifest"]["captured_at"]).timestamp()
+         <= instant(status["checked_at"]).timestamp() <= latest["ended"] <= time.time(),
+         "stale_guarded_receipt")
 
 
 @contextmanager
 def locked():
     with ExitStack() as scope:
-        for p in (APP/".upgrade.lock", SYSTEM_LOCK):
+        binding = guard()
+        locks = [APP/".upgrade.lock"]
+        if binding:
+            locks.append(binding[0]/"lock")
+        for p in (*locks, SYSTEM_LOCK):
             for parent in reversed(p.parents):
                 if parent == Path("/run/lock") and parent.lstat().st_mode & stat.S_ISVTX:
                     node(parent, stat.S_IMODE(parent.lstat().st_mode), directory=True)
@@ -233,10 +326,11 @@ def locked():
                 raise Stop("deferred_busy") from None
             need(os.path.samestat(st, os.fstat(fd)) and os.path.samestat(st, node(p, 0o600)), "lock")
         need(not os.path.lexists(APP/".pending-upgrade.json"), "deferred_upgrade")
-        yield fd
+        need(guard() == binding, "guard_mismatch")
+        yield fd, binding
 
 
-def schedule():
+def schedule(binding=None):
     def read(*args):
         return subprocess.check_output(args, env=ENV, stdin=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, timeout=4).decode().strip()
@@ -245,11 +339,17 @@ def schedule():
         data = read("/usr/bin/systemctl", "show", "--no-pager", "-p", keys, unit)
         return dict(s.split("=", 1) for s in data.splitlines())
 
-    state = props("russell-pi-backup.service", "ActiveState,Result,Job,TriggeredBy")
+    state = props(JOB, "ActiveState,Result,Job,TriggeredBy,ExecStart,NeedDaemonReload")
     timers = state["TriggeredBy"].split()
     need(state["ActiveState"] == "inactive" and state["Result"] == "success" and not state.get("Job")
          and len(timers) == 1 and re.fullmatch(r"[A-Za-z0-9-]+\.timer", timers[0]), "deferred_service")
     timer = timers[0]
+    raw = state.get("ExecStart", "")
+    commands = re.findall(r"argv\[\]=(.*?) ;", raw)
+    expected = binding[1] if binding else str(CONFIG["system_job"][0])
+    need(commands == [expected] and re.findall(r"\bpath=(.*?) ;", raw) == [expected.split()[0]]
+         and "ignore_errors=no" in raw and state.get("NeedDaemonReload") == "no",
+         "unsupported_guard")
     state = props(timer, "ActiveState,UnitFileState,SubState")
     need(state == dict(ActiveState="active", UnitFileState="enabled", SubState="waiting"), "deferred_timer")
     unit = timer.replace("-", "_2d").replace(".", "_2e")
@@ -263,9 +363,10 @@ def schedule():
         if at not in (0, 2**64-1):
             delays.append(at/1e6-clock())
     need(delays and min(delays) > 300, "deferred_timer")
+    return timer
 
 
-def local():
+def local(binding=None):
     node(STATE, 0o700, directory=True)
     journal = parse(protected(STATE/"adapter.json", 0o600))
     final = parse(protected(APP/".last-finalized.json", 0o600))
@@ -274,19 +375,47 @@ def local():
     ids = (account.pw_uid, grp.getgrnam("whitewater-mountain").gr_gid)
     need(all(v not in (0, 65534) for v in ids) and account.pw_gid == ids[1], "identity")
     status = parse(protected(STATE/"backup-status.json", 0o600))
-    proof = select(status, journal, config, ids)
-    files, stage = credentials(wrapper, script)
-    need(shutil.disk_usage("/var/lib").free >= 400*MIB and shutil.disk_usage("/run").free >= 16*MIB, "space")
-    platform()
+    need(status["status"] == "verified", "deferred_backup_state")
+    need(status.get("last_verified"), "missing_receipt")
+    timer = platform(binding)
+    job_hash = config["files"]["system_job"]["file"]["sha256"]
+    changed = job_hash != journal.get("patched_sha256")
+    issues = []
+    try:
+        proof = select(status, journal, config, ids)
+    except Stop as error:
+        issues.append(error.args[0])
+    try:
+        if binding:
+            deployment(binding, job_hash, timer, status)
+        else:
+            need(not changed, "missing_deployment_evidence")
+            need("historical_fingerprint" not in issues, "current_script_binding")
+    except FileNotFoundError:
+        issues.append("missing_deployment_evidence")
+    except Stop as error:
+        if error.args[0].startswith("deferred"):
+            raise
+        issues.append(error.args[0])
+    else:
+        # No script-derived path access on an unbound job. Independent failures can coexist.
+        try:
+            files, stage = credentials(wrapper, script)
+        except Stop as error:
+            issues.append(error.args[0])
+    if shutil.disk_usage("/var/lib").free < 400*MIB or shutil.disk_usage("/run").free < 16*MIB:
+        issues.append("space")
+    need(not issues, " ".join(issues))
+    proof["binding"] = "wd00_evidenced_change" if changed else "activation_match"
     return proof, repository, files, stage
 
 
-def platform():
+def platform(binding):
     need(sys.version_info >= (3, 11), "python")
     for binary in (RESTIC, "/usr/bin/rclone", "/usr/bin/python3"):
         path = Path(binary).resolve(strict=True)
         need(path.parent == Path("/usr/bin") and node(path, limit=512*MIB).st_mode & 0o111, "binary")
-    schedule()
+    return schedule(binding)
 
 
 class Scratch:
@@ -488,12 +617,12 @@ def analyze(scratch, bundle, files, proof, detail):
 def transaction(mode, files):
     global END
     with ExitStack() as finish:
-        with locked() as lockfd:
+        with locked() as (lockfd, binding):
             END = time.monotonic()+180
-            proof, repository, secrets, stage = local()
+            proof, repository, secrets, stage = local(binding)
             need(time.monotonic() < END, "timeout")
             if mode == "preflight":
-                return "WW05A local gates passed. Repository and recovery untested.\n"
+                return f"WW05A local gates passed ({proof['binding']}). Repository and recovery untested.\n"
             scratch = Scratch(Path("/var/lib"))
             finish.callback(scratch.cleanup)
             keydir = Scratch(Path("/run"))
@@ -531,6 +660,8 @@ def main(mode, files):
         label = "timeout"
     except KeyboardInterrupt:
         label = "interrupted"
+    except FileNotFoundError:
+        label = "missing_local_evidence_or_tool"
     except (MemoryError, OSError):
         label = "local_input_or_io"
     except Exception:

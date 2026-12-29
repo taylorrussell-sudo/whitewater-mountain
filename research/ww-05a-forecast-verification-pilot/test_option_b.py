@@ -131,7 +131,9 @@ class Recovery(unittest.TestCase):
             if path in self.root.parents:
                 return path.lstat()
             return old(path, mode, directory, IDS if ids == (0, 0) else ids, limit)
+        units = Path(ctx.enter_context(tempfile.TemporaryDirectory(dir=self.root)))
         ctx.enter_context(patch.multiple(b, ROOT=IDS, APP=self.app, ARCHIVE=self.archive, SYSTEM_LOCK=self.lock,
+                                         UNITS=units,
                                          STATE=self.private, ANALYST=IDS, CONFIG=self.config_files,
                                          WRAPPER=self.wrapper, node=test_node, RESTIC=RESTIC))
         self.journal = deepcopy(self.j)
@@ -161,14 +163,227 @@ class Recovery(unittest.TestCase):
         account = SimpleNamespace(pw_uid=IDS[0], pw_gid=IDS[1], gr_gid=IDS[1])
         self.ctx.enter_context(patch.object(b.pwd, "getpwnam", return_value=account))
         self.ctx.enter_context(patch.object(b.grp, "getgrnam", return_value=account))
-        self.ctx.enter_context(patch.object(b, "platform"))
+        self.ctx.enter_context(patch.object(b, "platform", return_value="russell-pi-backup.timer"))
         self.ctx.enter_context(patch.object(b.shutil, "disk_usage", return_value=SimpleNamespace(free=500*b.MIB)))
+
+    def evolve(self, *, music=False, journal=True, unsupported=False):
+        # Regenerate the Mountain format-1 configuration exactly as the System stage would.
+        job = self.root/"system_job"
+        prior = job.read_bytes()
+        self.ctx.callback(job.write_bytes, prior)
+        candidate = prior + b'cp -a "$wd_root/system-export/." "$target/wd00/"\n'
+        if music:
+            candidate += b'restic backup --exclude-file "$patterns" music-assistant\n'
+        if unsupported:
+            candidate = b'RESTIC_PASSWORD_FILE="/unapproved"\n' + candidate.replace(b"STAGE=", b"OTHER=")
+        job.write_bytes(candidate)
+        self.current = self.receipt["configuration"]
+        self.current["files"]["system_job"]["file"]["sha256"] = b.digest(candidate)
+        record = {k: self.current[k] for k in ("runtime", "files", "writer_at_boot")}
+        self.current["record_sha256"] = b.digest(b.native(dict(record, format=1)))
+
+        # Fixed installed drop-in selects one private control root. Never run its script or guard.
+        root = self.control = b.UNITS/"control"
+        directory = root/"program"
+        directory.mkdir(parents=True)
+        self.dropin = b.UNITS/(b.JOB+".d")/"wd00.conf"
+        self.dropin.parent.mkdir()
+        self.command = f"{directory}/wd00.py --root {root} --socket /unused.sock guard backup"
+        raw = f"[Service]\nExecStart=\nExecStart={self.command}\n".encode()
+        self.dropin.write_bytes(raw)
+        self.dropin.chmod(0o644)
+        (root/"backup.conf").write_bytes(raw)
+        (root/"lock").touch()
+        module = directory/"wd00.py"
+        module.write_bytes(b"raise AssertionError\n")
+        module.chmod(0o700)
+        self.program = dict(revision="a"*40, files={"wd00.py": b.digest(module.read_bytes())})
+        self.wd_write("program/revision.json", self.program)
+        inputs = {str(job): b.digest(candidate)}
+        if music:
+            for name in ("cache_excludes.py", "policy.json"):
+                p = b.UNITS/name
+                p.write_bytes(b"dummy")
+                inputs[str(p)] = b.digest(p.read_bytes())
+        self.site = dict(backup_unit=b.JOB, backup_timer="russell-pi-backup.timer",
+                         dropin=str(self.dropin), shared_lock=str(self.lock), backup_argv=[str(job)],
+                         backup_inputs=inputs, recovery_inputs=list(inputs))
+        self.latest = dict(started=MORNING-10, ended=b.instant(self.checked).timestamp(), system="c"*64)
+        self.wd_write("backup-receipt.json", self.latest)
+        self.txn = dict(phase="accepted", plan=dict(run="fixture", deployment=self.site), backup=self.latest)
+        if journal:
+            self.wd_write("transaction.json", self.txn)
+        self.system = dict(snapshot="e"*64, system="d"*64, revision=self.program["revision"],
+                           transaction=["fixture", "accepted"] if journal else [None, None])
+        self.publish_site()
+
+    def wd_write(self, name, doc):
+        raw = (json.dumps(doc, sort_keys=True)+"\n").encode()
+        (self.control/name).write_bytes(raw)
+        return b.digest(raw)
+
+    def publish_site(self):
+        self.system["site"] = self.wd_write("site.json", self.site)
+        self.wd_write("system-proof.json", self.system)
+
+    def preflight(self):
+        before = archive_digest(self.root)
+        with patch.object(b, "Scratch", side_effect=AssertionError), \
+             patch.object(b, "restic_client", side_effect=AssertionError), \
+             patch.object(subprocess, "Popen", side_effect=AssertionError):
+            try:
+                return b.transaction("preflight", {})
+            finally:
+                self.assertEqual(before, archive_digest(self.root))
+
+    def test_wd00_enrollment_preflight(self):
+        self.evolve(journal=False)
+        self.host()
+        self.assertIn("wd00_evidenced_change", self.preflight())
+
+    def test_wd07_latest_under_prior_proof(self):
+        self.evolve(music=True)
+        self.assertNotEqual(self.journal["active_receipt"]["configuration"]["record_sha256"],
+                            self.current["record_sha256"])
+        self.assertNotEqual(self.system["snapshot"], self.receipt["snapshot_id"])
+        self.host()
+        self.assertIn("wd00_evidenced_change", self.preflight())
+
+    def test_no_trust_from_script_or_current_receipt_alone(self):
+        self.evolve(music=True)
+        self.host()
+        job = self.root/"system_job"
+        job.write_bytes(job.read_bytes()+b"# drift\n")
+        with patch.object(b, "credentials", side_effect=AssertionError):
+            self.assertRaisesRegex(b.Stop, "current_configuration current_script_binding", self.preflight)
+            self.dropin.unlink()
+            self.assertRaisesRegex(b.Stop, "missing_deployment_evidence", self.preflight)
+
+    def test_separate_receipt_checks(self):
+        self.evolve()
+        self.host()
+        active = self.journal["active_receipt"]
+        for obj, key, value, error in (
+                (self.journal, "patched_sha256", "1"*64, "historical_fingerprint"),
+                (active, "configuration", self.current, "historical_fingerprint"),
+                (active["configuration"], "record_sha256", "2"*64, "historical_fingerprint"),
+                (self.receipt, "configuration", active["configuration"], "current_configuration"),
+                (self.current, "record_sha256", "3"*64, "current_configuration"),
+                (active["manifest"], "archive_uuid", str(uuid.uuid4()), "archive_identity")):
+            with self.subTest(error=error), patch.dict(obj, {key: value}):
+                self.host()
+                self.assertRaisesRegex(b.Stop, error, self.preflight)
+
+    def test_deployment_cannot_relax_mountain_pins(self):
+        self.evolve()
+        self.host()
+        for p in (self.root/"writer", self.root/"opt_in", self.wrapper,
+                  self.app/"archive-releases"/b.PIN/"index.html", self.release/"index.html"):
+            prior = p.read_bytes()
+            try:
+                p.write_bytes(prior+b"x")
+                self.assertRaises(b.Stop, self.preflight)
+            finally:
+                p.write_bytes(prior)
+
+    def test_stale_or_missing_proof(self):
+        self.evolve()
+        self.host()
+        for key, value in (("site", "1"*64), ("transaction", [None, None]), ("revision", "2"*40)):
+            self.wd_write("system-proof.json", dict(self.system, **{key: value}))
+            self.assertRaisesRegex(b.Stop, "stale_deployment_proof", self.preflight)
+        (self.control/"system-proof.json").unlink()
+        self.assertRaisesRegex(b.Stop, "missing_deployment_evidence", self.preflight)
+
+    def test_ambiguous_or_wrong_script(self):
+        self.evolve()
+        self.host()
+        self.site["recovery_inputs"] *= 2
+        self.publish_site()
+        self.assertRaisesRegex(b.Stop, "current_script_binding", self.preflight)
+        self.site["recovery_inputs"].pop()
+        self.site["backup_inputs"][str(self.root/"system_job")] = "5"*64
+        self.publish_site()
+        self.assertRaisesRegex(b.Stop, "current_script_binding", self.preflight)
+
+    def test_guarded_job_fences(self):
+        self.evolve()
+        self.host()
+        with (self.control/"lock").open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertRaisesRegex(b.Stop, "deferred_busy", self.preflight)
+        for state in ("system_backup_failed", "in_progress"):
+            with patch.dict(self.status, status=state):
+                self.host()
+                self.assertRaisesRegex(b.Stop, "deferred_backup_state", self.preflight)
+        self.host()
+        self.wd_write("transaction.json", dict(self.txn, phase="prepared"))
+        self.assertRaisesRegex(b.Stop, "deferred_transaction", self.preflight)
+        self.latest["started"] = MORNING+1
+        self.wd_write("transaction.json", self.txn)
+        self.wd_write("backup-receipt.json", self.latest)
+        self.assertRaisesRegex(b.Stop, "stale_guarded_receipt", self.preflight)
+
+    def test_effective_guard_and_timer(self):
+        self.evolve()
+        self.host()
+        executable = self.command.split()[0]
+        active = (f"ActiveState=inactive\nTriggeredBy=russell-pi-backup.timer\nResult=success\n"
+                  f"NeedDaemonReload=no\nExecStart={{ path={executable} ; argv[]={self.command} ; ignore_errors=no ; }}")
+        for state in (active, active.replace("Reload=no", "Reload=yes"), active.replace("path=/", "path=/other/"),
+                      active.replace("guard backup", "guard other"), active.replace("ExecStart=", "ExecStart=x ; argv[]=y ; ")):
+            responses = [state.encode(), b"ActiveState=active\nUnitFileState=enabled\nSubState=waiting",
+                         f"t {int((b.time.time()+600)*1e6)}".encode(), b"t 0"]
+            with patch.object(b, "platform", b.schedule), patch.object(subprocess, "check_output",
+                                                                     side_effect=responses) as show:
+                if state == active:
+                    self.assertIn("passed", self.preflight())
+                else:
+                    self.assertRaisesRegex(b.Stop, "unsupported_guard", self.preflight)
+                for call in show.call_args_list:
+                    self.assertIn(call.args[0][0], ("/usr/bin/systemctl", "/usr/bin/busctl"))
+
+    def test_program_and_site_drift(self):
+        self.evolve()
+        self.host()
+        program = self.control/"program"/"wd00.py"
+        before = program.read_bytes()
+        program.write_bytes(before+b"x")
+        self.assertRaisesRegex(b.Stop, "guard_program", self.preflight)
+        program.write_bytes(before)
+        self.site["shared_lock"] = "/wrong"
+        self.wd_write("site.json", self.site)
+        self.assertRaisesRegex(b.Stop, "stale_deployment_proof", self.preflight)
+        self.publish_site()
+        self.assertRaisesRegex(b.Stop, "current_script_binding", self.preflight)
+
+    def test_transaction_must_match_site_and_latest(self):
+        self.evolve()
+        self.host()
+        for patch_value in (dict(backup={}), dict(plan=dict(run="fixture", deployment={}))):
+            self.wd_write("transaction.json", dict(self.txn, **patch_value))
+            self.assertRaisesRegex(b.Stop, "deployment_transaction", self.preflight)
+
+    def test_unsupported_bindings_and_staging(self):
+        self.evolve(unsupported=True)
+        self.host()
+        self.assertRaisesRegex(b.Stop, "local_binding_ambiguous_password_stage", self.preflight)
+        self.dropin.write_bytes(self.dropin.read_bytes()*2)
+        self.assertRaisesRegex(b.Stop, "unsupported_guard", self.preflight)
+
+    def test_multiple_independent_problems_are_sanitized(self):
+        self.evolve(unsupported=True)
+        self.current["record_sha256"] = "1"*64
+        self.host()
+        with patch.object(b.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+            self.assertRaisesRegex(b.Stop, "^current_configuration local_binding_ambiguous_password_stage space$",
+                                   self.preflight)
 
     def test_integrated_preflight(self):
         self.host()
         before = archive_digest(self.private)
         with patch.object(b, "restic_client") as client:
-            self.assertIn("passed", b.transaction("preflight", {}))
+            self.assertIn("activation_match", b.transaction("preflight", {}))
             client.assert_not_called()
         self.assertEqual(before, archive_digest(self.private))
         with patch.object(b.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
@@ -269,7 +484,9 @@ sys.exit(main("run", {}))
 
     def test_timer_deferral(self):
         for seconds in (30, 600):
-            responses = [b"ActiveState=inactive\nTriggeredBy=russell-pi-backup.timer\nResult=success\n",
+            job = self.root/"system_job"
+            responses = [f"ActiveState=inactive\nTriggeredBy=russell-pi-backup.timer\nResult=success\n"
+                         f"NeedDaemonReload=no\nExecStart={{ path={job} ; argv[]={job} ; ignore_errors=no ; }}\n".encode(),
                          b"ActiveState=active\nUnitFileState=enabled\nSubState=waiting\n",
                          f"t {int((b.time.time()+seconds)*1e6)}".encode(), b"t 0"]
             with patch.object(subprocess, "check_output", side_effect=responses):
@@ -329,6 +546,7 @@ sys.exit(main("run", {}))
                          (9, b"", b"WW05A identity_or_mode\n"))
 
     def test_preflight_and_network_failure(self):
+        self.proof["binding"] = "activation_match"
         with patch.object(b, "local", return_value=(self.proof, self.repository, self.secrets, self.stage)), \
              patch.object(b, "restic_client") as client, patch.object(b, "Scratch", wraps=b.Scratch) as make:
             self.assertIn("untested", b.transaction("preflight", {}))
@@ -383,6 +601,11 @@ import diagnose""")
         self.proof = self.select()
         self.assertNotEqual(self.old_sid, self.sid)
         self.encrypted(195, "2026-12-28T06:29Z")
+
+    @unittest.skipUnless(Path(RESTIC).is_file(), "needs local Restic")
+    def test_encrypted_wd07(self):
+        self.evolve(music=True)
+        self.encrypted(198, "2026-12-28T15:29Z")
 
     @unittest.skipUnless(Path(RESTIC).is_file(), "needs local Restic")
     def test_encrypted(self):
