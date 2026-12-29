@@ -1,3 +1,3 @@
 # Latest completion report
 
-[Whitewater Mountain v0.6.0 upgrade activation correction](2026-12-10_1002_v0-6-0-upgrade-activation.md)
+[Whitewater Mountain v0.7.0 application freeze](2026-12-28_1652_v0-7-0-renderer-freeze.md)

@@ -1,0 +1,55 @@
+{
+  "host_review": "26b28ce79e1b7cca13f111d70fb0087e71b11009",
+  "host_merge": "43c3968936ccac07d2bf2dd115a072e774f52126",
+  "access_tree": "cd697683c08ee53267ab598043a79cec13cf138a",
+  "host_sha256": {
+    "custom_components/russell_wall_whitewater/view.py": "33b7c39e0c490a0acbfa2a277266267c880d058b0ac175f223a7ed26e842af04",
+    "custom_components/russell_wall_whitewater/bridge.js": "375891be96d57e726c0c273e4c98c7dd27169915d42bed26b104c579687645e4",
+    "custom_components/russell_wall_whitewater/__init__.py": "87d1de45ee601ecc557e0422bf9f89387f2c4fe902bda37fb1e4a1ddaebd1326",
+    "frontend/russell-wall-whitewater.js": "38409a57ef6f832dbfcdccf63c3b4f877237a485ed96861ca42f38541a523d4a"
+  },
+  "adapter_file_sha256_including_lf": "135038dda9bc710e50fd20c5d90a1f72c48e77d6787cdaf1646e150a4d39203a",
+  "authenticated_js_sha256_before_tab_restore": "b487f975af02fd2e712151d16121bde46f2acfe9b8e420c52f48f343081e72be",
+  "fixture_templates": {
+    "0.6.0_off": {
+      "pre_session_sha256": "0bff58687a2537624d58e15acc67e7ba77a0861486759bce9ca03d63654356e6",
+      "script_sha256_base64": [
+        "N1iRvpbVfnJsDCc+TJjH3ScWmRXUK+0msQTFeWh2ReQ=",
+        "eEmKF/LIgqrpeG6scDPyED6Fl3dZVhtWrbrdiNiGZgI=",
+        "pWbExnuFS5gedqmYe7ChN/NHgBgfE4oHjXrHU7M89W4=",
+        "gIV2d5BLVQnrGNorUe/fCMdm4B5tIGordGoswlQoMB8=",
+        "w6Nf5hi9MDHbqGDkI++wNR6qnyMcCJuwXvk/NQzx3Co="
+      ]
+    },
+    "0.7.0_off": {
+      "pre_session_sha256": "57baf59a2a8f6cb77019f15b42d34db12412500b1adb11182b1ec6a3d0864252",
+      "script_sha256_base64": [
+        "N1iRvpbVfnJsDCc+TJjH3ScWmRXUK+0msQTFeWh2ReQ=",
+        "eEmKF/LIgqrpeG6scDPyED6Fl3dZVhtWrbrdiNiGZgI=",
+        "ewoMRqgIYmXDjVgUh32sAt/l9caENTrZwiy/0DqInDs=",
+        "yXQ8gIZGHuViuq0Q1WAz908rnH1iWjIdQRhqi/RdwCI=",
+        "W6sKJnTs7V94wEex2Sf5Is8J9V8GHi3brWJ6IVkP2II="
+      ]
+    },
+    "0.6.0_on": {
+      "pre_session_sha256": "308b789bb8e912db5328606fabe6ac41993a84767714497e0793d5723bfc14d5",
+      "script_sha256_base64": [
+        "N1iRvpbVfnJsDCc+TJjH3ScWmRXUK+0msQTFeWh2ReQ=",
+        "eEmKF/LIgqrpeG6scDPyED6Fl3dZVhtWrbrdiNiGZgI=",
+        "pWbExnuFS5gedqmYe7ChN/NHgBgfE4oHjXrHU7M89W4=",
+        "gIV2d5BLVQnrGNorUe/fCMdm4B5tIGordGoswlQoMB8=",
+        "w6Nf5hi9MDHbqGDkI++wNR6qnyMcCJuwXvk/NQzx3Co="
+      ]
+    },
+    "0.7.0_on": {
+      "pre_session_sha256": "7b02c26332923e83095f1e64d7e2c7512f50ff7c6415f50e51db4a290a2084f1",
+      "script_sha256_base64": [
+        "N1iRvpbVfnJsDCc+TJjH3ScWmRXUK+0msQTFeWh2ReQ=",
+        "eEmKF/LIgqrpeG6scDPyED6Fl3dZVhtWrbrdiNiGZgI=",
+        "ewoMRqgIYmXDjVgUh32sAt/l9caENTrZwiy/0DqInDs=",
+        "yXQ8gIZGHuViuq0Q1WAz908rnH1iWjIdQRhqi/RdwCI=",
+        "W6sKJnTs7V94wEex2Sf5Is8J9V8GHi3brWJ6IVkP2II="
+      ]
+    }
+  }
+}

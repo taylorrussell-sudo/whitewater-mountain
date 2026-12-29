@@ -150,6 +150,148 @@ class LiveDashboardTest(unittest.TestCase):
         payload[0]["hourly"]["snowfall"] = [0.25] * 45
         return payload
 
+    def test_resume_coalesces_discards_late_weather_and_recovers_without_post(self):
+        self.start(resort=True, hold_initial_weather=True)
+        page = self.page
+        weather = page.request.get(self.origin + "/v1/weather").json()
+        stale = deepcopy(weather)
+        stale["sources"]["whitewater"]["data"]["values"]["24h"] = 99
+        reads = []
+        def respond(route):
+            reads.append(route.request.method)
+            if len(reads) == 2:
+                route.fulfill(status=503)
+            elif len(reads) == 4:
+                route.fulfill(json={**stale, "as_of": store.iso(self.now-1)})
+            else:
+                route.fulfill(json=weather)
+        page.route("**/v1/weather", respond)
+        posts = []
+        page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+
+        def resume():
+            page.evaluate("""() => {
+              window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
+              window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+              document.dispatchEvent(new Event('resume'));
+              window.dispatchEvent(new Event('online'));
+            }""")
+            page.wait_for_timeout(450)
+
+        snow = page.locator("#reported-snow dd").nth(1)
+        resume()
+        expect(snow).to_have_text("22 cm")
+        self.assertEqual(reads, ["GET"])
+        self.initial_weather[0].fulfill(json=stale)
+        page.wait_for_timeout(150)
+        expect(snow).to_have_text("22 cm")
+        resume()
+        expect(page.locator("#live-summary")).to_contain_text("unavailable")
+        resume()
+        expect(snow).to_have_text("22 cm")
+        resume()
+        expect(snow).to_have_text("Unavailable")
+        resume()
+        expect(snow).to_have_text("22 cm")
+        self.assertEqual(reads, ["GET"] * 5)
+        self.assertFalse(posts)
+
+    def test_visibility_restores_without_upstream_refresh_and_updates_time_selection(self):
+        self.start(resort=True)
+        page = self.page
+        view = page.locator("#profile-valid")
+        expect(view).to_contain_text("Multiple freezing layers")
+        page.locator('#air-controls [data-air="timeline"]').click()
+        slider = page.locator("#air-slider")
+        slider.press("ArrowRight")
+        expect(view).to_contain_text("Below freezing")
+        expect(page.locator("#air-large .cold")).to_have_count(1)
+        slider.press("ArrowRight")
+        expect(view).to_contain_text("Forecast unavailable")
+        page.keyboard.press("Escape")
+        page.locator('#air-controls [data-air="now"]').click()
+        expect(view).to_contain_text("Multiple freezing layers")
+        page.locator('#air-controls [data-air="opening"]').click()
+        expect(view).to_contain_text("Forecast unavailable")
+        calls = list(self.calls)
+        self.requests.clear()
+        page.evaluate("""() => {
+          let hidden = true
+          Object.defineProperties(document, {
+            hidden: {get:()=>hidden},
+            visibilityState: {get:()=>hidden?'hidden':'visible'}
+          })
+          document.dispatchEvent(new Event('visibilitychange'))
+          hidden=false
+          document.dispatchEvent(new Event('visibilitychange'))
+          document.dispatchEvent(new Event('visibilitychange'))
+        }""")
+        page.wait_for_timeout(500)
+        self.assertEqual(self.requests.count(self.origin+"/v1/weather"), 1)
+        self.assertEqual(self.calls, calls)
+
+    def test_sherpa_retries_same_cycle_corrects_and_expires(self):
+        self.start(resort=True, guidance=True)
+        page = self.page
+        page.clock.install()
+        path = self.origin + "/v1/backcountry/sherpa"
+        data = page.request.get(path, headers={"X-Mountain-Guidance": "1"}).json()
+        if data["status"] == "checking":
+            page.wait_for_timeout(400)
+            data = page.request.get(path, headers={"X-Mountain-Guidance": "1"}).json()
+        self.assertIn("image", data["data"])
+        image = data["data"]["image"]
+        data["cache_until"] = store.iso(self.now + 120)
+        page.route(path, lambda route: route.fulfill(json=data))
+        calls = []
+        def png(route):
+            calls.append(route.request.url)
+            if len(calls) == 1:
+                route.fulfill(status=503)
+            else:
+                route.continue_()
+        page.route(self.origin + image, png)
+        page.locator('[data-tab="avalanche"]').click()
+        page.locator("#sherpa-open").click()
+        canvas = page.locator("#sherpa-image")
+        expect(page.locator("#sherpa-status")).to_contain_text("Retrying")
+        page.clock.fast_forward(16000)
+        expect(canvas).to_be_visible()
+        self.assertEqual(len(calls), 2)
+        page.clock.fast_forward(16000)
+        page.wait_for_timeout(200)
+        self.assertEqual(len(calls), 2)
+        data["data"]["file_updated_at"] = store.iso(self.now-30)
+        data["cache_until"] = store.iso(self.now+5)
+        page.clock.fast_forward(16000)
+        page.wait_for_timeout(500)
+        expect(canvas).to_be_visible()
+        self.assertEqual(len(calls), 3)
+        page.clock.fast_forward(5100)
+        expect(canvas).to_be_hidden()
+        expect(canvas).to_have_attribute("width", "0")
+        expect(page.locator("#sherpa-status")).to_contain_text("Expired")
+
+    def test_close_during_decode_cannot_resurrect_sherpa(self):
+        self.start(resort=True, guidance=True)
+        page = self.page
+        page.evaluate("""() => {
+          const decode = window.createImageBitmap
+          window.createImageBitmap = blob => new Promise(resolve => {
+            window.finish = () => resolve(decode(blob))
+            document.body.dataset.decoding = "pending"
+          })
+        }""")
+        page.locator('[data-tab="avalanche"]').click()
+        page.locator("#sherpa-open").click()
+        expect(page.locator("body")).to_have_attribute("data-decoding", "pending")
+        page.keyboard.press("Escape")
+        page.evaluate("window.finish()")
+        page.wait_for_timeout(200)
+        expect(page.locator("#sherpa-image")).to_have_attribute("width", "0")
+        expect(page.locator("#sherpa-image")).to_be_hidden()
+
+
     def test_initial_loading_transitions_to_fresh_data_on_phone(self):
         self.start(hold_initial_weather=True)
         page = self.page
@@ -191,7 +333,7 @@ class LiveDashboardTest(unittest.TestCase):
         page.locator("#model-detail").get_by_role("button", name="Close").click()
         page.get_by_role("button", name="Atmospheric detail").click()
         page.locator("#freezechart summary").click()
-        expect(page.locator("#freezechart tbody")).to_contain_text("No crossing in sampled layers")
+        expect(page.locator("#freezechart tbody")).to_contain_text("Below freezing at all samples")
         expect(page.locator("#freezechart tbody")).to_contain_text("Forecast unavailable")
         page.locator("#profile-detail").get_by_role("button", name="Close").click()
         for width in (320, 390, 768):
@@ -243,17 +385,17 @@ class LiveDashboardTest(unittest.TestCase):
         self.assertGreaterEqual(sherpa.bounding_box()["height"], 44)
         sherpa.tap()
         dialog = page.locator("#sherpa-detail")
-        expect(dialog.locator("img")).to_be_visible()
-        image = dialog.locator("img").get_attribute("src")
-        self.assertEqual(page.request.get(self.origin + image).headers.get("cache-control"), "no-store")
+        expect(dialog.locator("canvas")).to_be_visible()
+        image = next(url for url in self.requests if "/backcountry/sherpa/" in url)
+        self.assertEqual(page.request.get(image).headers.get("cache-control"), "no-store")
         expect(dialog).to_contain_text("Expected cycle")
         expect(dialog).to_contain_text("File updated")
         dialog.get_by_role("button", name="Close").tap()
-        expect(dialog.locator("img")).not_to_have_attribute("src", re.compile(".+"))
+        expect(dialog.locator("canvas")).to_have_attribute("width", "0")
         page.route("**/v1/backcountry/sherpa", lambda route: route.fulfill(status=503))
         sherpa.tap()
         expect(dialog).to_contain_text("Unavailable")
-        expect(dialog.locator("img")).to_be_hidden()
+        expect(dialog.locator("canvas")).to_be_hidden()
         expect(dialog.get_by_role("link", name="Open official viewer")).to_be_visible()
         dialog.get_by_role("button", name="Close").tap()
 
@@ -268,6 +410,102 @@ class LiveDashboardTest(unittest.TestCase):
         expect(more).to_be_hidden()
         expect(page.locator("#bulletin-link")).to_have_attribute("href", "https://avalanche.ca/en/map")
 
+    def test_summit_report_rollover_and_republication_on_normal_poll(self):
+        self.start(resort=True)
+        page = self.page
+        base = page.request.get(self.origin + "/v1/weather").json()
+        page.clock.install()
+        checks = []
+
+        def report_at(checked, published, amount):
+            snapshot = self.snow_fixture(base, checked)
+            data = snapshot["sources"]["whitewater"]["data"]
+            data["report_updated_at"] = published
+            data["values"].update({"24h": amount, "overnight": min(amount, 8)})
+            return snapshot
+
+        day_one = "2027-01-15T05:49:00-07:00"
+        evening = "2027-01-15T22:55:00-07:00"
+        weather = report_at(evening, day_one, 27)
+
+        def serve(route):
+            checks.append(route.request.method)
+            route.fulfill(json=weather)
+
+        page.route("**/v1/weather", serve)
+        page.reload()
+        title = page.locator("#report-tier")
+        meta = page.locator("#report-meta")
+        received = page.locator("#reported-snow dd").nth(1)
+        metric = page.locator("#powdercards .powder").first
+        expect(title).to_have_text("Reported · Major powder day")
+        expect(meta).to_contain_text("17 h ago")
+        expect(metric).to_have_attribute("data-level", "4")
+        expect(received).to_have_text("27 cm")
+
+        def poll():
+            with page.expect_response("**/v1/weather"):
+                page.clock.fast_forward(15100)
+
+        for checked in ("2027-01-16T00:00:00-07:00", "2027-01-16T05:40:00-07:00",
+                        "2027-01-16T05:52:00-07:00"):
+            weather = report_at(checked, day_one, 27)
+            poll()
+            expect(title).to_have_text("Previous report · Fri Jan 15")
+            expect(meta).to_contain_text("Updated 05:49")
+            expect(meta).to_contain_text("Awaiting today’s report")
+            expect(received).to_have_text("27 cm")
+            expect(metric).to_have_attribute("data-level", "0")
+            expect(metric).to_contain_text("Previous report")
+            expect(metric).not_to_contain_text("powder", ignore_case=True)
+            expect(page.locator("#resort-report")).to_contain_text("Previous report")
+            expect(page.locator("#live-sources")).to_contain_text("Previous report")
+            expect(page.locator("#opportunity-headline")).to_have_text("Powder day")
+        expect(meta).to_contain_text("24 h ago")
+        expect(page.get_by_role("button", name="Open Summit snow report")).to_have_accessible_description(
+            re.compile("Previous report.*27 cm.*Awaiting today"))
+        opportunity = page.locator("#opportunity").inner_text()
+        weather = report_at("2027-01-16T05:57:00-07:00", "2027-01-16T05:50:00-07:00", 0)
+        poll()
+        expect(title).to_have_text("Reported · Normal conditions")
+        expect(meta).to_contain_text("7 min ago")
+        expect(received).to_have_text("0 cm")
+        expect(metric).not_to_contain_text("Previous report")
+        expect(page.locator("#resort-report")).not_to_contain_text("Previous report")
+        self.assertEqual(page.locator("#opportunity").inner_text(), opportunity)
+        self.assertEqual(checks, ["GET"] * 5)
+
+    def test_summit_unusable_times_do_not_break_forecast_or_sources(self):
+        self.start(resort=True)
+        page = self.page
+        base = page.request.get(self.origin + "/v1/weather").json()
+        now = "2027-01-16T05:30:00-07:00"
+        weather = self.snow_fixture(base, now)
+        page.route("**/v1/weather", lambda r: r.fulfill(json=weather))
+        for stamp, status, label in [
+            ("2027-01-16T12:30:01Z", "unavailable", "Future report time"),
+            ("invalid", "fresh", "Invalid report time"),
+            ("2026-02-30T12:00:00Z", "fresh", "Invalid report time"),
+            (None, "fresh", "Invalid report time"),
+            ("2027-01-15T05:00:00Z", "stale", "Stale report"),
+            (None, "unavailable", "Report unavailable"),
+        ]:
+            with self.subTest(stamp=stamp, status=status):
+                source = weather["sources"]["whitewater"]
+                source["status"] = status
+                if label == "Report unavailable":
+                    source["data"] = None
+                else:
+                    source["data"]["report_updated_at"] = stamp
+                page.reload()
+                expect(page.locator("#report-tier")).to_have_text(label)
+                expect(page.locator("#reported-snow dd")).to_have_text(["Unavailable"]*3)
+                expect(page.locator("#powdercards .powder").first).to_have_attribute("data-level", "0")
+                expect(page.locator("#resort-report")).to_contain_text(label)
+                expect(page.locator("#live-sources")).to_contain_text(label)
+                expect(page.locator("#opportunity-headline")).to_have_text("Powder day")
+                expect(page.locator("#live-summary")).to_contain_text("ECMWF IFS HRES fresh")
+
     def test_snow_windows_match_bins_without_using_report_cutoff(self):
         self.start(resort=True)
         page = self.page
@@ -277,7 +515,7 @@ class LiveDashboardTest(unittest.TestCase):
         for as_of, amount, expected_start in (
             ("2026-11-27T01:00:00Z", "15–30 cm", "Nov 26, 6:00"),
             ("2026-11-27T01:30:00Z", "14–28 cm", "Nov 26, 7:00"),
-            ("2026-11-27T15:30:00Z", "Unavailable", "No whole hours left"),
+            ("2026-11-27T15:30:00Z", "Unavailable", "08:00–09:00 in progress"),
             ("2026-11-27T16:00:00Z", "17–34 cm", "Nov 27, 4:00"),
             ("2025-03-09T00:00:00Z", "16–32 cm", "Mar 8, 4:00"),
             ("2025-11-01T23:00:00Z", "18–36 cm", "Nov 1, 4:00"),
@@ -295,6 +533,9 @@ class LiveDashboardTest(unittest.TestCase):
     def snow_fixture(base, as_of):
         weather = deepcopy(base)
         weather["as_of"] = as_of
+        # Move the synthetic report along with historical test clocks.
+        weather["sources"]["whitewater"]["data"]["report_updated_at"] = store.iso(
+            int(datetime.fromisoformat(as_of).timestamp()) - 3600)
         anchor = int(datetime.fromisoformat(as_of).timestamp()) // 3600 * 3600
         for key, cm in (("ifs", 1), ("hrdps", 2)):
             point = weather["sources"][key]["data"]["points"]["lodge"]
@@ -351,13 +592,13 @@ class LiveDashboardTest(unittest.TestCase):
                                     "2026-11-27T03:00:00Z")
         page.route("**/v1/weather", lambda route: route.fulfill(json=weather))
         expect_overview = page.locator("#forecast-snow")
-        for ifs, hrdps, label in ((0, 0, "Models align"), (0.2, 0.3, "Model range"), (0, 1, "Models disagree")):
+        for ifs, hrdps, label in ((0, 0, "Strong agreement"), (0.2, 0.3, "Strong agreement"), (0, 1, "Models split")):
             with self.subTest(ifs=ifs, hrdps=hrdps):
                 for key, amount in (("ifs", ifs), ("hrdps", hrdps)):
                     point = weather["sources"][key]["data"]["points"]["lodge"]
                     point["values"]["snowfall"][:] = [amount] * len(point["times"])
                 page.reload()
-                expect(expect_overview).to_contain_text("New snow by 9 a.m.")
+                expect(expect_overview).to_contain_text("by 09:00")
                 expect(page.locator("#forecast-spread")).to_contain_text(label)
                 expect(page.locator("#forecast-meta")).to_contain_text("9 a.m. opening assumed")
                 if ifs == hrdps:

@@ -2,6 +2,14 @@
 
 The private Python/SQLite service serves the existing dashboard with ECMWF IFS HRES, Canadian HRDPS, measured Nelson CS temperatures and derived NOAA GFS freezing levels. This independent household dashboard includes a static simulation for design review and regression testing.
 
+## v0.7.0 candidate · Production blocked
+
+[Review the dashboard](review/v0.7.0/README.md) · [Screens](review/v0.7.0/VISUALS.md) · [Test results](review/v0.7.0/TESTS.md) · [Host contract](review/v0.7.0/HOST.md) · [Activation and recovery gates](review/v0.7.0/RELEASE.md)
+
+The [frozen v0.7.0 candidate](review/v0.7.0/release.json) labels earlier Summit totals as “Previous report” after Nelson midnight. Only a valid, eligible report dated today can confirm reported powder. Lodge guidance remains independent.
+
+The accepted application is v0.6.0. The authenticated household host pins that renderer. Keep the current pair in production until a reviewed dual-version host is installed and verified. The development instructions below apply to local fixtures.
+
 ## Offline forecast verification
 
 Use a detached private forecast archive copy and ECCC Nelson CS hourly observations to evaluate IFS and HRDPS temperature at fixed as-of cutoffs. [Pi operator procedure](analysis/README.md)
@@ -45,9 +53,9 @@ One application, one codebase, one private household deployment on the Raspberry
 
 The intended architecture is a lightweight local service with independent server-side weather adapters, a validated cache, local history storage where permitted, and the existing responsive frontend. LAN access for the wall and family devices; optional authenticated private Tailscale access subject to verification and approval. No public Funnel or new paid service. The [local collection service](mountain_service/README.md) defines the loopback API, SQLite retention and backup, and per-source schedules. The [Pi runbook](deploy/pi/README.md) provides installation preflight, private ingress templates, encrypted configuration recovery, a staged upgrade utility and physical acceptance gates. Production installation and physical-device checks require separate approval.
 
-## v0.6.0 candidate
+## Accepted v0.6.0 baseline
 
-The candidate adds Weather & Avalanche guidance, matched-window Lodge snowfall and a shared Atmospheric detail dialog. Review the synthetic wall and mobile captures, request/cache policy and deployment notes before approving private activation. [Candidate evidence](review/v0.6.0/README.md) · [Source qualification](review/v0.6.0/source-qualification.md)
+This release added Weather & Avalanche guidance, matched-window Lodge snowfall and a shared Atmospheric detail dialog. The prior review documents the synthetic captures, request and cache policy and release notes. [Candidate evidence](review/v0.6.0/README.md) · [Source qualification](review/v0.6.0/source-qualification.md)
 
 ## Release review
 
@@ -59,7 +67,7 @@ The owner reports that production v0.5.1 is finalized and physically accepted. T
 
 v0.5.2 adds an estimate from cached air temperatures and clearer GFS coverage. The new surface estimate requires confirmation of Whitewater's station clock. [v0.5.2 review](review/v0.5.2/README.md)
 
-v0.5.3 has been reviewed and merged. Deployment and physical acceptance remain deferred. Overview puts the resort report beside the next before-lifts forecast. Forecast compares IFS and HRDPS on matched full hours and plots available Nelson and Lodge temperature guidance. [Window definitions and synthetic visual evidence](review/v0.5.3/README.md)
+The historical v0.5.3 review covered the following layout. Overview puts the resort report beside the next before-lifts forecast. Forecast compares IFS and HRDPS on matched full hours and plots available Nelson and Lodge temperature guidance. [Window definitions and synthetic visual evidence](review/v0.5.3/README.md)
 
 ## Logic
 In the static dashboard’s six scenarios, simulated daily snow totals are distributed uniformly over hourly bins for illustrative rolling 24-hour forecast windows (starts 0–48 hours inclusive). Actual alerts use the last 24h; forecast alerts use the maximum 24h total ending within 72h. Values are illustrative, not a calibrated forecast. Real data needs hourly timing, model provenance and validation. Alert levels: 0–4, 5–9, 10–14, 15–24, 25–39, 40+ cm. A qualitative powder interpretation is scenario-defined rather than a numerical scientific score. No safety rating is computed from powder conditions.

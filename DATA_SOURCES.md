@@ -1,5 +1,13 @@
 # Data sources and validation status
 
+## v0.7.0 · 28 December 2026
+
+The renderer consumes existing local weather/status responses. It introduces no collector, provider request budget, archive query or retention. Both Open-Meteo snow products share a 7:1 conversion assumption. Their agreement describes deterministic guidance. IFS temperature ranges require every hourly endpoint. GFS colors use sampled states only. A missing crossing cannot resolve a snowline. Keep the Whitewater station clock provisional, with two-hour freshness and the surface gate unchanged.
+
+The Summit report still expires under the existing 30-hour service policy. The client compares the official `report_updated_at` to the accepted weather `as_of` in Nelson. A recent retrieval does not change the report date. An earlier local day keeps its eligible numbers with a historical label until a new report arrives or eligibility ends. There is no publication time assumption or extra fetch.
+
+For the five opted-in resort cameras, the [fixed official GIF destinations](review/v0.7.0/README.md#webcams) are external links, opened only by a user. Still loading, ten-minute reuse and DriveBC remain separate. Browser success cannot date the scene. No camera recording, proxy or new storage. Existing Avalanche Canada permissions, separate opt-ins and memory-only handling remain in force.
+
 December 8 research qualified the licensed Redfish hourly depth and SWE editions for offline same-date comparisons. It also corroborated Open-Meteo's fixed snowfall conversion and demonstrated a same-cell elevation-dependent phase change in HRDPS. WEonG melting classes have new native/WCS/WMS evidence. [Snowpack editions, forecast methods and archive inventory](research/regional-snowpack-forecast-intelligence/README.md)
 
 The archive v2 candidate's bounded Open-Meteo probe returned total precipitation, snowfall water equivalent, rain and wet-bulb temperature for Lodge and Nelson in both named models. IFS populated 170 hourly slots per field and HRDPS populated the first 40 of 48 returned slots. Preserve HRDPS tail nulls and the provider's preceding-hour accumulation and instantaneous temperature conventions. Both optional archive switches require separate activation. [Qualification and usage](research/forecast-archive-expansion/production.md)
