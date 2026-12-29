@@ -1,6 +1,8 @@
 # WW-05A.3 · update the research copy and run local preflight only
 
-**Proposed for independent review.** This supersedes the WW-05A.2 command. No recovery is authorized. The block has no recovery switch or input prompt for private values. [Binding decisions and diagnostic key](credential-compatibility.md) · [Protected evidence](option-b-review.md) · [Earlier configuration finding](compatibility.md).
+> Historical WW-05A.3 preflight only. The owner reported a local pass. This page retains the preflight boundary for earlier links. The [WW-05A.4 assessment](assessment.md) is a different command requiring separate approval for encrypted access. Never change this block to a recovery mode.
+
+**Historical procedure.** This supersedes the WW-05A.2 command. No recovery is authorized. The block has no recovery switch or input prompt for private values. [Binding decisions and diagnostic key](credential-compatibility.md) · [Protected evidence](option-b-review.md) · [Earlier configuration finding](compatibility.md).
 
 ## Decision before a run
 

@@ -9,7 +9,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[1]
 UPDATED = b"WW05A 1/3 - Updating independent research objects from GitHub\n"
-LOCAL = b"WW05A 2/3 - Git identities and public code verified\nWW05A 3/3 - Local preflight only\n"
+LOCAL = b"WW05A 2/3 - Git identities and public code verified\nWW05A 3/3 - Local gates, isolated self-test, selective recovery and analysis\n"
 REFUSED = b"WW05A identity_or_mode\n"
 
 
@@ -17,7 +17,7 @@ class Block(unittest.TestCase):
     def setUp(self):
         self.assertNotEqual(os.getuid(), 0)
         fence = chr(96)*3
-        self.command, = (HERE/"option-b.md").read_text().split(fence+"bash\n")[1:]
+        self.command, = (HERE/"assessment.md").read_text().split(fence+"bash\n")[1:]
         self.command = self.command.split(fence)[0]
         self.assertEqual(self.command.count("/usr/bin/sudo -- "), 1)
         self.assertEqual(self.command.count("GIT_ALLOW_PROTOCOL=https:ssh"), 1)
@@ -46,17 +46,45 @@ class Block(unittest.TestCase):
                               timeout=20, env=self.env)
 
     def test_auth_boundary(self):
-        self.assertIn('ns["main"]("preflight", pack["files"])', self.command)
+        self.assertIn('ns["main"]("detail", pack["files"])', self.command)
         self.assertNotIn("mode=", self.command)
         for _ in range(2):
             r = self.run_block()
             self.assertEqual((r.returncode, r.stdout, r.stderr), (9, LOCAL, REFUSED))
         self.assertEqual(self.git("-C", str(self.repo), "rev-parse", self.ref), self.rev)
 
+    def inject_child(self, code, stdout, stderr):
+        # Only in this unprivileged test, after both public digest gates. Replace all
+        # operational work with a child status using the actual pinned parent decoder.
+        hook = """
+from types import SimpleNamespace
+def synthetic(mode, files):
+    assert mode == "detail" and len(files) == 15
+    child = SimpleNamespace(returncode=%d, stdout=bytes.fromhex("%s"), stderr=bytes.fromhex("%s"))
+    return ns["analyst_result"](child, False)
+ns["transaction"] = synthetic
+os.getresuid = os.getresgid = lambda: (0,0,0)
+""" % (code, stdout.hex(), stderr.hex())
+        return self.run_block(lambda s: s.replace("sys.exit(ns", hook+"sys.exit(ns"))
+
+    def test_published_diagnostic_boundary(self):
+        for status, label in ((b"decode value", b"analysis_decode_value"),
+                              (b"module_import module_missing", b"analysis_module_import_module_missing"),
+                              (b"decode private-canary", b"analysis_invalid_status")):
+            r = self.inject_child(12, b"private-canary", status)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (9, LOCAL, b"WW05A "+label+b"\n"))
+
+    def test_published_incomplete_boundary(self):
+        summary = b"Whitewater | archived through SYNTHETIC\ntimed Lodge fresh board snow.\n"
+        r = self.inject_child(13, summary, b"expanded_fields key")
+        expected = LOCAL+b"WW05A incomplete analysis_expanded_fields_key | summary only\n"+summary
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (12, expected, b""))
+
+
     def test_update_bare_repo_from_local_only(self):
         at = ("-C", str(self.repo))
         self.git("init", "--bare", "--quiet", str(self.repo))
-        old = "332d2125c004e20f441b6195d32a35eb026cba25"
+        old = "0483a876538fc6b772b2aa36ff86b8f91213a26e"
         self.git(*at, "fetch", "-q", "--no-write-fetch-head", str(SOURCE), old+":refs/heads/keep")
         source = '"$url" refs/heads/codex/ww-05a-forecast-verification-pilot'
         self.assertEqual(self.command.count(source), 1)

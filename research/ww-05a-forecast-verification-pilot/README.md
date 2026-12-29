@@ -1,10 +1,10 @@
 # WW-05A · What can Whitewater’s forecast history tell us?
 
-## WW-05A.3 · local preflight only
+## WW-05A.4 · isolated analysis failure
 
-The previous preflight rejected the root-owned Rclone configuration under protected operator directories. The corrected reader requires the verified primary group and mode 0600. [Diagnosis and test evidence](credential-compatibility.md) · [proposed single operator block](option-b.md#decision-before-a-run) · [trust boundaries](option-b-review.md). **Review this version before use.** The same synthetic layout reproduces the entire old result and passes the revised check. The current private installation remains unqualified.
+The owner reported a local pass and a later `WW05A analysis` stop. The earlier implementation could finish its protected restore checks, then fail to import the analysis packages after dropping privileges. The defect was reproduced on synthetic data. No household report or accuracy score was produced.
 
-The updated block refreshes the independent bare Git objects as needed, verifies the public code, checks protected local evidence and stops. It has no recovery switch. Recovery and historical analysis would require separate authorization. [Previous System configuration finding](compatibility.md) · [synthetic report](OPTION-B-EXAMPLE.md) · [original Option B handoff](option-b-handoff.md). No real archive or observations have been analyzed.
+[Findings, diagnostic key and tests](analysis-failure.md) · [single detailed assessment proposal](assessment.md#decision-before-a-run) · [protected evidence](option-b-review.md). **Separate authorization is required for a new encrypted read.** The proposed run repeats local gates and exercises the isolated interpreter with synthetic history before any Restic operation. The [prior preflight](option-b.md) remains local only.
 
 The owner reported 198 sightings per model on December 28 at 08:29 Pacific, up three each from the prior evening. A changed fingerprint and HRDPS moving from 40/48 to 43/48 are consistent with refreshed guidance. Only same-hour comparisons and actual null locations can distinguish changes in weather from changes in coverage.
 
