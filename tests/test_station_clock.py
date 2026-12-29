@@ -43,3 +43,22 @@ class StationClock(TestCase):
                         later = weather(db, {key}, checked + offset)
                         self.assertEqual(later["sources"][key]["data"]["stations"]["lodge"]["status"], expected)
                         self.assertEqual(later["sources"][key]["data"]["stations"]["summit"]["status"], "stale")
+
+    def test_december_hourly_rows_stale_even_on_successful_collection(self):
+        now = NOW.replace(month=12, day=29, hour=15, minute=5)
+        checked = int(now.timestamp())
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.sqlite"
+            store.prepare(path)
+            with store.connect(path, write=True) as db:
+                source = RESORT_WEATHER
+                html = station_html(checked - 125*60, lodge=-3.2, summit=-4.2)
+                store.save(db, source, checked, source.normalize(html, now), None, 0, checked)
+                for minutes in (0, 14):
+                    report = weather(db, {source.key}, checked + minutes*60)["sources"][source.key]
+                    self.assertEqual(report["status"], "stale")
+                    for site, age in (("lodge", 125), ("summit", 185)):
+                        reading = report["data"]["stations"][site]
+                        self.assertEqual(reading["age_seconds"], (age+minutes)*60)
+                        self.assertEqual(reading["status"], "stale")
+                        self.assertIsNotNone(reading["wind_kmh"])

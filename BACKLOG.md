@@ -2,10 +2,9 @@
 
 ## Next
 
-- [x] Owner identified the installed v0.6.0 release as the accepted rollback baseline for this review.
-- [x] Freeze [the candidate](review/v0.7.0/release.json) with dated prior Summit reports, independent guidance and paired host fixtures.
-- [ ] Complete final review of [v0.7.0](review/v0.7.0/README.md), including the daytime remainder, agreement wording, wall and phone, same-cycle correction and external-viewer fallback.
-- [ ] Infrastructure owns [dual-version renderer support](review/v0.7.0/HOST.md) and encrypted host recovery. Block Mountain production activation pending its review, installation and verification with v0.6.0.
+- [ ] Complete owner acceptance and finalization of the active v0.7.0 pair. The owner reports the 0.2.0 host installed and targeted recovery passed.
+- [ ] Review [v0.7.1](review/v0.7.1/README.md) and separately authorize its exact pairs in infrastructure. Keep activation blocked pending lab, device and recovery checks.
+- [ ] Wall/Kiosk and household HA owners to review [direct time-lapse opening and return](review/v0.7.1/HOST.md) with fixed destination keys.
 - [ ] Verify station publication and timestamp conventions with the provider. Retain current clocks, thresholds and cadence. Check physical Pi wake, Companion, fallback return and paired recovery under separate authorization.
 
 - [x] Production v0.5.1 wall layout physically accepted. The owner confirmed the installed layout. [Wall layout evidence](review/wall-layout-profile/README.md)

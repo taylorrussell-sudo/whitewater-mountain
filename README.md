@@ -2,13 +2,11 @@
 
 The private Python/SQLite service serves the existing dashboard with ECMWF IFS HRES, Canadian HRDPS, measured Nelson CS temperatures and derived NOAA GFS freezing levels. This independent household dashboard includes a static simulation for design review and regression testing.
 
-## v0.7.0 candidate · Production blocked
+## v0.7.1 · Dashboard candidate
 
-[Review the dashboard](review/v0.7.0/README.md) · [Screens](review/v0.7.0/VISUALS.md) · [Test results](review/v0.7.0/TESTS.md) · [Host contract](review/v0.7.0/HOST.md) · [Activation and recovery gates](review/v0.7.0/RELEASE.md)
+[Before and after](review/v0.7.1/README.md) · [Regression results](review/v0.7.1/TESTS.md) · [Host approval and rollback](review/v0.7.1/HOST.md)
 
-The [frozen v0.7.0 candidate](review/v0.7.0/release.json) labels earlier Summit totals as “Previous report” after Nelson midnight. Only a valid, eligible report dated today can confirm reported powder. Lodge guidance remains independent.
-
-The accepted application is v0.6.0. The authenticated household host pins that renderer. Keep the current pair in production until a reviewed dual-version host is installed and verified. The development instructions below apply to local fixtures.
+The owner reports [v0.7.0](review/v0.7.0/README.md) active pending physical acceptance and finalization. The household HA integration 0.2.0 has passed targeted recovery. **Keep the existing pair in place.** The host rejects the v0.7.1 renderer until separately authorized. The candidate keeps exact forecast decisions and shows whole-centimetre snowfall, a single-row mobile week and full-hour guidance while the final hour is in progress. Direct time-lapse opening inside Companion still requires host work.
 
 ## Offline forecast verification
 

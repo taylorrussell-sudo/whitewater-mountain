@@ -1,5 +1,12 @@
 # Changelog
 
+## Proposed v0.7.1 · 2026-12-29
+
+- Show whole centimetres with trace and threshold distinctions, a one-row phone outlook and a shared adaptive scale with a contextual 15 cm guide.
+- Label the full 08:00–09:00 forecast in progress. Distinguish opening, fixed and rolling windows. Keep exact ranking and arithmetic.
+- Compact mobile controls, separate timing from expandable coverage and methodology, clarify air and station guidance and identify GIFs in the embedded fallback.
+- [Review and synthetic evidence](review/v0.7.1/README.md) · [Separate HA approval and external viewer dependency](review/v0.7.1/HOST.md)
+
 ## Proposed v0.7.0 · 2026-12-28
 
 - Date Summit snowfall in Nelson and keep eligible earlier reports visible without a current powder badge. Suppress an incorrect forecast agreement claim when neither model covers the selected period.

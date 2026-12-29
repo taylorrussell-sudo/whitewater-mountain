@@ -169,6 +169,7 @@ class WhitewaterBrowserTest(TestCase):
             expect(history).to_have_attribute("rel", "noopener noreferrer")
             history.tap()
             expect(frame.locator("#external-link-address")).to_have_value(official)
+            expect(frame.locator("#external-link-title")).to_have_text("Summit · Time-lapse GIF")
             frame.locator("#external-link-close").tap()
             expect(history).to_be_focused()
             expect(dialog.get_by_role("heading", name="Summit")).to_be_visible()

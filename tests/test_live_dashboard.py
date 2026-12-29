@@ -315,8 +315,8 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#forecast-snow dd")).to_have_text("0–4 cm")
         expect(page.locator("#dangerDetail .danger")).to_have_count(0)
         expect(page.locator("#hrdps-summary")).to_contain_text("Next 24 h snow 6 cm")
-        expect(page.locator("#powdercards .pred strong")).to_have_text("6–12.6 cm")
-        expect(page.locator("#extended-powder")).to_contain_text("IFS-only extended 24 h peak · 21.6 cm")
+        expect(page.locator("#powdercards .pred strong")).to_have_text("6–13 cm")
+        expect(page.locator("#extended-powder")).to_contain_text("Extended outlook · IFS only · 22 cm")
         expect(page.locator("#powdercards .powder").first).to_contain_text("Unavailable")
         expect(page.locator("#profile .freeze")).to_have_count(2)
         expect(page.locator("#profile-valid")).to_contain_text("1,300 m · 1,533 m")
@@ -325,7 +325,7 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#inversion-timing")).to_contain_text("Duration 1–3 h")
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
         page.locator('[data-tab="forecast"]').click()
-        expect(page.locator("#model-comparison tr:nth-last-child(-n+3) td:nth-child(2)")).to_have_text(["0 cm", "16.2 cm", "21.6 cm"])
+        expect(page.locator("#model-comparison tr:nth-last-child(-n+3) td:nth-child(2)")).to_have_text(["0 cm", "16 cm", "22 cm"])
         expect(page.locator("#model-comparison tr").filter(has_text="Next 24 h").locator("td")).to_have_text(["0 cm", "6 cm"])
         page.get_by_role("button", name="Hourly guidance").click()
         page.locator("#hrdps-hourly summary").click()
@@ -515,7 +515,7 @@ class LiveDashboardTest(unittest.TestCase):
         for as_of, amount, expected_start in (
             ("2026-11-27T01:00:00Z", "15–30 cm", "Nov 26, 6:00"),
             ("2026-11-27T01:30:00Z", "14–28 cm", "Nov 26, 7:00"),
-            ("2026-11-27T15:30:00Z", "Unavailable", "08:00–09:00 in progress"),
+            ("2026-11-27T15:30:00Z", "1–2 cm", "08:00–09:00 in progress"),
             ("2026-11-27T16:00:00Z", "17–34 cm", "Nov 27, 4:00"),
             ("2025-03-09T00:00:00Z", "16–32 cm", "Mar 8, 4:00"),
             ("2025-11-01T23:00:00Z", "18–36 cm", "Nov 1, 4:00"),
@@ -542,6 +542,44 @@ class LiveDashboardTest(unittest.TestCase):
             point["times"] = [anchor + i * 3600 for i in range(75)]
             point["values"]["snowfall"] = [cm] * 75
         return weather
+
+    def test_december_final_hour_and_whole_snow_display(self):
+        self.start(resort=True)
+        page = self.page
+        page.set_viewport_size({"width": 320, "height": 700})
+        base = page.request.get(self.origin + "/v1/weather").json()
+        weather = self.snow_fixture(base, "2026-12-29T08:05:00-07:00")
+        page.route("**/v1/weather", lambda route: route.fulfill(json=weather))
+        report = weather["sources"]["whitewater"]["data"]["values"]
+        report.update(overnight=.01)
+        report["24h"] = 14.99
+        for a, b, label, status in (
+            (0, 0, "0 cm", "Strong agreement"), (.35, 4.98, "<1–<5 cm", "Strong agreement"),
+            (.35, 5.1, "<1–5 cm", "Models split"),
+            (1.7, 2.1, "2 cm", "Strong agreement"), (None, 3.1, "3 cm", "HRDPS only"),
+            (None, None, "Unavailable", "Insufficient data"),
+        ):
+            with self.subTest(ifs=a, hrdps=b):
+                for key, value in (("ifs", a), ("hrdps", b)):
+                    values = weather["sources"][key]["data"]["points"]["lodge"]["values"]
+                    values["snowfall"][1] = value
+                    values["temperature_2m"][1] = -5
+                page.reload()
+                expect(page.locator("#forecast-snow dd")).to_have_text(label)
+                expect(page.locator("#forecast-meta")).to_contain_text("in progress")
+                expect(page.locator("#forecast-spread")).to_contain_text(status)
+                expect(page.locator("#reported-snow dd").first).to_have_text("<1 cm")
+                expect(page.locator("#reported-snow dd").nth(1)).to_have_text("<15 cm")
+                expect(page.locator("#model-comparison")).to_contain_text("Full hour in progress")
+                expect(page.locator("#overview-week button").first).to_have_accessible_name(
+                    re.compile("Full 08:00–09:00 hour in progress"))
+                page.locator('[data-window="night"]').click()
+                evidence = page.locator("#snow-evidence .evidence").first
+                expect(evidence).to_contain_text(label)
+                expect(evidence).to_contain_text("Remaining snow unknown")
+                page.keyboard.press("Escape")
+                expect(page.locator('[data-window="night"]')).to_be_focused()
+                self.assertNotRegex(page.locator("body").text_content(), r"\d+\.\d+\s*cm\b")
 
     def test_snow_windows_require_each_hour_and_name_single_models(self):
         self.start(resort=True)
@@ -884,14 +922,14 @@ class LiveDashboardTest(unittest.TestCase):
         expect(status).to_contain_text("ECMWF IFS HRES checking")
         expect(button).to_be_disabled()
         self.assertTrue(page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
-        expect(page.locator("#powdercards .pred strong")).to_have_text("6–12.6 cm")
-        expect(page.locator("#extended-powder")).to_contain_text("IFS-only extended 24 h peak · 21.6 cm")
+        expect(page.locator("#powdercards .pred strong")).to_have_text("6–13 cm")
+        expect(page.locator("#extended-powder")).to_contain_text("Extended outlook · IFS only · 22 cm")
         self.gate.set()
         expect(status).to_contain_text("ECMWF IFS HRES check failed")
         expect(status).to_contain_text("Canadian HRDPS check succeeded")
         expect(status).to_contain_text("Nelson CS skipped · recently checked")
-        expect(page.locator("#powdercards .pred strong")).to_have_text("6–12.6 cm")
-        expect(page.locator("#extended-powder")).to_contain_text("IFS-only extended 24 h peak · 21.6 cm")
+        expect(page.locator("#powdercards .pred strong")).to_have_text("6–13 cm")
+        expect(page.locator("#extended-powder")).to_contain_text("Extended outlook · IFS only · 22 cm")
         self.assertEqual(self.calls.count("ecmwf_ifs"), 2)
         expect(button).to_have_text("Refresh Data (60s)")
 
@@ -925,8 +963,8 @@ class LiveDashboardTest(unittest.TestCase):
         expect(page.locator("#report-meta")).to_contain_text("Updated Nov 26")
         expect(page.locator("#report-meta")).to_contain_text("Fresh")
         expect(page.locator("#powdercards .powder").first).to_have_attribute("data-level", "3")
-        expect(page.locator("#powdercards .pred strong")).to_have_text("6–12.6 cm")
-        expect(page.locator("#extended-powder")).to_contain_text("IFS-only extended 24 h peak · 21.6 cm")
+        expect(page.locator("#powdercards .pred strong")).to_have_text("6–13 cm")
+        expect(page.locator("#extended-powder")).to_contain_text("Extended outlook · IFS only · 22 cm")
         observed = page.locator("#inversion-comparison .observed")
         expect(observed).to_contain_text("+5.6°C · Notable")
         expect(observed).to_contain_text("Valley Nov 26")

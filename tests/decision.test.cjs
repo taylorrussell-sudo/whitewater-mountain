@@ -203,3 +203,30 @@ test('opening detail with neither model complete cannot say both expect snow', (
   const dry = amounts([], []);
   assert.equal(verdict(dry,dry.days[0]).reason, 'Both models dry');
 });
+
+test('display preserves trace, equal rounded endpoints and threshold splits', () => {
+  for (const [a, b, expected] of [[0,0,'0'], [0,.01,'0–<1'], [.1,.9,'<1'], [1.1,1.4,'1'],
+    [3.8,4.49,'4'], [4.99,5,'<5–5'], [14.95,15.1,'<15–15'], [25,39.99,'25–<40']]) {
+    const p = amounts([a],[b]);
+    assert.equal(p.days[0].range, expected);
+    assert.equal(p.whole(null), '—');
+  }
+});
+
+test('final hour is context only, never counted as future snow after 08:00', () => {
+  const start = at('07:00');
+  for (const delta of [-1, 0, 1, 300, 3599, 3600, 3601]) {
+    const p = snowPlan(start+h+delta, ...[0,2.7].map(v=>point(start, t=>t===A?v:0)));
+    const active = delta > 0 && delta < h;
+    assert.equal(!!p.finalHour, active);
+    assert.equal(p.overnight.end, delta < h ? A : A+24*h);
+    assert.equal(p.overnight.range, delta <= 0 ? '0–3' : active ? '—' : '0');
+    if (active) {
+      assert.equal(p.finalHour.range, '0–3');
+      assert.equal(p.finalHour.start, A-h);
+      assert.equal(p.finalHour.end, A);
+      assert.equal(p.fixed[0].range,'0');
+      assert.notEqual(p.choice, p.finalHour);
+    }
+  }
+});
