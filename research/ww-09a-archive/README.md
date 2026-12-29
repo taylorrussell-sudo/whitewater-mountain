@@ -2,7 +2,7 @@
 
 **29 December 2026 · Research branch · Go for design review only. Keep v1 collecting.**
 
-[Source and study contract](fields.md) · [Experiments and budgets](evidence.md) · [Go/no-go, commissioning and recovery](gates.md) · [Synthetic results](results.json)
+[Source and study contract](fields.md) · [Experiments and budgets](evidence.md) · [Go/no-go, commissioning and recovery](gates.md) · [Synthetic results](results.json) · [Dated handoff](2026-12-29_1148_ww-09a-archive.md)
 
 **Recommend qualifying the existing direct monthly v2 path.** The candidate can capture the crucial paired fields from the same response at both sites. Use its four recovery stages unchanged. Start with the existing three point fields, retain the original GFS column from the existing request, then enable the seven-field point shape. This gives the season study separately supplied solid and total water, wet bulb and rain alongside the existing snow depth increment, air and speed. Defer humidity and direction to a distinct review. Nothing here starts that collection.
 
