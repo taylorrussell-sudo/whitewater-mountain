@@ -66,7 +66,8 @@ def decode(db, key, retrieved, digest):
     return data["points"]
 
 
-def inventory(db, captured):
+def inventory(db, captured, mark=lambda _: None):
+    mark("inventory")
     timelines = {key: Timeline() for key in archive.POINT_SOURCES}
     seen = set()
     first = captured
@@ -81,17 +82,22 @@ def inventory(db, captured):
         timeline = timelines[key]
         delta = (r - timeline.maximum) // U if timeline.maximum else 0
         check(gap == (delta if delta >= 6 * H else None), 5)
-        timeline.add(i, r, w, digest, decode(db, key, r, digest), gap)
+        mark("decode")
+        points = decode(db, key, r, digest)
+        mark("inventory")
+        timeline.add(i, r, w, digest, points, gap)
         seen.add(digest)
     check(db.execute("SELECT count(*) FROM revision").fetchone()[0] == len(seen), 5)
     return timelines
 
 
-def run(folder, expected, *, detailed=False, owner_uuid=None, summary=False):
+def run(folder, expected, *, detailed=False, owner_uuid=None, summary=False, mark=lambda _: None):
     stage = 3
     try:
+        mark("detached")
         start, raw = seal(folder, expected)
         stage = 4
+        mark("manifest")
         meta = fmt.parse(raw)
         check(raw == (store.encode(meta) + "\n").encode() and type(meta["application_id"]) is int
               and type(meta["schema_version"]) is int
@@ -103,7 +109,9 @@ def run(folder, expected, *, detailed=False, owner_uuid=None, summary=False):
               and captured <= datetime.now(timezone.utc), 4)
         epoch = captured - datetime(1970, 1, 1, tzinfo=timezone.utc)
         through = (epoch.days * 86400 + epoch.seconds) * U + epoch.microseconds
+        mark("verify")
         backup.verify(folder, expected=meta, timeout=50)
+        mark("database")
         with archive.connect(folder / backup.DATABASE) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA temp_store=MEMORY")
@@ -112,23 +120,26 @@ def run(folder, expected, *, detailed=False, owner_uuid=None, summary=False):
             archive.validate(db)
             check(store.encode(meta["source_watermarks"]) == store.encode(archive.watermarks(db)), 4)
             stage = 5
-            series = inventory(db, through)
+            series = inventory(db, through, mark)
             stage = 7
+            mark("eligibility")
             owner = owner_uuid is not None
             if owner:
                 check(all(len(line.rows) >= 2 for line in series.values()), 8)
-            result = report(series, through, detailed, owner, summary)
+            result = report(series, through, detailed, owner, summary, mark=mark)
+            mark("eligibility")
             if owner:
                 check(result["overnight"]["both"] and result["day24"]["both"], 8)
         stage = 3
+        mark("reseal")
         check(seal(folder, expected)[0] == start, 3)
         return result
-    except (MemoryError, TimeoutError):
-        raise Stop(6) from None
+    except (MemoryError, TimeoutError) as exc:
+        raise Stop(6) from exc
     except Stop:
         raise
-    except Exception:
-        raise Stop(stage) from None
+    except Exception as exc:
+        raise Stop(stage) from exc
 
 
 ERROR = {2: "usage", 3: "unsafe_or_incomplete_input", 4: "receipt_or_snapshot_invalid",
@@ -136,38 +147,101 @@ ERROR = {2: "usage", 3: "unsafe_or_incomplete_input", 4: "receipt_or_snapshot_in
          8: "insufficient_paired_history", 9: "unapproved_tool_or_identity"}
 
 
-def limit(*_):
-    raise Stop(6)
+def limit(signum, *_):
+    raise Stop(6, "cpu" if signum == signal.SIGXCPU else "wall")
 
 
-def main(args):
+def probe_report(folder, mark):
+    """Exercise the dropped analyst with a tiny fabricated v1 history in RAM only."""
+    import sqlite3
+    import zlib
+    from mountain_service.sources import POINTS, FORECAST_FIELDS
+    mark("fixture")
+    archive.private(folder, directory=True)
+    check(not any(folder.iterdir()), 3)
+    epoch = 1796342400  # synthetic Dec 4 2026 UTC
+    through = (epoch + 96*H)*U
+    db = sqlite3.connect(":memory:")
     try:
-        check(len(args) in (2, 3) and args[0] == "--detached"
-              and (len(args) == 2 or args[2] in ("--details", "--owner", "--summary", "--expanded")), 2)
-        check(os.geteuid() != 0 and Path(args[1]) == Path.home() / "ww05a-detached", 3)
-        signal.signal(signal.SIGALRM, limit)
-        signal.signal(signal.SIGXCPU, limit)
-        signal.alarm(120)
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-        resource.setrlimit(resource.RLIMIT_CPU, (75, 80))
-        cap = 256 * 1024**2
-        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+        db.executescript(f"PRAGMA page_size=4096; {archive.SCHEMA} "
+                         f"PRAGMA application_id={archive.APP_ID}; PRAGMA user_version=1;")
+        db.execute("INSERT INTO archive_identity VALUES (?)", ("00000000-0000-4000-8000-000000000001",))
+        for hour in (9, 15, 21):
+            t = epoch + hour*H
+            r = t*U + 123456
+            for model in archive.POINT_SOURCES.values():
+                rows = [dict(**point, utc_offset_seconds=0,
+                             hourly_units=dict(time="unixtime", **FORECAST_FIELDS),
+                             hourly=dict(time=list(range(t, t+42*H, H)), temperature_2m=[-2]*42,
+                                         snowfall=[0, .5, .25]*14, wind_speed_10m=[None]*42))
+                        for point in POINTS.values()]
+                data = model.normalize(rows, fmt.utc(r))
+                packet = archive.envelope(model, model.url(None), data, r)
+                raw = store.encode(fmt.parse(packet)["revision"]).encode()
+                key = hashlib.sha256(raw).hexdigest()
+                db.execute("INSERT INTO revision VALUES(?,?)", (key, zlib.compress(raw, 1)))
+                db.execute("INSERT INTO sighting VALUES(NULL,?,?,?,?,?)",
+                           (model.key, r, r+U, key, None if hour == 9 else 6*H))
+        archive.validate(db, full=True)
+        series = inventory(db, through, mark)
+    finally:
+        db.close()
+    result = report(series, through, False, True, True, mark=mark)
+    mark("fixture_check")
+    check(result["overnight"]["both"] == result["day24"]["both"] == 1
+          and result["day24"]["to_start"][6][0] == 1, 7)
+    return result
+
+
+def execute(args, *, mark=lambda _: None, save=None, probe=False):
+    mark("arguments")
+    check(len(args) in (2, 3) and args[0] == "--detached"
+          and (len(args) == 2 or args[2] in ("--details", "--owner", "--summary", "--expanded")), 2)
+    folder = Path(args[1])
+    check(os.geteuid() != 0 and folder == Path.home() / "ww05a-detached", 3)
+    mark("limits")
+    signal.signal(signal.SIGALRM, limit)
+    signal.signal(signal.SIGXCPU, limit)
+    signal.alarm(10 if probe else 120)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_CPU, (8, 9) if probe else (75, 80))
+    cap = 256 * 1024**2
+    resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+    summary = args[-1] in ("--summary", "--expanded")
+    owner = summary or args[-1] == "--owner"
+    if probe:
+        result = probe_report(folder, mark)
+    else:
+        mark("handoff")
         expected = sys.stdin.readline(66).strip()
         check(re.fullmatch("[0-9a-f]{64}", expected), 2)
-        summary = args[-1] in ("--summary", "--expanded")
-        owner = summary or args[-1] == "--owner"
         uuid = None
         if owner:
             uuid = sys.stdin.readline(38).strip()
             check(len(uuid) == 36 and not sys.stdin.read(1), 4)
-        result = run(Path(args[1]), expected, detailed=args[-1] == "--details", owner_uuid=uuid, summary=summary)
-        output = json.dumps(result, allow_nan=False, separators=(",", ":"))
-        if owner:
-            from terminal import render, brief
-            output = (brief(result, args[-1] == "--expanded") if summary
-                      else render(result) + "\n" + output)
-            check(len(output.encode()) <= 16384, 6)
-        print(output)
+        result = run(folder, expected, detailed=args[-1] == "--details", owner_uuid=uuid,
+                     summary=summary, mark=mark)
+    mark("serialize")
+    output = json.dumps(result, allow_nan=False, separators=(",", ":"))
+    if owner:
+        mark("terminal_import")
+        from terminal import render, brief
+        if summary:
+            output = brief(result, mark=mark)
+            if args[-1] == "--expanded":
+                if save:
+                    save(output)
+                output = brief(result, True, mark=mark)
+        else:
+            output = render(result) + "\n" + output
+        mark("output")
+        check(len(output.encode()) <= 16384, 6)
+    return output
+
+
+def main(args):
+    try:
+        print(execute(args))
         return 0
     except Stop as exc:
         code = exc.args[0]

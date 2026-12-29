@@ -62,10 +62,12 @@ def render(data):
     return "\n".join(lines)
 
 
-def brief(data, expanded=False):
+def brief(data, expanded=False, *, mark=lambda _: None):
+    mark("format_header")
     lines = [f"Whitewater | archived through {data['through']} | {data['days_both']} shared Nelson dates",
              "Retrieval times UTC. Model run times unknown. A gap does not identify its cause."]
     for k in MODELS:
+        mark("format_ifs" if k == "ifs" else "format_hrdps")
         m = data["models"][k]
         axis, changed, mask, grid, unknown, shifted, identical = m["changes"]
         median, p95, maximum = m["interval_h"]
@@ -83,13 +85,16 @@ def brief(data, expanded=False):
         if grid or unknown:
             lines.append(f"  Caution. Grid changed in {grid} pairs, no comparable values in {unknown}.")
         for site in ("lodge", "nelson"):
+            mark("format_coverage")
             numeric, slots = m["numeric_slots"][site+".snowfall"]
             lead, inner, tail, empty, holes = m["snow_nulls"][site]
             lines.append(f"  {site.title()} snow {numeric}/{slots} numeric. Nulls leading {lead}, interior {inner},"
                          f" trailing {tail}, all-null slots {empty}, axis holes {holes}")
             if expanded:
+                mark("expanded_fields")
                 for variable in ("temperature_2m", "wind_speed_10m"):
                     lines.append(f"    {variable} numeric/total {values(m['numeric_slots'][site+'.'+variable])}")
+        mark("format_coverage")
         if k == "hrdps":
             s = m["lodge_snow"]
             lines.append(f"  Lodge tail-only cases among 40/48 rows {s['tail8_only']}/{s['40of48']}"
@@ -98,6 +103,7 @@ def brief(data, expanded=False):
               "Revisions from hours before start to start. Each model uses its own eligible pairs.",
               "Each cell gives unchanged/eligible, mean absolute change in cm, then rises/falls if initially >=5 cm."]
     for key, label in (("overnight", "16 to 09"), ("day24", "09 to 09")):
+        mark("format_overnight" if key == "overnight" else "format_day24")
         r = data[key]
         lines += [f"{label} paired {r['both']}/{r['n']}, IFS only {r['only'][0]}, HRDPS only {r['only'][1]},"
                   f" mean absolute model difference {r['abs_cm']} cm",
@@ -110,15 +116,19 @@ def brief(data, expanded=False):
                 cells.append(f"{model.upper()} {text}")
             lines.append(f"  {h:2}h shared {shared}  " + "   ".join(cells))
         for k in MODELS:
+            mark("format_change")
             s = r["last_update"][k]
             lines.append(f"  {k.upper()} 6h to start, crossed 15 cm up/down {values(s['up_down'][3])} of {s['n']},"
                          f" centre moved >=3h {s['moved3']}/{s['timed']} (both >=5 cm)")
             if expanded:
+                mark("expanded_tiers")
                 lines.append("    All tier crossings up/down  " + "  ".join(map(values, s["up_down"])))
     if expanded:
+        mark("expanded_hourly")
         lines.append("08-09 snow bin, next 3h decision. New selections/equal/mean absolute change cm/reused.")
         for h, row in data["at09_next3"].items():
             lines.append(f"  {h}h before 09  IFS {values(row['ifs'])}  HRDPS {values(row['hrdps'])}")
+    mark("format_nelson")
     c = data["nelson_candidate"]
     lines.append(f"Nelson temperature [{c['start']}, {c['end_exclusive']}) paired hours at 6/12/24h"
                  f" {values(c['pair_hours'])} of 48." if c else "No 48h Nelson candidate.")

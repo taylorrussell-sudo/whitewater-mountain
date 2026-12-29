@@ -810,53 +810,152 @@ def recover(run, proof, repository, stage, scratch):
 # A fresh interpreter sees no parent memory, lock, credential directory or checkout.
 # Load standard library extensions and the timezone before removing the host filesystem.
 BOOT = r"""
-import os, sys, ctypes, sqlite3, hashlib, heapq, statistics, signal, resource, time
-import html.parser, dataclasses, json, tempfile, shutil, pathlib, urllib.parse, uuid, zoneinfo
-import decimal, zlib, encodings.ascii, encodings.utf_8, encodings.latin_1
-zone = zoneinfo.ZoneInfo("America/Vancouver")
-lib = ctypes.CDLL(None)
-os.chroot(".")
-os.chdir("/")
-os.setgroups([])
-os.setresgid(65534,65534,65534)
-os.setresuid(65534,65534,65534)
-header = (ctypes.c_uint * 2)(0x20080522,0)
-caps = (ctypes.c_uint * 6)()
-if (lib.capset(header,caps) or lib.prctl(38,1,0,0,0) or lib.prctl(4,0,0,0,0)
-        or os.getgroups() or os.getresuid() != (65534,)*3 or os.getresgid() != (65534,)*3):
-    sys.exit(9)
-sys.path[:] = ["/research/ww-05a-forecast-verification-pilot"]
-import diagnose
-sys.exit(diagnose.main(["--detached","/study/ww05a-detached",sys.argv[1]]))
+import os, sys
+phase = "runtime_import"
+saved = None
+def mark(name):
+    global phase
+    phase = name
+def save(text):
+    global saved
+    saved = text
+try:
+    import ctypes, sqlite3, hashlib, heapq, statistics, signal, resource, time
+    import html.parser, dataclasses, json, tempfile, shutil, pathlib, urllib.parse, uuid, zoneinfo
+    import decimal, zlib, encodings.ascii, encodings.utf_8, encodings.latin_1
+    mark("timezone")
+    zone = zoneinfo.ZoneInfo("America/Vancouver")
+    mark("isolation")
+    lib = ctypes.CDLL(None)
+    os.chroot(".")
+    os.chdir("/")
+    mark("privilege")
+    os.setgroups([])
+    os.setresgid(65534,65534,65534)
+    os.setresuid(65534,65534,65534)
+    header = (ctypes.c_uint * 2)(0x20080522,0)
+    caps = (ctypes.c_uint * 6)()
+    if (lib.capset(header,caps) or lib.prctl(38,1,0,0,0) or lib.prctl(4,0,0,0,0)
+            or os.getgroups() or os.getresuid() != (65534,)*3 or os.getresgid() != (65534,)*3):
+        raise PermissionError
+    mark("module_import")
+    sys.path[:] = ["/modules/research/ww-05a-forecast-verification-pilot"]
+    import diagnose
+    probe = sys.argv[1] == "--probe"
+    args = ["--detached", "/study/ww05a-detached", "--expanded" if probe else sys.argv[1]]
+    output = diagnose.execute(args, mark=mark, save=save, probe=probe)
+    mark("output")
+    if probe:
+        if "All tier crossings" not in output or "temperature_2m" not in output:
+            raise ValueError
+        output = "probe_ok"
+    print(output, flush=True)
+except BaseException as exc:
+    reason = "other"
+    if "diagnose" in globals() and isinstance(exc, diagnose.Stop):
+        reason = {2:"arguments", 3:"handoff", 4:"integrity", 5:"history", 6:"limit",
+                  7:"calculation", 8:"insufficient_matches"}.get(exc.args[0], "other")
+        if len(exc.args) == 2 and exc.args[1] in ("wall","cpu"):
+            reason = exc.args[1]
+        if exc.__cause__ is not None:
+            exc = exc.__cause__
+    for cls, name in ((MemoryError,"memory"), (TimeoutError,"timeout"),
+                      (ModuleNotFoundError,"module_missing"), (ImportError,"import"),
+                      (PermissionError,"permission"), (FileNotFoundError,"missing"),
+                      (OSError,"io"), (UnicodeError,"encoding"), (ArithmeticError,"arithmetic"),
+                      (KeyError,"key"), (IndexError,"index"), (TypeError,"type"),
+                      (ValueError,"value"), (RuntimeError,"runtime")):
+        if isinstance(exc, cls):
+            reason = name
+            break
+    if "sqlite3" in globals() and isinstance(exc, sqlite3.Error):
+        reason = "sqlite"
+    os.write(2, (phase+" "+reason).encode("ascii"))
+    if (saved is not None and not probe and phase.startswith("expanded_")
+            and reason in ("key","index","type","value","arithmetic")):
+        print(saved, flush=True)
+        sys.exit(13)
+    sys.exit(12)
 """
 
 
-def analyze(scratch, bundle, files, proof, detail):
+# Only exact pairs from this vocabulary may cross the privilege boundary.
+PHASES = frozenset(b"""
+runtime_import timezone isolation privilege module_import arguments limits fixture fixture_check
+handoff detached manifest verify database inventory decode eligibility reseal ordering ifs_history
+hrdps_history calendar grid overnight day24 revisions nelson hourly serialize terminal_import
+format_header format_ifs format_hrdps format_coverage format_overnight format_day24 format_change
+format_nelson expanded_fields expanded_tiers expanded_hourly output
+""".split())
+REASONS = frozenset(b"""
+arguments handoff integrity history limit calculation insufficient_matches wall cpu memory timeout
+module_missing import permission missing io encoding arithmetic key index type value runtime sqlite other
+""".split())
+
+
+def analyst_result(child, probe):
+    prefix = "selftest_" if probe else "analysis_"
+    code = child.returncode
+    if code < 0:
+        label = {signal.SIGKILL:"kill", signal.SIGALRM:"alarm", signal.SIGXCPU:"cpu",
+                 signal.SIGSEGV:"segv", signal.SIGABRT:"abort", signal.SIGTERM:"term",
+                 signal.SIGBUS:"bus", signal.SIGILL:"illegal"}.get(-code, "other")
+        raise Stop(prefix+"signal_"+label)
+    partial = ""
+    if code in (12, 13):
+        need(len(child.stderr) <= 64, prefix+"invalid_status")
+        phase, _, reason = child.stderr.partition(b" ")
+        need(phase in PHASES and reason in REASONS, prefix+"invalid_status")
+        label = prefix+phase.decode("ascii")+"_"+reason.decode("ascii")
+        if code == 12:
+            raise Stop(label)
+        need(not probe and phase.startswith(b"expanded_")
+             and reason in (b"key", b"index", b"type", b"value", b"arithmetic"), prefix+"invalid_status")
+        partial = "WW05A incomplete "+label+" | summary only\n"
+    else:
+        need(code == 0, prefix+"interpreter_or_unreported_exit")
+        need(not child.stderr, prefix+"unexpected_stderr")
+    if probe:
+        need(child.stdout == b"probe_ok\n", prefix+"output_invalid")
+        return
+    raw = child.stdout
+    need(len(partial)+len(raw) <= 16384 and raw.startswith(b"Whitewater | archived through ")
+         and raw.endswith(b"timed Lodge fresh board snow.\n") and re.fullmatch(rb"[ -~\n]+", raw),
+         prefix+"output_invalid")
+    return partial+raw.decode("ascii")
+
+
+def analyze(scratch, bundle, files, proof, detail, *, probe=False):
     jail = scratch.mkdir(scratch.root/"jail", 0o711)
+    # FileFinder lists the import root. Keep the jail search-only and list just public code.
+    modules = scratch.mkdir(jail/"modules", 0o755)
     for name, text in files.items():
-        p = jail/name
-        need(jail in p.parents and ".." not in p.parts, "code")
+        p = modules/name
+        need(modules in p.parents and ".." not in p.parts, "code")
         for parent in reversed(p.parents):
-            if jail in parent.parents and not parent.exists():
+            if modules in parent.parents and not parent.exists():
                 scratch.mkdir(parent, 0o755)
         scratch.create(p, text.encode(), 0o644)
     pair = scratch.mkdir(scratch.mkdir(jail/"study", 0o711)/"ww05a-detached")
-    for name in (DB, META):
+    for name in (() if probe else (DB, META)):
         dest = pair/name
         with (bundle/name).open("rb") as src, dest.open("xb") as out:
             scratch.track(dest)
             shutil.copyfileobj(src, out, MIB)
             os.fchown(out.fileno(), *ANALYST)
     os.chown(pair, *ANALYST)
-    mode = "--expanded" if detail else "--summary"
-    child = subprocess.run(["/usr/bin/python3", "-ISB", "-c", BOOT, mode],
-                           input=proof["evidence"], capture_output=True, timeout=130, cwd=jail,
-                           close_fds=True, env={"LANG": "C.UTF-8", "HOME": "/study"})
-    if child.returncode:
-        raise Stop({3: "handoff", 4: "integrity", 5: "history", 6: "limits",
-                    8: "insufficient_matches", 9: "privilege_drop"}.get(child.returncode, "analysis"))
-    need(not child.stderr and 0 < len(child.stdout) <= 16384, "output")
-    return child.stdout.decode("ascii")
+    mode = "--probe" if probe else "--expanded" if detail else "--summary"
+    prefix = "selftest_" if probe else "analysis_"
+    try:
+        child = subprocess.run(["/usr/bin/python3", "-ISB", "-c", BOOT, mode],
+                               input=b"" if probe else proof["evidence"], capture_output=True,
+                               timeout=15 if probe else 130, cwd=jail, close_fds=True,
+                               env={"LANG": "C.UTF-8", "HOME": "/study"})
+    except subprocess.TimeoutExpired:
+        raise Stop(prefix+"parent_timeout") from None
+    except OSError:
+        raise Stop(prefix+"interpreter_start") from None
+    return analyst_result(child, probe)
 
 
 def transaction(mode, files):
@@ -868,6 +967,12 @@ def transaction(mode, files):
             need(time.monotonic() < END, "timeout")
             if mode == "preflight":
                 return f"WW05A local gates passed ({proof['binding']}). Repository and recovery untested.\n"
+            trial = Scratch(Path("/var/lib"))
+            try:
+                analyze(trial, None, files, None, True, probe=True)
+            finally:
+                trial.cleanup()
+            need(time.monotonic() < END, "timeout")
             scratch = Scratch(Path("/var/lib"))
             finish.callback(scratch.cleanup)
             keydir = Scratch(Path("/run"))
@@ -897,8 +1002,9 @@ def main(mode, files):
     try:
         need(os.getresuid() == os.getresgid() == (0, 0, 0)
              and mode in ("preflight", "run", "detail"), "identity_or_mode")
-        print(transaction(mode, files), end="")
-        return 0
+        output = transaction(mode, files)
+        print(output, end="")
+        return 12 if output.startswith("WW05A incomplete ") else 0
     except Stop as err:
         label = err.args[0]
     except (TimeoutError, subprocess.TimeoutExpired):

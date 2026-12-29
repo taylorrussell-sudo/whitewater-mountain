@@ -827,34 +827,223 @@ sys.exit(main("run", {}))
             for error in (b.Stop("repository_read"), subprocess.TimeoutExpired("synthetic", 1),
                           OSError("disk"), b.Stop("interrupted")):
                 client.return_value.side_effect = error
-                self.assertRaises(type(error), b.transaction, "run", {})
+                with patch.object(b, "analyze", return_value=None) as probe:
+                    self.assertRaises(type(error), b.transaction, "run", {})
+                    self.assertTrue(probe.call_args.kwargs["probe"])
                 self.assertEqual(before, set(self.scratch.iterdir()))
 
     def isolate(self):
-        # The namespace maps just our own UID. Exercise real chroot, clear capabilities,
-        # verify our original non-root IDs instead of attempting an unmapped 65534.
-        if not os.environ.get("WW05A_NAMESPACE"):
-            self.skipTest("enable disposable unshare for isolated analyst")
-        boot = b.BOOT.replace("os.setgroups([])", "").replace("os.getgroups() or", "")
-        boot = boot.replace("65534", str(IDS[0]))
-        if IDS[0] != IDS[1]:
-            self.skipTest("namespace test requires matching non-root uid/gid")
-        boot = boot.replace("import diagnose", """
-assert os.getuid() != 0 and not os.environ.get("RESTIC_PASSWORD")
-assert set(os.listdir("/")) == {"poc","mountain_service","research","study"}
-assert not os.path.exists("/run/docker.sock") and not os.path.exists("/proc")
-import diagnose""")
-        self.ctx.enter_context(patch.object(b, "BOOT", boot))
+        # Map our one non-root UID. Model the analyst's search-only access after staging.
+        if not os.environ.get("WW05A_NAMESPACE") or IDS[0] != IDS[1]:
+            self.skipTest("enable disposable unshare with matching non-root uid/gid")
         original = subprocess.run
+        self.children = []
         def launch(args, **kw):
             self.assertEqual(set(kw["env"]), {"LANG", "HOME"})
             self.assertTrue(kw["close_fds"])
-            self.assertEqual(kw["input"], self.proof["evidence"])
-            result = original(["/usr/bin/unshare", "--user", "--map-current-user", "--keep-caps", "--",
-                               *args], **kw)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            if args[-1] == "--probe":
+                self.assertEqual(kw["input"], b"")
+            jail = kw["cwd"]
+            self.assertEqual(jail.stat().st_mode & 0o777, 0o711)
+            boot = args[-2].replace("os.setgroups([])", "pass").replace("os.getgroups() or", "")
+            boot = boot.replace("65534", str(IDS[0]))
+            boot = boot.replace("import diagnose",
+                                'assert os.getuid() != 0 and not os.environ.get("RESTIC_PASSWORD"); '
+                                'assert not os.path.exists("/proc") and not os.access("/", os.R_OK); '
+                                'import diagnose')
+            jail.chmod(0o111)
+            try:
+                result = original(["/usr/bin/unshare", "--user", "--map-current-user", "--keep-caps", "--",
+                                   *args[:-2], boot, args[-1]], **kw)
+            finally:
+                jail.chmod(0o711)
+            self.children.append(result)
             return result
         self.ctx.enter_context(patch.object(subprocess, "run", launch))
+
+    def test_old_import_failure(self):
+        old = "65afc485190e6b1a4855b1e94a657e945b2a11b3:"
+        prior = {"__name__": "reviewed_65afc48"}
+        exec(compile(owner.git("cat-file", "blob", old+owner.PILOT+"/option_b.py"),
+                     "<WW-05A.3>", "exec"), prior)
+        prior["ANALYST"] = IDS
+        sources = {name: owner.git("cat-file", "blob", old+name).decode() for name in files()}
+        self.isolate()
+        self.assertRaisesRegex(prior["Stop"], "^analysis$", prior["analyze"], self.work,
+                               self.folder, sources, self.proof, True)
+        self.assertEqual(self.children[0].returncode, 1)
+        self.assertIn(b"No module named 'mountain_service'", self.children[0].stderr)
+
+    def test_probe(self):
+        self.isolate()
+        b.analyze(self.work, None, files(), None, True, probe=True)
+        self.assertEqual(self.children[0].stdout, b"probe_ok\n")
+        self.assertFalse(list((self.work.root/"jail/study/ww05a-detached").iterdir()))
+
+    def small_pair(self, *, missing=False, hole=False):
+        from synthetic import BASE as start, forecast, archive, H
+        root = Path(self.ctx.enter_context(tempfile.TemporaryDirectory(dir=self.root)))
+        records = []
+        for hour, seconds in ((15, 13), (22, 313)):
+            for key, model in archive.POINT_SOURCES.items():
+                t = start + hour*H + seconds
+                data = forecast(model, t)
+                for site, point in data["points"].items():
+                    cols = point["values"]
+                    n = len(point["times"])
+                    cols["snowfall"] = [None if missing else 0]*n
+                    cols["wind_speed_10m"] = [None]*n
+                    cols["temperature_2m"] = [None if site == "nelson" else -1.25]*n
+                    if not missing:
+                        cols["snowfall"][0] = None
+                        cols["snowfall"][-1] = None
+                        if hour == 22:
+                            cols["snowfall"][4:6] = [0.1, 0.9]
+                    if hole and key == "hrdps":
+                        point["times"] = point["times"][:6] + point["times"][7:]
+                        for values in cols.values():
+                            values.pop(6)
+                records.append((key, t, 2, data))
+        record = archive.record
+        fractions = iter((0, 1, 100000, 999999))
+        def precise(db, path, packet, **kw):
+            obj = b.parse(packet)
+            obj["retrieved_us"] += next(fractions)
+            return record(db, path, b.native(obj), **kw)
+        with patch.object(archive, "record", precise):
+            folder = fixture(root, records, through=start+48*H+.125)
+        uid = b.parse((folder/b.META).read_bytes())["archive_uuid"]
+        return folder, {"evidence": (digest(folder)+"\n"+uid+"\n").encode()}
+
+    def trial(self, folder, proof, *, detail=True, sources=None):
+        work = b.Scratch(self.scratch)
+        try:
+            return b.analyze(work, folder, sources or files(), proof, detail)
+        finally:
+            work.cleanup()
+
+    def test_sparse_fractional_dry_and_expanded(self):
+        folder, proof = self.small_pair()
+        self.isolate()
+        base = self.trial(folder, proof, detail=False)
+        full = self.trial(folder, proof)
+        for output in (base, full):
+            for text in ("2 captures", "Gaps >=6h 1", "09 to 09 paired 1/", "16 to 09 paired 1/",
+                         "36h shared 0", "unavailable", "No 48h Nelson candidate.",
+                         "mean absolute model difference 0.0 cm", "Accuracy unscored"):
+                self.assertIn(text, output)
+        self.assertNotIn("All tier crossings", base)
+        self.assertIn("All tier crossings", full)
+        self.assertIn("wind_speed_10m numeric/total 0/", full)
+
+    def test_missing_snow_and_axis_holes_still_fail_closed(self):
+        inputs = [self.small_pair(missing=True), self.small_pair(hole=True)]
+        self.isolate()
+        for folder, proof in inputs:
+            self.assertRaisesRegex(b.Stop, "^analysis_eligibility_insufficient_matches$",
+                                   self.trial, folder, proof)
+
+    def test_integrity_status_no_partial(self):
+        folder, proof = self.small_pair()
+        self.isolate()
+        with (folder/b.DB).open("ab") as f:
+            f.write(CANARY)
+        self.assertRaisesRegex(b.Stop, "^analysis_verify_value$", self.trial, folder, proof)
+        self.assertEqual(self.children[-1].stdout, b"")
+
+    def test_fault_locations_and_safe_partial(self):
+        folder, proof = self.small_pair()
+        self.isolate()
+        base = self.trial(folder, proof, detail=False)
+        for module, stage, error, reason in (
+            ("diagnose", "inventory", "ValueError", "value"),
+            ("diagnose", "decode", "KeyError", "key"),
+            ("study", "overnight", "ArithmeticError", "arithmetic"),
+            ("study", "day24", "MemoryError", "memory"),
+            ("study", "nelson", "IndexError", "index"),
+            ("diagnose", "serialize", "TypeError", "type"),
+            ("terminal", "format_change", "TypeError", "type"),
+            ("terminal", "expanded_fields", "KeyError", "key"),
+            ("terminal", "expanded_tiers", "IndexError", "index"),
+            ("terminal", "expanded_hourly", "ValueError", "value"),
+            ("terminal", "expanded_hourly", "MemoryError", "memory")):
+            sources = files()
+            key = owner.PILOT+"/"+module+".py"
+            token = 'mark("'+stage+'")'
+            self.assertIn(token, sources[key])
+            sources[key] = sources[key].replace(token, token+'; raise '+error+'("private-canary")')
+            label = "analysis_"+stage+"_"+reason
+            with self.subTest(label=label):
+                if stage.startswith("expanded_") and reason != "memory":
+                    out = self.trial(folder, proof, sources=sources)
+                    self.assertEqual(out, "WW05A incomplete "+label+" | summary only\n"+base)
+                else:
+                    self.assertRaisesRegex(b.Stop, "^"+label+"$", self.trial, folder, proof,
+                                           sources=sources)
+                    self.assertFalse(self.children[-1].stdout)
+                self.assertNotIn(b"private-canary", self.children[-1].stderr)
+
+    def test_selftest_fails_before_client_and_cleans_up(self):
+        self.host()
+        self.isolate()
+        original = b.Scratch
+        before = set(self.scratch.iterdir())
+        sources = files()
+        del sources["mountain_service/archive.py"]
+        with patch.object(b, "Scratch", side_effect=lambda p: original(self.scratch)), \
+             patch.object(b, "restic_client") as client:
+            self.assertRaisesRegex(b.Stop, "^selftest_module_import_import$", b.transaction,
+                                   "detail", sources)
+            client.assert_not_called()
+        self.assertEqual(set(self.scratch.iterdir()), before)
+
+    def test_detail_transaction_with_detached_standin(self):
+        self.host()
+        self.isolate()
+        original = b.Scratch
+        before = set(self.scratch.iterdir())
+        def detached(run, proof, repository, stage, scratch):
+            self.assertEqual([c.stdout for c in self.children], [b"probe_ok\n"])
+            self.assertEqual(proof["evidence"], self.proof["evidence"])
+            return self.folder
+        with patch.object(b, "Scratch", side_effect=lambda p: original(self.scratch)), \
+             patch.object(b, "restic_client", return_value=None), \
+             patch.object(b, "recover", side_effect=detached) as selected:
+            output = b.transaction("detail", files())
+            selected.assert_called_once()
+        self.assertEqual(set(self.scratch.iterdir()), before)
+        self.assertEqual(len(self.children), 2)
+        self.assertIn("All tier crossings", output)
+        self.assertEqual(output.count("198 captures"), 2)
+        self.assertNotIn("probe_ok", output)
+
+    def test_child_status_protocol(self):
+        for code, stdout, stderr, label in (
+              (-9, b"", CANARY, "signal_kill"),
+              (-b.signal.SIGXCPU, b"", CANARY, "signal_cpu"),
+              (1, b"", CANARY, "interpreter_or_unreported_exit"),
+              (12, CANARY, b"privilege permission", "privilege_permission"),
+              (12, b"", b"runtime_import module_missing", "runtime_import_module_missing"),
+              (12, b"", b"isolation io", "isolation_io"),
+              (12, b"", b"detached handoff", "detached_handoff"),
+              (12, b"", b"database sqlite", "database_sqlite"),
+              (12, b"", b"decode wall", "decode_wall"),
+              (12, b"", b"verify "+CANARY, "invalid_status"),
+              (12, b"", CANARY+b" value", "invalid_status"),
+              (13, b"", b"verify value", "invalid_status"),
+              (0, b"", CANARY, "unexpected_stderr"),
+              (0, CANARY, b"", "output_invalid"),
+              (0, b"x"*16385, b"", "output_invalid")):
+            result = subprocess.CompletedProcess([], code, stdout, stderr)
+            self.assertRaisesRegex(b.Stop, "^analysis_"+label+"$", b.analyst_result, result, False)
+
+    def test_launcher_failure_and_timeout(self):
+        for fault, label in ((OSError("private"), "interpreter_start"),
+                             (subprocess.TimeoutExpired("private", 1), "parent_timeout")):
+            with patch.object(b.subprocess, "run", side_effect=fault):
+                self.assertRaisesRegex(b.Stop, "^analysis_"+label+"$", self.trial,
+                                       self.folder, self.proof)
+
 
     def test_detail(self):
         self.isolate()

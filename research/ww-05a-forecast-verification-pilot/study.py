@@ -371,19 +371,25 @@ def nelson_support(series, through):
     return {"start": stamp(start*U), "end_exclusive": stamp(end*U), "pair_hours": counts}
 
 
-def report(series, through, details, owner=False, summary=False):
+def report(series, through, details, owner=False, summary=False, *, mark=lambda _: None):
+    mark("ordering")
     for line in series.values():
         line.order()
-    models = {k:describe(series[k], through, details, owner) for k in MODELS}
+    models = {}
+    for k in MODELS:
+        mark("ifs_history" if k == "ifs" else "hrdps_history")
+        models[k] = describe(series[k], through, details, owner)
     result = dict(study="WW05A/1", verification="unscored", models=models)
     times = [line.rows[0].r for line in series.values() if line.rows]
     if not times:
         return result
+    mark("calendar")
     start = min(times)
     first = datetime.combine(day(start), datetime.min.time(), NELSON).replace(hour=9)
     targets = [int(first.timestamp()) + j*24*H for j in range(LIMIT+2)
                if start <= (int(first.timestamp()) + j*24*H)*U <= through]
     grid = range(ceil(start/(3*H*U))*3*H, through//U+1, 3*H)
+    mark("grid")
     for k, line in series.items():
         ready = Counter()
         for decision in grid:
@@ -400,12 +406,17 @@ def report(series, through, details, owner=False, summary=False):
         if details:
             models[k]["grid"] = ready
     result["days_both"] = len(set.intersection(*[{day(c.r) for c in x.rows} for x in series.values()]))
-    result.update(overnight=plans(series, targets, 17, details, owner, summary),
-                  day24=plans(series, targets, 24, details, owner, summary))
+    mark("overnight")
+    result["overnight"] = plans(series, targets, 17, details, owner, summary)
+    mark("day24")
+    result["day24"] = plans(series, targets, 24, details, owner, summary)
     if owner:
+        mark("revisions")
         result.update(study="WW05A/1-owner", through=stamp(through),
-                      at09_next3=endpoint_revisions(series, targets),
-                      nelson_candidate=nelson_support(series, through))
+                      at09_next3=endpoint_revisions(series, targets))
+        mark("nelson")
+        result["nelson_candidate"] = nelson_support(series, through)
     if details:
+        mark("hourly")
         result["at09"] = hourly(series, targets)
     return result
