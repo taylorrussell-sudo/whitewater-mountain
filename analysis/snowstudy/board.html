@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; form-action 'none'">
+<title>Snow notebook · Offline practice</title>
+<link rel="stylesheet" href="board.css">
+</head><body>
+<header><div class="wrap brand">
+<svg viewBox="0 0 55 36" aria-hidden="true"><path d="M1 33 20 4l10 16 8-12 16 25H1" fill="#94deca"/><path d="m13 19 7-11 8 14-8-5Z" fill="white"/></svg>
+<strong>Snow notebook</strong><span>Offline practice</span></div></header>
+<main class="wrap">
+<p class="notice"><b>Synthetic entries only.</b> Nothing is saved on this device unless you export. Reload to start over.</p>
+<div class="layout">
+<section>
+<h1 id="heading">Record a check</h1>
+<form id="form" autocomplete="off">
+<label>Board<select name="site"></select></label>
+<div class="pair">
+<label>Date<input name="day" type="date" required value="2026-12-29"></label>
+<label>Local time<input type="time" name="clock" required value="09:00"></label>
+</div>
+<small id="zone"></small>
+<fieldset><legend>What did you see?</legend><div id="kinds"></div></fieldset>
+<div class="pair" id="numbers" hidden>
+<label id="low">Depth<input name="low" inputmode="decimal" type="number" min="0" step="any"></label>
+<label><span id="limit">Upper (optional)</span><input name="high" inputmode="decimal" type="number" min="0.001" step="any"></label>
+</div>
+<p id="help"></p>
+<label class="check" id="continuity"><input type="checkbox" name="continuous">I verified no further clear or gap since the last recorded clear.</label>
+<details><summary>Instrument, time, quality &amp; notes</summary>
+<div class="pair">
+<label>Units<select name="unit"><option>cm</option><option>mm</option><option>in</option></select></label>
+<label>Confidence<select name="confidence"><option>high</option><option>limited</option><option>unknown</option></select></label>
+<label>Original time zone<input name="tz" required value="America/Vancouver"></label>
+<label>UTC offset<input name="offset" required pattern="[+\-][0-9]{2}:[0-9]{2}" value="-07:00"></label>
+<label>Instrument<input name="instrument" required></label>
+<label>Method<input name="method" required></label>
+<label>Source<input name="source" required></label>
+<label>Permission reference<input name="permission" required></label>
+</div>
+<fieldset><legend>Possible issues</legend><div id="flags"></div></fieldset>
+<label>For a same-time clear, ID of reading immediately before it<input name="after_read" placeholder="e.g. E2"></label>
+<label>Notes<textarea name="notes" rows="2"></textarea></label>
+</details>
+<p role="alert" id="error"></p>
+<button type="submit">Add entry</button><button type="button" id="cancel" hidden>Cancel correction</button>
+</form></section>
+<aside><div class="title"><h2>Recent entries</h2><span id="count"></span></div>
+<p>Practice log · Newest entry first</p><div id="entries"></div>
+<button id="export">Export synthetic JSON</button>
+<details><summary>Add a practice board</summary>
+<form id="add"><label>Board name<input name="site" required maxlength="32"></label>
+<label>Instrument ID<input name="instrument" required></label>
+<label>Latitude<input name="lat" type="number" min="-90" max="90" step="any" required></label>
+<label>Longitude<input name="lon" type="number" min="-180" max="180" step="any" required></label>
+<label>Elevation (m)<input name="height" type="number" min="-500" max="9000" step="any" required></label>
+<button>Add practice board</button></form></details>
+<p id="status" role="status"></p>
+</aside></div>
+</main><script src="board.js"></script></body></html>
