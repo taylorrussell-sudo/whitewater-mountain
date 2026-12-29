@@ -1,10 +1,10 @@
 # WW-05A · What can Whitewater’s forecast history tell us?
 
-## WW-05A.1 · selected Option B, pending independent review
+## WW-05A.2 · local preflight only
 
-**Yes. One selective recovery can support an assessment without a permanent component.** Start with the [proposed operator block](option-b.md). It defaults to a local preflight because the private bindings remain unconfirmed. After separate authorization, run or detail uses the same checks, reads the two archive artifacts from one accepted encrypted System snapshot, analyzes private copies without privilege and removes only tracked scratch. No new backup. An earlier verified cutoff is useful.
+The owner ran the prior preflight and reported four credential-binding failures. [Diagnosis and test evidence](credential-compatibility.md) · [proposed single operator block](option-b.md#decision-before-a-run) · [trust boundaries](option-b-review.md). **Review this version before use.** The same synthetic layout reproduces the entire old result and passes the revised check. The current private installation remains unqualified.
 
-[Trust boundaries and pins](option-b-review.md) · [synthetic terminal example](OPTION-B-EXAMPLE.md) · [Compatibility finding and tests](compatibility.md) · [Earlier Option B handoff](option-b-handoff.md). No real receipt, Pi access or historical scores. The previous [detached-only procedure](operator.md) and [acquisition research](acquisition.md) are retained for provenance.
+The updated block refreshes the independent bare Git objects as needed, verifies the public code, checks protected local evidence and stops. It has no recovery switch. Recovery and historical analysis would require separate authorization. [Previous System configuration finding](compatibility.md) · [synthetic report](OPTION-B-EXAMPLE.md) · [original Option B handoff](option-b-handoff.md). No real archive or observations have been analyzed.
 
 The owner reported 198 sightings per model on December 28 at 08:29 Pacific, up three each from the prior evening. A changed fingerprint and HRDPS moving from 40/48 to 43/48 are consistent with refreshed guidance. Only same-hour comparisons and actual null locations can distinguish changes in weather from changes in coverage.
 

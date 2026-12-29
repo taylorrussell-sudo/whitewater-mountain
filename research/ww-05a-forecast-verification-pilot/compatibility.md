@@ -1,5 +1,7 @@
 # WW-05A.1 · System script compatibility
 
+> Historical WW-05A.1 record. Its configuration checks remain in force. Its credential assumptions, pins and test totals are superseded by [WW-05A.2](credential-compatibility.md). Use only the [updated preflight proposal](option-b.md) after approval.
+
 **Confirmed defect. Actual Pi applicability remains conditional.** The [old reader](https://github.com/taylorrussell-sudo/whitewater-mountain/blob/d063ef0be5c81b49ac3f4e0e27bf8a6407cb373b/research/ww-05a-forecast-verification-pilot/option_b.py#L102-L155) rejected a later approved script twice. On one synthetic WD-07 transition, the exact old `installation()` failed with `installation_files`. Supplying the correctly regenerated current configuration directly to the old `select()` independently failed with `configuration`. The [corrected reader](option_b.py) passed the same fixture.
 
 **Ready for independent approval of [local preflight](option-b.md#decision-before-a-run) only.** The owner reports successful later backups and targeted recovery. Those observations cannot establish the private hashes, paths, effective unit or current transaction state. The preflight checks these locally without invoking the installed guard, adapter or Restic. It never starts a backup or reads the live database.
