@@ -195,13 +195,18 @@ SIMPLE = re.compile(r"/[A-Za-z0-9_./+-]+")
 LOCATOR = re.compile(rb"rclone:([A-Za-z0-9_][A-Za-z0-9_.-]*):([A-Za-z0-9_./+-]+)")
 
 
-def operator_input(path, account, *, checkout=False):
+def operator_input(path, account, *, role):
     """Narrower version of the pinned open_local. Hold and recheck the path chain."""
+    need(role in ("checkout", "password", "rclone"), "binding")
+    checkout = role == "checkout"
+    rclone = role == "rclone"
     home = Path(account.pw_dir)
     need(home.is_absolute() and len(home.parts) >= 3 and path.is_relative_to(home)
          and ".." not in path.parts and path != home, "outside_home")
     if not checkout:
         need(path.is_relative_to(home/".config"), "outside_config")
+    if rclone:
+        need(path.parent.parent == home/".config", "outside_config")
     for parent in reversed(home.parents):
         node(parent, directory=True)
     with ExitStack() as stack:
@@ -217,15 +222,21 @@ def operator_input(path, account, *, checkout=False):
         for index, name in enumerate(parts):
             leaf = index == len(parts)-1 and not checkout
             st = os.stat(name, dir_fd=parent, follow_symlinks=False)
-            need(st.st_uid == account.pw_uid and st.st_gid == account.pw_gid, "owner")
+            # The pinned upgrader permits operator_owned for the password only.
+            uid = 0 if leaf and rclone else account.pw_uid
+            need(st.st_uid == uid and st.st_gid == account.pw_gid, "owner")
             if leaf:
                 need(stat.S_ISREG(st.st_mode) and st.st_nlink == 1, "file_type")
-                need(stat.S_IMODE(st.st_mode) in (0o400, 0o600) and 0 < st.st_size <= MIB, "file_mode")
+                modes = (0o600,) if rclone else (0o400, 0o600)
+                need(stat.S_IMODE(st.st_mode) in modes and 0 < st.st_size <= MIB, "file_mode")
             else:
+                private = index == 0 or (rclone and index == len(parts)-2)
                 need(stat.S_ISDIR(st.st_mode) and not st.st_mode & 0o7022
-                     and (index or stat.S_IMODE(st.st_mode) == 0o700), "directory")
+                     and (not private or stat.S_IMODE(st.st_mode) == 0o700), "directory")
             fd = opened(name, os.O_RDONLY if leaf else directory, parent)
-            need(os.path.samestat(st, os.fstat(fd)), "substitution")
+            opened_stat = os.fstat(fd)
+            need(os.path.samestat(st, opened_stat) and st.st_ctime_ns == opened_stat.st_ctime_ns
+                 and (opened_stat.st_uid, opened_stat.st_gid) == (uid, account.pw_gid), "substitution")
             chain.append((parent, name, st))
             parent = fd
         if not checkout:
@@ -244,12 +255,12 @@ def operator_account(checkout):
     account = pwd.getpwuid(int(SUDO_UID))
     need(account.pw_uid == int(SUDO_UID) and account.pw_gid > 0
          and account.pw_name != "whitewater-mountain", "caller")
-    operator_input(checkout, account, checkout=True)
+    operator_input(checkout, account, role="checkout")
     return account
 
 
 def drive_config(data, remote):
-    """Only stage the selected Drive section from an operator-writable config."""
+    """Only stage the selected Drive section from the root-owned config."""
     allowed = {b"type", b"scope", b"token", b"client_id", b"client_secret", b"team_drive",
                b"root_folder_id", b"shared_with_me", b"trashed_only", b"use_trash"}
     fields, selected, seen = {}, False, False
@@ -442,7 +453,7 @@ def credentials(wrapper, script):
             need(ARCHIVE not in path.parents and STATE not in path.parents, "unsafe_path")
             if account and path.is_relative_to(Path(account.pw_dir)):
                 report[role] += ".operator"
-                data = operator_input(path, account)
+                data = operator_input(path, account, role=role)
                 if role == "rclone" and remote:
                     return drive_config(data, remote[1])
             else:

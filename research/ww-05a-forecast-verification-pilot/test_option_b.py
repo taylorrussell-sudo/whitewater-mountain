@@ -166,12 +166,12 @@ class Recovery(unittest.TestCase):
         self.ctx.enter_context(patch.object(b, "platform", return_value="russell-pi-backup.timer"))
         self.ctx.enter_context(patch.object(b.shutil, "disk_usage", return_value=SimpleNamespace(free=500*b.MIB)))
 
-    def evolve(self, *, music=False, journal=True, unsupported=False):
+    def evolve(self, *, music=False, journal=True, unsupported=False, bindings=b""):
         # Regenerate the Mountain format-1 configuration exactly as the System stage would.
         job = self.root/"system_job"
         prior = job.read_bytes()
         self.ctx.callback(job.write_bytes, prior)
-        candidate = prior + b'cp -a "$wd_root/system-export/." "$target/wd00/"\n'
+        candidate = prior + bindings + b'cp -a "$wd_root/system-export/." "$target/wd00/"\n'
         if music:
             candidate += b'restic backup --exclude-file "$patterns" music-assistant\n'
         if unsupported:
@@ -412,22 +412,33 @@ class Recovery(unittest.TestCase):
                 b.credentials(wrapper, script)
 
     def mixed(self):
-        # Real ordinary-user files. Simulate distinct root ownership for the protected prefix only.
+        # Ordinary-user files with a synthetic protected prefix and one simulated root leaf.
         self.home = b.UNITS/"home"
         self.context = self.home/".config"
         self.context.mkdir(parents=True)
         self.context.chmod(0o755)
-        checkout = self.home/"work"
-        checkout.mkdir()
+        checkout = self.home/"apps"/"work"
+        checkout.mkdir(parents=True)
+        checkout.parent.chmod(0o755)
         self.tools = b.UNITS/"etc"/"pin"
         self.tools.mkdir(parents=True)
         (self.tools/"upgrade.py").write_bytes((self.root/"upgrade.py").read_bytes())
         (self.tools/"utility-commit").write_bytes((owner.OPERATOR+"\n").encode())
         (self.tools/"release-template").write_bytes(b"{{version}} {{commit}}\n")
-        self.key, self.conf = self.context/"key", self.context/"client"
+        self.key, self.conf = self.context/"key", self.context/"remote"/"client"
+        self.conf.parent.mkdir(mode=0o700)
         self.key.write_bytes(CANARY)
         self.selected = b'[synthetic]\ntype = drive\ntoken = {"access_token":"synthetic-only"}\n'
         self.conf.write_bytes(self.selected+b"[irrelevant]\ntype = local\n")
+        # Project ownership onto the exact inode, never onto a replacement at the same name.
+        identity, self.conf_ids = self.conf.stat(), (0, IDS[1])
+        def metadata(st):
+            if not os.path.samestat(st, identity):
+                return st
+            return os.stat_result((*st[:4], *self.conf_ids, *st[6:]), {"st_ctime_ns": st.st_ctime_ns})
+        real_stat, real_fstat = os.stat, os.fstat
+        self.ctx.enter_context(patch.object(os, "stat", lambda *a, **kw: metadata(real_stat(*a, **kw))))
+        self.ctx.enter_context(patch.object(os, "fstat", lambda fd: metadata(real_fstat(fd))))
         self.account = SimpleNamespace(pw_uid=IDS[0], pw_gid=IDS[1], pw_dir=str(self.home), pw_name="fixture")
         self.ctx.enter_context(patch.object(b.pwd, "getpwuid", return_value=self.account))
         original = b.node
@@ -444,6 +455,74 @@ class Recovery(unittest.TestCase):
         self.wrapper.write_text(self.text)
         self.journal["wrapper_sha256"] = b.digest(self.wrapper.read_bytes())
         self.script = (self.root/"system_job").read_text()
+
+    def test_reproduce_rclone_owner_result(self):
+        self.mixed()
+        bindings = "".join(s for s in self.text.splitlines(True) if s.startswith("export "))
+        self.evolve(music=True, bindings=bindings.encode())
+        self.host()
+        before = owner.git("cat-file", "blob", "3442162675a0743f6d22d949ddee74a6629ef8e2:"
+                           +owner.PILOT+"/option_b.py")
+        prior = {"__name__": "reviewed_3442162"}
+        exec(compile(before, "<WW-05A.2>", "exec"), prior)
+        prior.update(node=b.node, ETC=b.ETC, SUDO_UID=b.SUDO_UID)
+        job = (self.root/"system_job").read_text()
+        with self.assertRaises(prior["Stop"]) as failure:
+            prior["credentials"](self.text, job)
+        self.assertEqual(str(failure.exception),
+                         "local_binding_access_rclone utility=wrapper.directory.ok "
+                         "checkout=wrapper.reference.ok template=wrapper.directory repository=absent "
+                         "locator=job+wrapper.literal password=job+wrapper.literal.operator.ok "
+                         "rclone=job+wrapper.literal.operator.owner")
+        self.assertIn("wd00_evidenced_change", self.preflight())
+        values, _ = b.credentials(self.text, job)
+        self.assertEqual(values, dict(self.secrets, **{"rclone.conf": self.selected}))
+
+    def test_rclone_leaf_policy(self):
+        self.mixed()
+        for ids in (IDS, (IDS[0]+1, IDS[1]), (0, 0), (0, IDS[1]+1)):
+            self.conf_ids = ids
+            self.assertRaisesRegex(b.Stop, "rclone=.*operator.owner", b.credentials, self.text, self.script)
+        self.conf_ids = (0, IDS[1])
+        for mode in (0o400, 0o640, 0o602, 0o700, 0o4600):
+            self.conf.chmod(mode)
+            self.assertRaisesRegex(b.Stop, "rclone=.*file_mode", b.credentials, self.text, self.script)
+        self.conf.chmod(0o600)
+        self.assertRaisesRegex(b.Stop, "owner", b.operator_input, self.conf, self.account, role="password")
+        for path in (self.home/"apps", self.context, self.conf.parent):
+            old = path.stat().st_mode
+            path.chmod(0o775)
+            self.assertRaisesRegex(b.Stop, "directory", b.credentials, self.text, self.script)
+            path.chmod(old)
+        self.conf.parent.chmod(0o755)
+        self.assertRaisesRegex(b.Stop, "rclone=.*directory", b.credentials, self.text, self.script)
+
+    def test_rclone_links_and_replacement(self):
+        self.mixed()
+        copy = self.conf.with_name("other")
+        os.link(self.conf, copy)
+        self.assertRaisesRegex(b.Stop, "file_type", b.credentials, self.text, self.script)
+        copy.unlink()
+        self.conf.rename(copy)
+        self.conf.symlink_to(copy)
+        self.assertRaises(b.Stop, b.credentials, self.text, self.script)
+        self.conf.unlink()
+        copy.rename(self.conf)
+        for during in ("open", "fdopen"):
+            original = getattr(os, during)
+            def swap(*args, **kw):
+                if during == "fdopen" or args[0] == self.conf.name:
+                    self.conf.rename(copy)
+                    self.conf.write_bytes(self.selected)
+                return original(*args, **kw)
+            with patch.object(os, during, side_effect=swap):
+                self.assertRaisesRegex(b.Stop, "substitution", b.operator_input,
+                                       self.conf, self.account, role="rclone")
+            copy.replace(self.conf)
+        moved = self.context/"moved"
+        self.conf.parent.rename(moved)
+        self.conf.parent.symlink_to(moved)
+        self.assertRaises(b.Stop, b.credentials, self.text, self.script)
 
     def test_reproduce_owner_result(self):
         self.mixed()
@@ -549,7 +628,7 @@ class Recovery(unittest.TestCase):
                 return original(*args, **kw)
             with patch.object(os, during, side_effect=swap):
                 self.assertRaisesRegex(b.Stop, "substitution", b.operator_input,
-                                       self.key, self.account)
+                                       self.key, self.account, role="password")
 
     def test_untrusted_locator_and_ambiguity(self):
         self.mixed()
@@ -575,7 +654,8 @@ class Recovery(unittest.TestCase):
         for data in (self.selected*2, self.selected+b"service_account_file = other\n",
                      self.selected.replace(b"drive", b"sftp"), b"RCLONE_ENCRYPT_V0:"):
             self.conf.write_bytes(data)
-            self.assertRaisesRegex(b.Stop, "access_rclone", b.credentials, self.text, self.script)
+            self.assertRaisesRegex(b.Stop, "duplicate_remote|drive_options|drive_profile",
+                                   b.credentials, self.text, self.script)
 
     def test_installation_siblings(self):
         self.mixed()
