@@ -1,3 +1,3 @@
 # Latest completion report
 
-[WW-05A.2 · local credential-binding compatibility](2026-12-28_1843_ww-05a-2-credential-compatibility.md)
+[WW-05A.3 · Rclone configuration ownership](2026-12-28_2037_ww-05a-3-rclone-ownership.md)
