@@ -737,7 +737,8 @@ footer {font-size:12px}
   .model-key {margin:2px 0}
 }
 [data-live] .model-table tbody tr:not(:first-child) td,#hrdps-hourly td:last-child,
-.powder strong,.night-models {white-space:nowrap}
+.powder strong:has(small),.night-models {white-space:nowrap}
+[data-live] .powder strong:not(:has(small)) {font-size:16px;overflow-wrap:anywhere}
 #snow-evidence details {border-top:1px solid var(--line)}
 #snow-evidence summary {color:var(--blue)}
 #snow-evidence .evidence {margin:5px 0 10px}
@@ -770,6 +771,9 @@ footer {font-size:12px}
   [data-live] .night-models {font-size:14px}
   [data-live] #forecast-snow {display:flex;gap:4px 12px}
   [data-live] #snow-detail .detail-body {padding-inline:8px}
+}
+@media(max-width:365px) {
+  [data-live] .powderpair {grid-template-columns:1fr}
 }
 </style></head><body><div id="dashboard-scroll"><header><div class="brand"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M4 48 21 23 29 35 41 9 57 48Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/><path d="m34 24 7-15 7 17-7-5Z" fill="currentColor"/><path d="M6 53h49" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><div><div class="kicker">Nelson · British Columbia</div><h1>Whitewater <span>Mountain</span></h1></div></div><div class="toolbar"><label class="simulation-only"><span class="kicker">Scenario </span><select id="scenario"><option value="powder">Powder day</option><option value="storm">Incoming storm</option><option value="normal">Normal winter day</option><option value="warm">Warm / rain-on-snow</option><option value="exceptional">Exceptional snowfall</option><option value="inversion">Valley temperature inversion</option></select></label><label for="theme"><span class="kicker">Theme </span><select id="theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto" selected>Auto</option></select></label><button class="live-only" id="refresh-button" aria-describedby="weather-budget" disabled>Refresh Data</button></div></header><main><div class="demo simulation-only"><strong>Simulation</strong> · Fictional conditions and camera samples</div><div class="demo live-only">
   <strong>Private weather</strong> · <span id="live-summary-compact" role="status">Loading weather…</span>
