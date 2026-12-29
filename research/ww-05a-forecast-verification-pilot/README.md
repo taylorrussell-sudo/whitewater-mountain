@@ -1,10 +1,10 @@
 # WW-05A · What can Whitewater’s forecast history tell us?
 
-## Follow-up · one owner run on the existing Pi
+## Selected Option B · review before any Pi execution
 
-**Yes, without a permanent component.** Reuse one authorized, verified detached pair. If none survived the normal cleanup, separately approve selective recovery of just the two artifacts from an existing accepted System snapshot. The supported live snapshot path needs a separate provenance and writer-impact decision. Never start another backup for this study.
+**Yes. One selective recovery can support an assessment without a permanent component.** Start with the [proposed operator block](option-b.md). It defaults to a local preflight because the private bindings remain unconfirmed. After separate authorization, run or detail uses the same checks, reads the two archive artifacts from one accepted encrypted System snapshot, analyzes private copies without privilege and removes only tracked scratch. No new backup. An earlier verified cutoff is useful.
 
-**Start with [input selection](acquisition.md), then [the single proposed owner block](operator.md).** [Synthetic December 28 report](OWNER-EXAMPLE.md) · [follow-up handoff](follow-up.md). No Pi execution, private receipts or native tests here. One unprivileged analysis, no acquisition privileges and no receipt bypass. The example answers questions about coverage, forecast change and agreement only.
+[Trust boundaries and pins](option-b-review.md) · [synthetic terminal example](OPTION-B-EXAMPLE.md) · [Option B handoff and tests](option-b-handoff.md). No real receipt, Pi access or historical scores. The previous [detached-only procedure](operator.md) and [acquisition research](acquisition.md) are retained for provenance.
 
 The owner reported 198 sightings per model on December 28 at 08:29 Pacific, up three each from the prior evening. A changed fingerprint and HRDPS moving from 40/48 to 43/48 are consistent with refreshed guidance. Only same-hour comparisons and actual null locations can distinguish changes in weather from changes in coverage.
 
