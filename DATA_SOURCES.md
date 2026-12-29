@@ -1,5 +1,9 @@
 # Data sources and validation status
 
+## v0.7.1 candidate · 29 December 2026
+
+Presentation only. No new provider contacts, sources, permissions, retention, clock adjustments or archive changes. The in-progress 08:00–09:00 amount uses the complete hour ending at 09:00. The [station analysis](review/v0.7.1/README.md#why-advancing-mountain-observations-can-stay-stale) reproduces stale-on-arrival observations offline. GIFs remain user-initiated external destinations under [existing restrictions](review/v0.7.1/HOST.md).
+
 ## v0.7.0 · 28 December 2026
 
 The renderer consumes existing local weather/status responses. It introduces no collector, provider request budget, archive query or retention. Both Open-Meteo snow products share a 7:1 conversion assumption. Their agreement describes deterministic guidance. IFS temperature ranges require every hourly endpoint. GFS colors use sampled states only. A missing crossing cannot resolve a snowline. Keep the Whitewater station clock provisional, with two-hour freshness and the surface gate unchanged.

@@ -554,13 +554,16 @@ class LiveDashboardTest(unittest.TestCase):
         report.update(overnight=.01)
         report["24h"] = 14.99
         for a, b, label, status in (
-            (0, 0, "0 cm", "Strong agreement"), (.35, 4.98, "<1–<5 cm", "Models split"),
+            (0, 0, "0 cm", "Strong agreement"), (.35, 4.98, "<1–<5 cm", "Strong agreement"),
+            (.35, 5.1, "<1–5 cm", "Models split"),
             (1.7, 2.1, "2 cm", "Strong agreement"), (None, 3.1, "3 cm", "HRDPS only"),
             (None, None, "Unavailable", "Insufficient data"),
         ):
             with self.subTest(ifs=a, hrdps=b):
                 for key, value in (("ifs", a), ("hrdps", b)):
-                    weather["sources"][key]["data"]["points"]["lodge"]["values"]["snowfall"][1] = value
+                    values = weather["sources"][key]["data"]["points"]["lodge"]["values"]
+                    values["snowfall"][1] = value
+                    values["temperature_2m"][1] = -5
                 page.reload()
                 expect(page.locator("#forecast-snow dd")).to_have_text(label)
                 expect(page.locator("#forecast-meta")).to_contain_text("in progress")
