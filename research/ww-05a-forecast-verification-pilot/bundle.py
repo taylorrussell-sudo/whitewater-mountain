@@ -6,7 +6,9 @@ import subprocess
 import sys
 
 PILOT = "research/ww-05a-forecast-verification-pilot"
-PINS = ("7a748179a92a280282f344a005825dd424eec0d6",
+PINS = ("d907a6023dc8fb6c4ffa121d584e53a9f21defd8",
+        "ddcd980a1d282216d06a3e056cd2f1fabac6fc14",
+        "7a748179a92a280282f344a005825dd424eec0d6",
         "d063ef0be5c81b49ac3f4e0e27bf8a6407cb373b",
         "fa1eba6818df18852c1301ed7b7fa384307e37c8",
         "d114cfc567e660edf4edf35c2a7982280dad5a2c",

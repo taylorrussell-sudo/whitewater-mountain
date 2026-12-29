@@ -188,44 +188,278 @@ def select(status, journal, config, ids):
                 sha=m["sha256"], at=at, checked=checked)
 
 
+UTILITY_COMMIT = b"1724982bb75d56945974917da0bad5a0eb4ce558"
+SUDO_UID = os.environ.get("SUDO_UID", "")  # sudo metadata only, cross-checked against --repo
+ETC = Path("/etc")
+SIMPLE = re.compile(r"/[A-Za-z0-9_./+-]+")
+LOCATOR = re.compile(rb"rclone:([A-Za-z0-9_][A-Za-z0-9_.-]*):([A-Za-z0-9_./+-]+)")
+
+
+def operator_input(path, account, *, checkout=False):
+    """Narrower version of the pinned open_local. Hold and recheck the path chain."""
+    home = Path(account.pw_dir)
+    need(home.is_absolute() and len(home.parts) >= 3 and path.is_relative_to(home)
+         and ".." not in path.parts and path != home, "outside_home")
+    if not checkout:
+        need(path.is_relative_to(home/".config"), "outside_config")
+    for parent in reversed(home.parents):
+        node(parent, directory=True)
+    with ExitStack() as stack:
+        def opened(name, flags, parent=None):
+            fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            stack.callback(os.close, fd)
+            return fd
+
+        directory = os.O_RDONLY | os.O_DIRECTORY
+        parent = opened(home.parent, directory)
+        chain = []
+        parts = (home.name, *path.relative_to(home).parts)
+        for index, name in enumerate(parts):
+            leaf = index == len(parts)-1 and not checkout
+            st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            need(st.st_uid == account.pw_uid and st.st_gid == account.pw_gid, "owner")
+            if leaf:
+                need(stat.S_ISREG(st.st_mode) and st.st_nlink == 1, "file_type")
+                need(stat.S_IMODE(st.st_mode) in (0o400, 0o600) and 0 < st.st_size <= MIB, "file_mode")
+            else:
+                need(stat.S_ISDIR(st.st_mode) and not st.st_mode & 0o7022
+                     and (index or stat.S_IMODE(st.st_mode) == 0o700), "directory")
+            fd = opened(name, os.O_RDONLY if leaf else directory, parent)
+            need(os.path.samestat(st, os.fstat(fd)), "substitution")
+            chain.append((parent, name, st))
+            parent = fd
+        if not checkout:
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                data = stream.read(MIB+1)
+            need(len(data) == st.st_size, "substitution")
+        for parent, name, st in reversed(chain):
+            after = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            need(os.path.samestat(st, after) and st.st_ctime_ns == after.st_ctime_ns, "substitution")
+        return None if checkout else data
+
+
+def operator_account(checkout):
+    # The pinned GitRelease uses the trusted checkout owner. Never infer it from a secret.
+    need(re.fullmatch("[0-9]{1,5}", SUDO_UID) and 1000 <= int(SUDO_UID) < 65534, "caller")
+    account = pwd.getpwuid(int(SUDO_UID))
+    need(account.pw_uid == int(SUDO_UID) and account.pw_gid > 0
+         and account.pw_name != "whitewater-mountain", "caller")
+    operator_input(checkout, account, checkout=True)
+    return account
+
+
+def drive_config(data, remote):
+    """Only stage the selected Drive section from an operator-writable config."""
+    allowed = {b"type", b"scope", b"token", b"client_id", b"client_secret", b"team_drive",
+               b"root_folder_id", b"shared_with_me", b"trashed_only", b"use_trash"}
+    fields, selected, seen = {}, False, False
+    for raw in data.splitlines():
+        line = raw.strip()
+        if not line or line.startswith((b";", b"#")):
+            continue
+        if line.startswith(b"["):
+            selected = line == b"["+remote+b"]"
+            need(not (selected and seen), "duplicate_remote")
+            seen |= selected
+        elif selected:
+            key, sep, value = line.partition(b"=")
+            key = key.strip()
+            need(sep and key in allowed and key not in fields and b"\0" not in value, "drive_options")
+            fields[key] = value.strip()
+    need(fields.get(b"type") == b"drive" and fields.get(b"token"), "drive_profile")
+    token = parse(fields[b"token"])
+    need(isinstance(token, dict) and (token.get("access_token") or token.get("refresh_token")), "drive_token")
+    return b"["+remote+b"]\n"+b"".join(k+b" = "+v+b"\n" for k, v in fields.items())
+
+
+def script_bindings(text, wrapper):
+    """Recognize literal assignments and simple references in fingerprinted source only."""
+    # No execution, sourcing, shell expansion or substitute environment.
+    source = re.sub(r"\\\n[ \t]*", " ", text)
+    source = "\n".join(re.split(r"(?:^|[ \t])#", line, maxsplit=1)[0] for line in source.splitlines())
+    assignments = {}
+    for key, token in re.findall(r"(?m)^[ \t]*(?:(?:export|readonly|declare -r)[ \t]+)?"
+                                 r"([A-Za-z_][A-Za-z0-9_]*)=([^\s]*)", source):
+        assignments.setdefault(key, set()).add(token)
+    found = []
+
+    def emit(role, token):
+        # A single directory reference plus a fixed installation filename is also safe.
+        token = re.sub(r'^"(\$(?:\w+|\{\w+\}))"(/upgrade\.py|/release-template)$', r'\1\2', token)
+        quoted = len(token) > 1 and token[0] in "\"'" and token[0] == token[-1]
+        raw = token[1:-1] if quoted else token
+        ref = re.fullmatch(r"\$(?:\{(\w+)\}|(\w+))(/upgrade\.py|/release-template)?", raw)
+        shape = "literal"
+        if ref and not token.startswith("'"):
+            shape = "directory" if ref[3] else "reference"
+            candidates = assignments.get(ref[1] or ref[2], set())
+            if len(candidates) != 1:
+                found.append((role, "ambiguous" if candidates else "indirect", None))
+                return
+            value, = candidates
+            literal = value.startswith("'")
+            if len(value) > 1 and value[0] in "\"'" and value[0] == value[-1]:
+                value = value[1:-1]
+            # A named tool variable may itself use the fixed sibling spelling.
+            if not literal and role in ("utility", "template") and not ref[3]:
+                sibling = re.fullmatch(r"\$(?:\{(\w+)\}|(\w+))(/upgrade\.py|/release-template)", value)
+                if sibling:
+                    directories = assignments.get(sibling[1] or sibling[2], set())
+                    if len(directories) == 1:
+                        directory, = directories
+                        if len(directory) > 1 and directory[0] in "\"'" and directory[0] == directory[-1]:
+                            directory = directory[1:-1]
+                        value = directory + sibling[3]
+                        shape = "directory"
+            raw = value + (ref[3] or "")
+        if role == "locator":
+            valid = LOCATOR.fullmatch(raw.encode())
+        else:
+            valid = SIMPLE.fullmatch(raw) and str(Path(raw)) == raw and ".." not in Path(raw).parts
+        if not valid:
+            shape = ("computed" if "$(" in raw or chr(96) in raw else
+                     "expansion" if re.search(r"\$\{[^}]*[:%#+/-]", raw) else
+                     "path_join" if "$" in raw and "/" in raw else
+                     "indirect" if "$" in raw else "unsupported")
+        found.append((role, shape, raw if valid else None))
+
+    names = {"RESTIC_REPOSITORY": "locator", "RESTIC_REPOSITORY_FILE": "repository",
+             "RESTIC_PASSWORD_FILE": "password", "RCLONE_CONFIG": "rclone",
+             "RCLONE_CONFIG_FILE": "rclone"}
+    flags = {"restic-repository-file": "repository", "restic-password-file": "password",
+             "rclone-config": "rclone"}
+    if wrapper:
+        names.update(TRUSTED_UPGRADER="utility", UPGRADER="utility", UPGRADE_PY="utility")
+        flags.update(repo="checkout", **{"release-record-template": "template"})
+    for key, tokens in assignments.items():
+        for token in tokens:
+            if key in names:
+                emit(names[key], token)
+            elif wrapper and token.rstrip("\"'").endswith("/upgrade.py"):
+                emit("utility", token)
+    for key, role in flags.items():
+        for token in re.findall(r"(?:^|[ \t(])--"+key+r"(?:=|[ \t]+)(\S+)", source, re.M):
+            emit(role, token)
+    if wrapper:
+        for token in re.findall(r"""(?:^|[ \t(])(\S*/upgrade\.py["']?)(?=\s|$)""", source, re.M):
+            if "=" not in token:
+                emit("utility", token)
+        for token in re.findall(r"(?:^|\s)(?:/usr/bin/)?python3\s+(?:-[A-Za-z]+\s+)*(\S+)", source):
+            if "upgrade.py" in token or token.startswith(("$", '"$')):
+                emit("utility", token)
+    external = bool(re.search(r"(?m)^[ \t]*(?:source|\.)[ \t]", source))
+    return found, external
+
+
 def credentials(wrapper, script):
-    # Literal private paths from already fingerprinted scripts only. No shell evaluation.
-    values, issues = {}, []
-    wrapper = "\n".join(line.split("#", 1)[0] for line in wrapper.splitlines())
-    for name, flag, aliases in (
-            ("operator", None, ("TRUSTED_UPGRADER", "UPGRADER", "UPGRADE_PY")),
-            ("repository", "restic-repository-file", ("RESTIC_REPOSITORY_FILE",)),
-            ("password", "restic-password-file", ("RESTIC_PASSWORD_FILE",)),
-            ("rclone.conf", "rclone-config", ("RCLONE_CONFIG", "RCLONE_CONFIG_FILE"))):
-        parts = [r"^\s*(?:(?:export|readonly) )?(?:"+"|".join(aliases)+")="]
-        if flag:
-            parts.append(r"(?:^|\s)--"+flag+r"(?:=|\s+)")
+    # Shapes and errors are a fixed vocabulary. Never return a token, UID, path or digest.
+    groups, extra = {}, []
+    for origin, text in (("wrapper", wrapper), ("job", script)):
+        matches, external = script_bindings(text, origin == "wrapper")
+        if external:
+            extra.append(origin+"_source")
+        for role, shape, value in matches:
+            groups.setdefault(role, []).append((origin, shape, value))
+    issues, report, bindings, values = [], {}, {}, {}
+    for role in ("utility", "checkout", "template", "repository", "locator", "password", "rclone"):
+        hits = groups.get(role, [])
+        where = "+".join(sorted({h[0] for h in hits}))
+        forms = {h[1] for h in hits}
+        shapes = forms.pop() if len(forms) == 1 else "mixed"
+        report[role] = where+"."+shapes if hits else "absent"
+        candidates = {h[2] for h in hits}
+        if not hits:
+            if role in ("utility", "password", "rclone"):
+                issues.append("missing_"+role)
+        elif len(candidates) != 1 or None in candidates:
+            issues.append(("ambiguous_" if len(candidates) > 1 else "unsupported_")+role)
         else:
-            parts.append(r"(?:^|\s)/usr/bin/python3\s+(?:-[A-Za-z]+\s+)*")
-        pattern = r"(?:"+"|".join(parts)+r""")["']?(/[a-zA-Z0-9_./+-]+)["']?(?=\s|$)"""
-        candidates = set(re.findall(pattern, wrapper if not flag else wrapper+"\n"+script, re.M))
-        label = name.split(".")[0]
-        if len(candidates) != 1:
-            issues.append(("missing_" if not candidates else "ambiguous_") + label)
-            continue
-        p = Path(candidates.pop())
-        need(ARCHIVE not in p.parents and STATE not in p.parents, "local_binding_path")
+            raw, = candidates
+            bindings[role] = raw if role == "locator" else Path(raw)
+
+    def check_role(role, action):
         try:
-            data = protected(p, None if not flag else 0o600)
-        except (Stop, OSError):
-            issues.append("access_" + label)
+            result = action()
+            report[role] += ".ok"
+            return result
+        except Stop as error:
+            reason = error.args[0]
+        except (OSError, KeyError, ValueError):
+            reason = "unavailable"
+        report[role] += "."+reason
+        issues.append("access_"+role)
+        return None
+
+    def utility():
+        p = bindings["utility"]
+        need(p.name == "upgrade.py" and ARCHIVE not in p.parents and STATE not in p.parents
+             and digest(protected(p)) == UPGRADE, "operator_pin")
+        if p.is_relative_to(ETC) or "template" in bindings or "checkout" in bindings:
+            need(p.is_relative_to(ETC) and bindings.get("template", p.parent/"release-template")
+                 == p.parent/"release-template", "installation")
+            commit = protected(p.parent/"utility-commit", limit=64)
+            need(commit in (UTILITY_COMMIT, UTILITY_COMMIT+b"\n"), "commit")
+            template = protected(p.parent/"release-template", limit=16384)
+            need(stat.S_IMODE((p.parent/"release-template").lstat().st_mode) in (0o400, 0o600), "template_mode")
+            fields = set(re.findall(rb"\{\{([^{}]*)\}\}", template))
+            need(b"commit" in fields and fields <= {b"commit", b"version", b"target"}, "template")
+        return True
+
+    verified = "utility" in bindings and check_role("utility", utility)
+    account = None
+    if "checkout" in bindings:
+        account = check_role("checkout", lambda: operator_account(bindings["checkout"]))
+    if "repository" in groups and "locator" in groups:
+        issues.append("ambiguous_repository")
+    elif "locator" in bindings:
+        values["repository"] = bindings["locator"].encode()
+    elif "repository" in bindings and verified:
+        def locator_file():
+            p = bindings["repository"]
+            need(ARCHIVE not in p.parents and STATE not in p.parents, "unsafe_path")
+            data = protected(p, 0o600)
+            need(data, "empty")
+            return data
+        data = check_role("repository", locator_file)
+        if data:
+            values["repository"] = data
+    elif "locator" not in groups and "repository" not in groups:
+        issues.append("missing_repository")
+    remote = LOCATOR.fullmatch(values.get("repository", b"").removesuffix(b"\n"))
+    if "repository" in values and (not remote or b".." in remote[2].split(b"/")
+                                   or not remote[2].strip(b"./")):
+        issues.append("backend")
+        remote = None
+    for role, name in (("password", "password"), ("rclone", "rclone.conf")):
+        if role not in bindings:
             continue
-        if not flag:
-            need(digest(data) == UPGRADE, "operator_pin")
-        else:
-            need(data, "empty_credential")
-            values[name] = data
+        path = bindings[role]
+        if not verified or ("checkout" in groups and account is None):
+            report[role] += ".unchecked"
+            continue
+
+        def read():
+            need(ARCHIVE not in path.parents and STATE not in path.parents, "unsafe_path")
+            if account and path.is_relative_to(Path(account.pw_dir)):
+                report[role] += ".operator"
+                data = operator_input(path, account)
+                if role == "rclone" and remote:
+                    return drive_config(data, remote[1])
+            else:
+                report[role] += ".protected"
+                data = protected(path, 0o600)
+            need(data and (role != "rclone" or b"RCLONE_ENCRYPT_V" not in data), "format")
+            return data
+        values[name] = check_role(role, read)
+    paths = [bindings[k] for k in ("repository", "password", "rclone") if k in bindings]
+    if len(set(paths)) != len(paths):
+        issues.append("aliased_inputs")
     match = re.findall(r'(?m)^STAGE="\$\(mktemp -d (/[^\s"]+)/russell-backup-stage\.XXXXXXXX\)"$', script)
     if len(match) != 1 or ".." in Path(match[0]).parts:
         issues.append("stage")
-    need(not issues, "local_binding_" + "_".join(issues))
-    need(re.fullmatch(rb"rclone:[^\s]+", values["repository"].strip())
-         and b"RCLONE_ENCRYPT_V" not in values["rclone.conf"], "local_binding_backend")
+    if issues:
+        summary = " ".join([*(k+"="+v for k,v in report.items()), *extra])
+        raise Stop("local_binding_"+"_".join(issues)+" "+summary)
     return values, match[0]
 
 

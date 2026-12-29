@@ -376,7 +376,7 @@ class Recovery(unittest.TestCase):
         self.current["record_sha256"] = "1"*64
         self.host()
         with patch.object(b.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
-            self.assertRaisesRegex(b.Stop, "^current_configuration local_binding_ambiguous_password_stage space$",
+            self.assertRaisesRegex(b.Stop, "^current_configuration local_binding_ambiguous_password_stage .* space$",
                                    self.preflight)
 
     def test_integrated_preflight(self):
@@ -410,6 +410,195 @@ class Recovery(unittest.TestCase):
                         self.wrapper.read_text()+"RESTIC_PASSWORD_FILE=/fake\n"):
             with self.assertRaises(b.Stop):
                 b.credentials(wrapper, script)
+
+    def mixed(self):
+        # Real ordinary-user files. Simulate distinct root ownership for the protected prefix only.
+        self.home = b.UNITS/"home"
+        self.context = self.home/".config"
+        self.context.mkdir(parents=True)
+        self.context.chmod(0o755)
+        checkout = self.home/"work"
+        checkout.mkdir()
+        self.tools = b.UNITS/"etc"/"pin"
+        self.tools.mkdir(parents=True)
+        (self.tools/"upgrade.py").write_bytes((self.root/"upgrade.py").read_bytes())
+        (self.tools/"utility-commit").write_bytes((owner.OPERATOR+"\n").encode())
+        (self.tools/"release-template").write_bytes(b"{{version}} {{commit}}\n")
+        self.key, self.conf = self.context/"key", self.context/"client"
+        self.key.write_bytes(CANARY)
+        self.selected = b'[synthetic]\ntype = drive\ntoken = {"access_token":"synthetic-only"}\n'
+        self.conf.write_bytes(self.selected+b"[irrelevant]\ntype = local\n")
+        self.account = SimpleNamespace(pw_uid=IDS[0], pw_gid=IDS[1], pw_dir=str(self.home), pw_name="fixture")
+        self.ctx.enter_context(patch.object(b.pwd, "getpwuid", return_value=self.account))
+        original = b.node
+        def protected_only(path, *args, **kw):
+            b.need(not path.is_relative_to(self.home), "permissions")
+            return original(path, *args, **kw)
+        self.ctx.enter_context(patch.multiple(b, SUDO_UID=str(IDS[0]), ETC=self.tools.parent, node=protected_only))
+        self.ctx.callback(self.wrapper.write_bytes, self.wrapper.read_bytes())
+        self.text = (f'tools="{self.tools}"\ncheckout="{checkout}"\n'
+                     f'export RESTIC_PASSWORD_FILE="{self.key}"\nexport RCLONE_CONFIG="{self.conf}"\n'
+                     'export RESTIC_REPOSITORY="rclone:synthetic:unused"\n'
+                     'exec /usr/bin/python3 -IB "$tools/upgrade.py" --repo "$checkout" '
+                     '--release-record-template "$tools/release-template" "$@"\n')
+        self.wrapper.write_text(self.text)
+        self.journal["wrapper_sha256"] = b.digest(self.wrapper.read_bytes())
+        self.script = (self.root/"system_job").read_text()
+
+    def test_reproduce_owner_result(self):
+        self.mixed()
+        before = owner.git("cat-file", "blob", "d907a6023dc8fb6c4ffa121d584e53a9f21defd8:"
+                           +owner.PILOT+"/option_b.py")
+        namespace = {"__name__": "reviewed_d907a60"}
+        exec(compile(before, "<prior reader>", "exec"), namespace)
+        namespace["node"] = b.node
+        namespace["Stop"] = b.Stop
+        with self.assertRaises(namespace["Stop"]) as result:
+            namespace["credentials"](self.text, self.script)
+        self.assertEqual(str(result.exception),
+                         "local_binding_missing_operator_missing_repository_access_password_access_rclone")
+        self.host()
+        self.assertIn("activation_match", self.preflight())
+
+    def test_operator_and_wd07(self):
+        self.mixed()
+        self.evolve(music=True)
+        self.host()
+        self.assertIn("wd00_evidenced_change", self.preflight())
+        self.wrapper.write_text(self.text+"# drift\n")
+        self.assertRaisesRegex(b.Stop, "wrapper_pin", self.preflight)
+
+    def test_credential_copies_only_in_disposable_fixture(self):
+        self.mixed()
+        before = archive_digest(self.home)
+        secrets, _ = b.credentials(self.text, self.script)
+        with patch.object(subprocess, "Popen", side_effect=AssertionError):
+            b.restic_client(self.work, secrets, -1)  # construct only, never call
+        self.assertEqual((self.work.root/"password").read_bytes(), CANARY)
+        self.assertEqual((self.work.root/"repository").read_bytes(), b"rclone:synthetic:unused")
+        self.assertEqual((self.work.root/"rclone.conf").read_bytes(), self.selected)
+        for path in self.work.root.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(before, archive_digest(self.home))
+
+    def test_operator_context_and_job_locator(self):
+        self.mixed()
+        wrapper = self.text.replace('export RESTIC_REPOSITORY="rclone:synthetic:unused"\n', '')
+        script = self.script+"readonly RESTIC_REPOSITORY='rclone:synthetic:unused'\n"
+        with patch.dict(os.environ, RESTIC_REPOSITORY="rclone:bad:value", RCLONE_CONFIG="unsafe",
+                        RESTIC_PASSWORD_FILE="unsafe", SUDO_UID="0"):
+            for name in ('"$tools/upgrade.py"', '"${tools}/upgrade.py"', '"$UPGRADE"'):
+                w = ('UPGRADE="$tools/upgrade.py"\n' if "UPGRADE" in name else "") + self.text.replace(
+                    '"$tools/upgrade.py"', name)
+                self.assertEqual(b.credentials(w, self.script)[0]["password"], CANARY)
+            values, _ = b.credentials(wrapper, script)
+            self.assertEqual(values, dict(self.secrets, **{"rclone.conf": self.selected}))
+            self.assertRaisesRegex(b.Stop, "missing_repository", b.credentials, wrapper, self.script)
+
+    def test_operator_identity(self):
+        self.mixed()
+        for uid in ("", "0", "65534", str(IDS[0]+1)):
+            with patch.object(b, "SUDO_UID", uid):
+                self.assertRaisesRegex(b.Stop, "access_checkout", b.credentials, self.text, self.script)
+        for name, value in (("pw_name", "whitewater-mountain"), ("pw_dir", str(self.tools))):
+            with patch.object(self.account, name, value):
+                self.assertRaisesRegex(b.Stop, "access_checkout", b.credentials, self.text, self.script)
+        self.assertRaises(b.Stop, b.credentials, self.text.replace('--repo "$checkout"', ''), self.script)
+
+    def test_operator_ownership_and_modes(self):
+        self.mixed()
+        for p, mode in ((self.context, 0o775), (self.home, 0o750), (self.key, 0o644), (self.conf, 0o660)):
+            before = p.stat().st_mode
+            try:
+                p.chmod(mode)
+                self.assertRaises(b.Stop, b.credentials, self.text, self.script)
+            finally:
+                p.chmod(before)
+        real = os.stat
+        def foreign(name, *args, **kwargs):
+            st = real(name, *args, **kwargs)
+            if name == self.key.name and "dir_fd" in kwargs:
+                return SimpleNamespace(st_uid=IDS[0]+1)
+            return st
+        with patch.object(os, "stat", side_effect=foreign):
+            self.assertRaisesRegex(b.Stop, "operator.owner", b.credentials, self.text, self.script)
+
+    def test_operator_aliases_and_types(self):
+        self.mixed()
+        data = self.context/"original"
+        self.key.rename(data)
+        for make in (lambda: self.key.symlink_to(data), lambda: os.link(data, self.key),
+                     lambda: os.mkfifo(self.key)):
+            make()
+            self.assertRaises(b.Stop, b.credentials, self.text, self.script)
+            self.key.unlink()
+        data.rename(self.key)
+        self.context.rename(self.home/"other")
+        self.context.symlink_to(self.home/"other")
+        self.assertRaises(b.Stop, b.credentials, self.text, self.script)
+
+    def test_operator_substitution_before_open_and_during_read(self):
+        self.mixed()
+        for during in ("open", "fdopen"):
+            original = getattr(os, during)
+            def swap(*args, **kw):
+                if during == "fdopen" or args[0] == self.key.name:
+                    tmp = self.context/"replacement"
+                    tmp.write_bytes(b"changed")
+                    tmp.replace(self.key)
+                return original(*args, **kw)
+            with patch.object(os, during, side_effect=swap):
+                self.assertRaisesRegex(b.Stop, "substitution", b.operator_input,
+                                       self.key, self.account)
+
+    def test_untrusted_locator_and_ambiguity(self):
+        self.mixed()
+        for value in ("local:other", "rclone::local:path", "rclone:synthetic:../other",
+                      "rclone:synthetic,option:dir", "$(id)", "$RESTIC_REPOSITORY", "rclone:synthetic:x;true"):
+            self.assertRaises(b.Stop, b.credentials, self.text.replace("rclone:synthetic:unused", value),
+                              self.script)
+        for extra in ('RESTIC_REPOSITORY="rclone:synthetic:other"', "RESTIC_REPOSITORY_FILE=/dummy",
+                      'RESTIC_PASSWORD_FILE="$other"', 'RESTIC_PASSWORD_FILE="/unexpected"'):
+            self.assertRaises(b.Stop, b.credentials, self.text, self.script+"\n"+extra)
+        self.assertRaises(b.Stop, b.credentials, self.text+'checkout="/unexpected"\n', self.script)
+
+    def test_credential_alias_and_untrusted_locator_file(self):
+        self.mixed()
+        self.assertRaisesRegex(b.Stop, "aliased_inputs", b.credentials,
+                               self.text.replace(str(self.key), str(self.conf)), self.script)
+        file_context = self.text.replace('RESTIC_REPOSITORY="rclone:synthetic:unused"',
+                                         f'RESTIC_REPOSITORY_FILE="{self.key}"')
+        self.assertRaisesRegex(b.Stop, "access_repository", b.credentials, file_context, self.script)
+
+    def test_operator_config_cannot_add_commands(self):
+        self.mixed()
+        for data in (self.selected*2, self.selected+b"service_account_file = other\n",
+                     self.selected.replace(b"drive", b"sftp"), b"RCLONE_ENCRYPT_V0:"):
+            self.conf.write_bytes(data)
+            self.assertRaisesRegex(b.Stop, "access_rclone", b.credentials, self.text, self.script)
+
+    def test_installation_siblings(self):
+        self.mixed()
+        for name in ("upgrade.py", "utility-commit", "release-template"):
+            p = self.tools/name
+            old = p.read_bytes()
+            p.write_bytes(b"unapproved")
+            self.assertRaisesRegex(b.Stop, "access_utility", b.credentials, self.text, self.script)
+            p.write_bytes(old)
+
+    def test_single_redacted_shape_report(self):
+        self.mixed()
+        wrapper = self.text.replace("$tools/upgrade.py", "$unknown/upgrade.py").replace(
+            "rclone:synthetic:unused", "$(secret_command)").replace("$checkout", "$unbound")
+        with self.assertRaises(b.Stop) as rejected:
+            b.credentials(wrapper, self.script+"\nsource dummy\n")
+        message = str(rejected.exception)
+        for expected in ("utility=", "checkout=", "password=", "rclone=", "locator=", "computed", "job_source"):
+            self.assertIn(expected, message)
+        self.assertLess(len(message), 640)
+        for forbidden in (str(self.home), "unknown", "secret_command", "unbound", "dummy",
+                          CANARY.decode(), b.digest(CANARY), "rclone:", "synthetic", "token"):
+            self.assertNotIn(forbidden, message)
 
     def test_failed_backup_retaining_receipt(self):
         for state in ("in_progress", "system_backup_failed", "verification_failed"):
