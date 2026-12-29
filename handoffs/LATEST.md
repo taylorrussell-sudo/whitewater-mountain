@@ -1,3 +1,3 @@
 # Latest completion report
 
-[Whitewater Mountain v0.6.0 upgrade activation correction](2026-12-10_1002_v0-6-0-upgrade-activation.md)
+[WW-05A.4 · isolated forecast analysis](2026-12-28_2058_ww-05a-4-isolated-analysis.md)

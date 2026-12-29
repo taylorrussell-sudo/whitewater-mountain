@@ -1,0 +1,12 @@
+# WW-05A.1 · selective archive recovery compatibility
+
+2026-12-28T17:35:38-07:00 · America/Vancouver · taylorrussell-sudo/whitewater-mountain · codex/ww-05a-forecast-verification-pilot · [Draft PR #42](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/42)
+
+**Confirmed false rejection in the reviewed code.** An approved System script change can leave Mountain's original activation evidence intact while later verified configurations capture the new job digest. The two historical comparisons failed independently on a synthetic WD-07 transition. The correction requires both the historical Mountain configuration and a fully matching current configuration. A changed script also needs an independently recovered WD-00 deployment binding.
+
+- Accepted application and base d114cfc567e660edf4edf35c2a7982280dad5a2c. Started at 7a748179a92a280282f344a005825dd424eec0d6. Implementation ddcd980a1d282216d06a3e056cd2f1fabac6fc14. Procedure and test evidence 1df3ba5efc653d5cc26d777539457ad98abff495 before this handoff.
+- [Findings, comparisons, exact public hashes and tests](../research/ww-05a-forecast-verification-pilot/compatibility.md) · [proposed local preflight](../research/ww-05a-forecast-verification-pilot/option-b.md#decision-before-a-run) · [trust and recovery review](../research/ww-05a-forecast-verification-pilot/option-b-review.md).
+- Updated Option B helper, public packer, focused tests and research documentation. The forecast algorithms and their three example reports remain unchanged. No new operational dependencies or backup changes.
+- 126 tests passed in the complete follow-up runs on Debian x86-64. No skips in those runs. Real disposable local Restic repositories only. No Pi, actual sudo identity change, ARM64, remote backend or household qualification. Earlier restricted test pass omitted four isolated cases before they were enabled.
+- Ready for independent approval of the single local preflight. Check effective guard, retained proof, credentials profile, schedule and current receipt on the host only after approval. Share only the fixed result. A local pass does not authorize recovery, scratch or cleanup. Keep local forecast accuracy unscored.
+- Proposed research only. Leave unmerged. No deployment, infrastructure change, production access or other branch work. To withdraw, withhold this procedure or revert this research delta to the starting commit. The older recovery block retains the defect and should stay retired.
