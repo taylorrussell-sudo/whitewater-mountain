@@ -2,14 +2,14 @@
 
 **Proposal for independent review. No Pi or household recovery has been run.** Yes, the existing archive and System evidence can support a useful historical assessment without a permanent component, provided the private bindings and recovery gates pass. Use the procedure here for Option B. It supersedes manual entry of digest and UUID for this path only. The [detached-only launcher](operator.md) remains available under its original contract.
 
-[Expected terminal output, synthetic](OPTION-B-EXAMPLE.md) · [Implementation](option_b.py) · [Safety and reviewed contracts](option-b-review.md) · [Test evidence and handoff](option-b-handoff.md)
+[Expected terminal output, synthetic](OPTION-B-EXAMPLE.md) · [Implementation](option_b.py) · [Safety and reviewed contracts](option-b-review.md) · [WW-05A.1 findings and tests](compatibility.md)
 
 ## Decision before a run
 
-The private launcher, credential locations, service state and protected evidence are absent from Git. **The smallest open question is whether the fingerprinted local scripts identify the approved operator and three protected input files in the supported form.** This block defaults to a local read-only preflight for that question. It checks local evidence, permissions, installation, locks, space and timer, then exits before Restic, network or scratch. It reads the protected inputs privately. It creates no recovery or receipt. It takes the existing nonblocking locks briefly. Normal sudo authentication and host auditing still apply.
+The private launcher, credential locations, service state and protected evidence are absent from Git. **WW-05A.1 checks the activation fingerprint separately from the current WD-00 enrollment and System recovery proof.** Only the local host can establish the effective guard, current script binding, credentials profile and latest verified receipt. This block defaults to a local read-only preflight for that question. It checks local evidence, permissions, installation, locks, space and timer, then exits before Restic, network or scratch. It reads the protected inputs privately. It creates no recovery or receipt. It takes the existing nonblocking locks briefly. Normal sudo authentication and host auditing still apply.
 
-1. First approve the exact public pins, privileged code, supported script layout and local preflight. Use a trusted private Bash terminal as the regular operator in a **separate** local Git checkout with the indicated commit and its history available. No need to switch branches or fetch on the Pi from this block. Do not run from the production application or backup directories. Require trusted OS packages, local filesystems, accurate host clock and timezone data, no session recording, no competing maintenance and no inherited backup environment. Independently compare the two **public** hashes below against the approved review copy.
-2. Leave `mode=preflight` for the unresolved local check. If the profile was already independently confirmed, a separately authorized recovery can go straight to `mode=run`. It repeats all gates under lock. Use `mode=detail` **instead of** run to include the extra analysis in the same recovery. No other edits, private inputs or privileged shell. The run requires explicit approval of one current verified receipt, repository reads and normal transient locks, private scratch and its bounded removal on success or failure, and the isolated handoff. A local pass grants none of these permissions.
+1. First approve the exact public pins, privileged code, supported script layout and local preflight. Use a trusted private Bash terminal as the regular operator inside an existing **independent local Git repository** with the implementation object, module blobs and required ancestry. A bare repository works. No branch switch, working-tree copy or network fetch is needed in the block. If the objects are absent, stop and arrange a separately reviewed transfer of public Git objects. Do not run from the production application or backup directories. Require trusted OS packages, local filesystems, accurate host clock and timezone data, no session recording, no competing maintenance and no inherited backup environment. Independently compare the two **public** hashes below against the approved review copy.
+2. Leave `mode=preflight` for the first authorized local check. After it passes and recovery is separately authorized, repeat the same block with `mode=run`. It repeats all gates under lock. Use `mode=detail` **instead of** run to include the extra analysis in the same recovery. No other edits, private inputs or privileged shell. The run requires explicit approval of one current verified receipt, repository reads and normal transient locks, private scratch and its bounded removal on success or failure, and the isolated handoff. A local pass grants none of these permissions.
 3. Choose a quiet window clear of all scheduled work. Paste the block once for the authorized mode. Sudo may ask for normal authentication on the terminal. Do not pipe a password. Never replace the constants with values computed from an unreviewed checkout. The public implementation pin stays fixed across documentation-only commits.
 
 ```bash
@@ -17,13 +17,13 @@ The private launcher, credential locations, service state and protected evidence
   set -euo pipefail
   test "$EUID" -ne 0
   mode=preflight
-  rev=d063ef0be5c81b49ac3f4e0e27bf8a6407cb373b
+  rev=ddcd980a1d282216d06a3e056cd2f1fabac6fc14
   export GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL= GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   /usr/bin/git --no-replace-objects cat-file blob "$rev:research/ww-05a-forecast-verification-pilot/bundle.py" 2>/dev/null |
   /usr/bin/python3 -ISB -c '
 import hashlib, sys
 raw = sys.stdin.buffer.read(65537)
-if hashlib.sha256(raw).hexdigest() != "ff7482045a60eecf5d78172ed94bcaa569997049cb26c3ac03cadf7c665365da":
+if hashlib.sha256(raw).hexdigest() != "6c0c9eab7f5faa76d8e12d6af23906ec924675c7a378335baae30231b45135f3":
     sys.exit("WW05A public packer pin refused")
 exec(compile(raw, "<public packer>", "exec"))
 ' "$rev" |
@@ -31,7 +31,7 @@ exec(compile(raw, "<public packer>", "exec"))
 import hashlib, json, os, sys
 os.chdir("/")
 raw = sys.stdin.buffer.read(1048577)
-if hashlib.sha256(raw).hexdigest() != "221965045e8af7b971f7c206594f84606b8903044b7695d57ffa95f35ba7b460":
+if hashlib.sha256(raw).hexdigest() != "51bd8f5559e7a3ffd36d825cdc7ac5e681d8d82a1589ee02b7dc25ef3d2cd245":
     sys.exit("WW05A source pin refused")
 pack = json.loads(raw)
 ns = {"__name__": "ww05a"}
@@ -43,13 +43,26 @@ sys.exit(ns["main"](sys.argv[1], pack["files"]))
 
 ## What to keep
 
-A local pass prints `WW05A local gates passed. Repository and recovery untested.` A completed run prints only the [bounded report](OPTION-B-EXAMPLE.md). Only the aggregate report or fixed WW05A status belongs in chat. Keep host output, authentication errors, scripts, receipt, paths, file metadata, logs and identifiers private. A sudo refusal means no authorized run. An unsuccessful pipeline or truncated report supplies no scientific result.
+Successful preflight prints **one** of these lines.
+
+```text
+WW05A local gates passed (activation_match). Repository and recovery untested.
+WW05A local gates passed (wd00_evidenced_change). Repository and recovery untested.
+```
+
+The first means the System job still matches the activation hash. The second means a changed job matches the independently proven WD-00 site and current Mountain record. Both require all applicable local gates. Neither authorizes recovery. A failure prints a bounded WW05A code, sometimes several independent codes together. An untrusted job stops script-based credential resolution.
+
+A completed run prints only the [bounded report](OPTION-B-EXAMPLE.md). Only the aggregate report or fixed WW05A status belongs in chat. Keep host output, authentication errors, scripts, receipt, paths, file metadata, logs and identifiers private. A sudo refusal means no authorized run. An unsuccessful pipeline or truncated report supplies no scientific result.
 
 | Result | Response |
 |---|---|
 | Public packer or source pin refused, nonzero shell status | Stop. Resolve missing objects, history or approval locally. Never bypass the comparison. |
+| 9 · `historical_fingerprint` | The activation configuration, its canonical record digest or ownership does not reconcile with the preserved Mountain installation. Stop. Never refresh the journal to make it match. |
+| 9 · `current_script_binding`, `unsupported_guard`, `guard_mismatch`, `guard_program` | The current job or effective service does not match the supported protected binding. A successful backup alone cannot approve it. |
+| 9 · `missing_deployment_evidence`, `missing_local_evidence_or_tool`, `missing_receipt` | Required evidence or local tool absent. Review that local record privately. No new backup or unguarded fallback. |
+| 9 · `stale_deployment_proof`, `deployment_transaction`, `deployment_encoding`, `stale_guarded_receipt`, `current_configuration` | Site, recovery proof, completed job interval, transaction or latest Mountain receipt disagrees. Stop and reconcile existing records locally. |
 | 9 · `local_binding_…` | Missing, ambiguous or inaccessible operator, repository locator, password file or Rclone config, unsupported backend or stage pattern. Share only this role code. Obtain local review of the installed binding form and ownership. No pasted settings, ad hoc environment, sourcing, chmod or fallback repository. |
-| 9 · `installation_pin`, `operator_pin`, `configuration`, `archive_identity`, `missing_receipt`, `history`, `clock`, `permissions`, `invalid_or_incomplete` | Evidence unavailable, conflicting or unsupported. Stop. Resolve against the existing accepted records privately. A missing file may also give `local_input_or_io`. |
+| 9 · `installation_pin`, `operator_pin`, `installation_files`, `archive_identity`, `history`, `clock`, `permissions`, `invalid_or_incomplete` | Evidence unavailable, conflicting or unsupported. Stop. Resolve against the existing accepted records privately. A missing file may also give `local_input_or_io`. |
 | 10 · `deferred_…` | Busy lock, pending upgrade, non-verified backup state, active job or unsafe timer window. Leave jobs alone. Reconsider only after normal resolution and a fresh gate check. |
 | 9 · `repository_read`, `timeout`, `interrupted`, `space`, `limits`, `local_input_or_io` | Authentication, connectivity, storage, interruption or process failure. Do not unlock, repair, retry backup or change a schedule. Follow the interruption rule below. |
 | 9 · selection, scope, layout, manifest, checksum, handoff, isolation or analysis error | Reject the entire result. No fallback to latest, live files or a less restrictive account. `insufficient_matches` means the matched-period gate failed. |

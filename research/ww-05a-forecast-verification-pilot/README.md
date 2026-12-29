@@ -1,10 +1,10 @@
 # WW-05A · What can Whitewater’s forecast history tell us?
 
-## Selected Option B · review before any Pi execution
+## WW-05A.1 · selected Option B, pending independent review
 
 **Yes. One selective recovery can support an assessment without a permanent component.** Start with the [proposed operator block](option-b.md). It defaults to a local preflight because the private bindings remain unconfirmed. After separate authorization, run or detail uses the same checks, reads the two archive artifacts from one accepted encrypted System snapshot, analyzes private copies without privilege and removes only tracked scratch. No new backup. An earlier verified cutoff is useful.
 
-[Trust boundaries and pins](option-b-review.md) · [synthetic terminal example](OPTION-B-EXAMPLE.md) · [Option B handoff and tests](option-b-handoff.md). No real receipt, Pi access or historical scores. The previous [detached-only procedure](operator.md) and [acquisition research](acquisition.md) are retained for provenance.
+[Trust boundaries and pins](option-b-review.md) · [synthetic terminal example](OPTION-B-EXAMPLE.md) · [Compatibility finding and tests](compatibility.md) · [Earlier Option B handoff](option-b-handoff.md). No real receipt, Pi access or historical scores. The previous [detached-only procedure](operator.md) and [acquisition research](acquisition.md) are retained for provenance.
 
 The owner reported 198 sightings per model on December 28 at 08:29 Pacific, up three each from the prior evening. A changed fingerprint and HRDPS moving from 40/48 to 43/48 are consistent with refreshed guidance. Only same-hour comparisons and actual null locations can distinguish changes in weather from changes in coverage.
 
