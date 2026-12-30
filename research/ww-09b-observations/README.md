@@ -1,0 +1,43 @@
+# WW-09B · Can we verify Whitewater snowfall this winter?
+
+**December 30, 2026 · Observation research and design only**
+
+**Ask first for a small existing resort log, including the clears.** One permissioned file can resolve many days without daily entry. Start with both sides of Dec 9 and Dec 30. Verify a single board from clean start to pre-clear read before requesting more. The [draft for owner review](request.md) has not been sent.
+
+No independent Whitewater interval qualified for either opening. The old resort archive links now lead to the current report. Staff history may still exist. The published 15:30 schedule and inconsistent clearing observed this season leave the actual board and event times unresolved. The Dec 30 report was visible before the target end. No measured skill, ranking, correction or safety conclusion follows.
+
+[Resort paths and unresolved clocks](whitewater.md) · [Dated coverage, permissions and exclusions](evidence.md) · [Offline tests](test_support.py)
+
+## Ranked opportunities for December and January
+
+|Priority|Action after approval|Effort and value|
+|---|---|---|
+|1 · Now|Locate an already authorized original numerical log or ask about an existing patrol or station export. Include actual reads, clean starts, exceptions and rights. Test Dec 8–9 and 29–30 first, then seek consecutive dates from Dec 1 including quiet days.|One small file and one protocol review per method. Direct evidence only at the identified site. Even a sub-hour plot series can document actual history, though it cannot enter current hourly scores.|
+|2 · First week of January|If no history exists, use one authorized observer already on site with a dedicated clean board. Prefer a confirmed Lodge target for existing point comparisons. A different location needs its own guidance.|One daily visit after setup for a 09–09 study. If an existing authorized 16:00 clear log is available, one morning read plus that log can support 16–09. Otherwise overnight requires two visits. Never assume the afternoon check.|
+|3 · January, conditional|Qualify Rixen Creek report dates through station instructions and actual exceptions. Use only permitted station-specific files and matched point runs.|Low effort if documentation exists. Independent **proxy** at 760 m, useful for phase and daily-method checks only. No December rows confirmed here.|
+|4 · Only for context|Use credited Redfish pack series for regional state, or separately qualify Southridge temperature and wind for ridge context. Defer electronic snow estimates pending an instrument specification.|No new household entry. These series cannot rescue a missing Whitewater label. Stop if direct verification is the only question.|
+
+## Least work that still gives an auditable interval
+
+1. **Define the target before viewing forecasts.** Distinguish the 1,630 m Lodge request, the 1,950 m Summit plot, the 2,002 m Summit Top weather station and each ruler. Confirm coordinates, elevation, exposure, board ID, sensor, units, precision, method version and effective dates. Obtain permission for the specific record and uses. No touching resort instruments or entering closed terrain. No camera workflow.
+2. **Use existing fields.** The [Canadian Avalanche Association guidance, §§1.4.2 and 1.4.8–10](https://www.avalancheassociation.ca/resource/resmgr/standards_docs/ogrs2024web.pdf#page=19) (indexed PDF text checked Dec 30) distinguishes interval, twice-daily H2D, daily HN24 and storm HST boards from total depth HS. Ask whether any such fields and clear indicators exist, including which are reset when. A storm clear code does not certify a different board. No assumption the resort follows this guidance. [CoCoRaHS field form](https://media.cocorahs.org/docs/snowform.pdf) separates timing, new layer, core, gauge and pack. [Community Snow Observations](https://communitysnowobs.org/participate/) measures depth to ground. Both checked Dec 30 as method references. No local coverage inferred.
+3. **Record events once.** With a permitted observer, start with a witnessed clean zero. At each visit record the actual read first, separately confirm continuity and disturbance status, then record the actual clean clear. Pre-fill only stable metadata. Use a single visit row with separate read and clear times, units, value or bounds, dry/trace/missing code and exceptions. Never pre-fill a clear or zero. Split into two ordered events for [board-1](../../analysis/snowstudy/contract.md) only after review. If both share a genuinely documented instant use `after_read`. A 09:00 read followed by a 09:03 clear cannot start an exact 09–09 interval. Preserve times without rounding.
+4. **Keep evidence and exceptions.** Record original clock label, zone and offset, clock basis and precision, publication, receipt and correction editions separately. Preserve superseded records under the agreed retention rules. A later transcription cannot be backdated. If the clear is uncertain, retain at most an authorized state reading. A missed check interrupts continuity. A positively documented skipped reset with no intervening disturbance can support a longer interval only. An extra clear starts a new interval. A decline may be settling, wind or melt. Never infer a reset, clamp decreases or sum segments into a single board. Distinguish fresh layer at read from maximum, total deposition, pack change, SWE and gauge water. Same-layer cores are optional density evidence.
+5. **Review privately before joining.** Validate evidence outside the [synthetic notebook](../../analysis/snowstudy/README.md). Keep unresolved locations, event times or permissions out of the qualified ledger. Preserve explicit verified zero, trace with detection limit and uncertainty bounds. Flag gaps, wind, settlement, melt, movement and clock conflicts. Separate new site and protocol editions. Use exact quantitative pairs only, bounds for unambiguous thresholds. Predeclare consecutive dates and dry cases. Report failed joins and corrections as well as successes.
+6. **Hand off only qualified support.** For each approved site edition give the independent forecast study the exact UTC start and end, quantity, QC, available-as-of time, rights reference and edition. Require identical requested site, documented returned cell, model version/provenance, complete preceding-hour bins, and a decision no later than start. Retrospective initialization and as-received captures stay separate. No substitution of Lodge for Summit or reanalysis for observations. Missing publication or receipt cannot establish historical availability. [January plan](../../analysis/snowstudy/january.md) governs any later detached study. WW-09A.1 and WW-10A retain forecast scope.
+
+**Decision before collecting.** Approve only whether to seek the small sample and clarify rights. Separately agree permitted access and frequency, normalization, private calibration, display, release of aggregates, attribution, retention term and deletion from all copies. If approved later, minimize nonpersonal records, isolate them from code and the live archive, encrypt storage and backups with controlled keys, test isolated restore against counts, dates and corrections, and verify expiry. No backup if rights do not cover copies. No real study persistence until a workable recovery and deletion plan is approved. The practice form is synthetic only.
+
+## Reproduce offline
+
+From the repository root with Python 3.12 and current America/Vancouver rules and Node for the existing decision tests:
+
+```sh
+python -B -m unittest discover -s research/ww-09b-observations -v
+python -B -m unittest analysis.snowstudy.test_study analysis/test_*.py
+node --test tests/decision.test.cjs
+```
+
+The six new tests exercise the existing ledger, window and exact-match functions using an empty ledger and invented controls for both dates. The empty ledger represents no qualified inputs supplied. These tests cannot prove which events occurred. [Evidence](evidence.md) gives bounded query parameters, editions and count methods, separate from offline tests. Mutable source counts may change. No collector or archive reader included.
+
+Based on [PR #45](https://github.com/taylorrussell-sudo/whitewater-mountain/pull/45), [WW-08A](https://github.com/taylorrussell-sudo/whitewater-mountain/tree/30fec8003189371b0face436b819e22eb5ec50df/research/ww-08a-season-calibration), [mountain verification](../mountain-verification/snowfall.md), [snowfall attribution](../snowfall-attribution/verification.md) and [regional evidence](../regional-snowpack-forecast-intelligence/snowpack.md). Owner baseline for this review is Mountain 0.7.0 finalized, archive v1 active and 0.7.1 merged only. No operational inspection.
