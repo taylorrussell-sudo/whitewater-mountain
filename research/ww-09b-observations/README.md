@@ -6,7 +6,7 @@
 
 No independent Whitewater interval qualified for either opening. The old resort archive links now lead to the current report. Staff history may still exist. The published 15:30 schedule and inconsistent clearing observed this season leave the actual board and event times unresolved. The Dec 30 report was visible before the target end. No measured skill, ranking, correction or safety conclusion follows.
 
-[Resort paths and unresolved clocks](whitewater.md) · [Dated coverage, permissions and exclusions](evidence.md) · [Offline tests](test_support.py)
+[Resort paths and unresolved clocks](whitewater.md) · [Dated coverage, permissions and exclusions](evidence.md) · [Offline tests](test_support.py) · [Completion handoff](2026-12-30_0837_ww-09b-observations.md)
 
 ## Ranked opportunities for December and January
 
