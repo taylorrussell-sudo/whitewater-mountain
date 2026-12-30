@@ -133,3 +133,22 @@ print(diagnose.investigate(["--detached", str(diagnose.Path.home()/"ww05a-detach
             self.assertTrue(json.loads(output.stdout)["decisions"])
         (self.pair/(self.b.DB+"-wal")).touch()
         self.assertNotEqual(self.child(invoke, evidence).returncode, 0)
+
+    def test_operator_blob(self):
+        repo = self.home/"ww05a-research.git"
+        run(["/usr/bin/git", "clone", "--quiet", "--local", "--no-hardlinks", "--bare", ".", str(repo)],
+            env=dict(pack.ENV, GIT_ALLOW_PROTOCOL="file"), check=True, timeout=15)
+        script = Path(pack.NEW+"operator.sh").read_text()
+        self.assertEqual(script.count("/usr/bin/sudo -- "), 1)
+
+        def invoke(code, mode):
+            return run(["/bin/bash", "-c", code, "research", mode], env=dict(HOME=str(self.home)),
+                       input=b"", capture_output=True, timeout=30)
+
+        result = invoke(script, "verify")
+        self.assertEqual((result.returncode, result.stdout), (0, b"WW10A public code verified\n"))
+        for mode in ("preflight", "recover"):
+            result = invoke(script.replace("/usr/bin/sudo -- ", ""), mode)
+            self.assertEqual((result.returncode, result.stderr), (9, b"WW05A identity_or_mode\n"))
+        self.assertEqual(invoke(script.replace("pin=", "pin=f"), "verify").returncode, 9)
+        self.assertEqual(invoke(script, "other").returncode, 9)
