@@ -1,4 +1,5 @@
 """Descriptive Lodge replay on WW-05A timelines. UTC microseconds for receipt clocks."""
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -36,6 +37,13 @@ class History:
     def __init__(self, line):
         line.order()
         self.rows = line.rows
+        self.position = {}
+        self.last = []
+        latest = 0
+        for i, c in enumerate(self.rows):
+            self.position[c.i] = i
+            latest = max(latest, c.points["lodge"]["times"][-1])
+            self.last.append(latest)
         self.reused = set()
         seen = set()
         for c in sorted(self.rows, key=lambda x: (x.w, x.i)):
@@ -44,7 +52,8 @@ class History:
             seen.add(c.digest)
 
     def choose(self, at):
-        c = next((c for c in reversed(self.rows) if c.r <= at), None)
+        i = bisect_right(self.rows, at, key=lambda c: c.r)
+        c = self.rows[i-1] if i else None
         if not c:
             return None, "absent"
         if not c.r <= c.w <= at:
@@ -68,6 +77,8 @@ def amount(data, start, end, detail=False):
     if detail:
         result.update(start=local(start*U), end=local(end*U),
                       missing_ends=[local(t*U) for t in missing])
+        if missing:
+            result["partial_only_cm"] = sum(number(data[t][0]) for t in times if t not in missing) if len(missing) < len(times) else None
     if missing or not times:
         return result
     total = Decimal(0)
@@ -84,8 +95,9 @@ def amount(data, start, end, detail=False):
                   unknown_air=len(wet)-len(air))
     if detail:
         wind = [data[t][2] for t in wet if data[t][2] is not None]
-        result.update(wet_ends=[local(t*U) for t in wet], peak_cm=max(data[t][0] for t in times),
-                      peak_ends=[local(t*U) for t in wet if data[t][0] == max(data[s][0] for s in wet)],
+        peak = max(data[t][0] for t in times)
+        result.update(half_local=local(half*U) if half else None, wet_ends=[local(t*U) for t in wet], peak_cm=peak,
+                      peak_ends=[local(t*U) for t in wet if data[t][0] == peak],
                       cumulative_cm=list(curve.values()), unknown_wind=len(wet)-len(wind),
                       wet_air_c=[min(air), max(air)] if air else None,
                       wet_wind_kmh=[min(wind), max(wind)] if wind else None,
@@ -115,8 +127,11 @@ def revision(history, c, at, start, end, current):
     """Previous complete vintage over this SAME future support, never a filled hour."""
     if current["cm"] is None:
         return None
-    for old in reversed(history.rows):
-        if (old.r, old.i) >= (c.r, c.i) or not old.r <= old.w <= at:
+    for index in range(history.position[c.i]-1, -1, -1):
+        if history.last[index] < end:
+            break
+        old = history.rows[index]
+        if not old.r <= old.w <= at:
             continue
         if old.points["lodge"]["returned_point"] != c.points["lodge"]["returned_point"]:
             return None
@@ -156,6 +171,10 @@ def describe(history, c, at, spans, detail):
         a["support"] = ("future" if at <= start*U else "retained_or_mixed")
         if key in ("day", "night", "remaining", "night_remaining", "to_open") and at <= start*U:
             a["revision"] = revision(history, c, at, start, end, a)
+        if key.startswith("hypothetical"):
+            reference = out["night" if key == "hypothetical_16_06" else "day"]
+            a["boundary_delta_cm"] = (a["cm"]-reference["cm"]
+                                      if None not in (a["cm"], reference["cm"]) else None)
         out[key] = a
     return out
 
@@ -183,6 +202,8 @@ def captures(histories, times):
                 else:
                     row.update(describe(history, c, c.w, windows(start, night, end, c.w, True), True))
                     row["selected_at_ingestion"] = history.choose(c.w)[0] is c
+                    if row["selected_at_ingestion"]:
+                        row["pairs"] = decision(histories, c.w, times, c.w, False)["pairs"]
                 yield row
 
 
@@ -190,7 +211,7 @@ def event(histories, through, day=TARGET):
     times = bounds(day)
     rows = [decision(histories, through, times, times[-1]*U-lead*60*U) for lead in DECISIONS]
     for before, after in zip(rows, rows[1:]):
-        after["agreement_changes"] = {k: [v["agreement"], after["pairs"][k]["agreement"]]
+        after["display_transitions_including_window_changes"] = {k: [v["agreement"], after["pairs"][k]["agreement"]]
                                       for k, v in before["pairs"].items()
                                       if v["agreement"] != after["pairs"][k]["agreement"]}
     return dict(opening=str(day), scoring="unqualified", decisions=rows,
@@ -210,6 +231,11 @@ def summarize(changes):
 def batch(histories, through, month=TARGET):
     """Group separate openings by decision. Count actual updates separately, once per target."""
     day = month.replace(day=1)
+    inventory = {}
+    for m, history in histories.items():
+        rows = [c for c in history.rows if local(c.r)[:7] == day.isoformat()[:7]]
+        inventory[m] = dict(sightings=len(rows), reused=sum(c.i in history.reused for c in rows),
+                            first=local(rows[0].r) if rows else None, last=local(rows[-1].r) if rows else None)
     groups, updates, late = defaultdict(list), defaultdict(list), defaultdict(dict)
     while day.month == month.month:
         times = bounds(day)
@@ -222,10 +248,11 @@ def batch(histories, through, month=TARGET):
             for c in history.rows:
                 if not end-168*HU <= c.r <= c.w < end or history.choose(c.w)[0] is not c:
                     continue
+                data = fields(c)
                 for key, (start, stop) in windows(*times, c.w, False).items():
                     if key == "night_remaining" or start*U < c.w or start >= stop:
                         continue
-                    a = amount(fields(c), start, stop)
+                    a = amount(data, start, stop)
                     change = revision(history, c, c.w, start, stop, a)
                     if not change:
                         continue
@@ -267,7 +294,7 @@ def batch(histories, through, month=TARGET):
                     if "day" in r[m] and r[m]["day"]["cm"] is not None and r[m]["night"]["cm"] is not None]
             group[m] = dict(status=dict(Counter(r[m]["status"] for r in rows)),
                             full_day_minus_night_n=len(diff), median_difference=median(diff) if diff else None)
-    return dict(month=month.isoformat()[:7], decisions=report,
+    return dict(month=month.isoformat()[:7], inventory=inventory, decisions=report,
                 updates={f"{m}/{k}/{h}": summarize(v) for (m, k, h), v in updates.items()},
                 after={f"{m}/{h}": dict(openings=len(days), any_crossing=sum(bool(v) for v in days.values()),
                                         levels=[sum(x in v for v in days.values()) for x in LEVELS])

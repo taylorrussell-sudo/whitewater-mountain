@@ -27,7 +27,7 @@ def classify(context, case, book, as_of):
         flags.add("missed_or_multiday")
     if context.get("disturbed"):
         flags.add("disturbed_or_obscured")
-    report = qualify(book, as_of)
+    report = qualify(book, stamp(as_of))
     match = truth(report, case)
     verified = (match and match["id"] == context.get("read") and context.get("site") == case["site"]
                 and context.get("reset") and stamp(context["reset"]) == stamp(case["start"])

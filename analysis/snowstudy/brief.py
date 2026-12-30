@@ -8,10 +8,10 @@ def fmt(value):
 
 def compact(case, month, through):
     lines = [f"WW10A | Lodge | through {local(through)} | unscored | Nelson local",
-             f"{case['opening']} cm. IFS then HRDPS. got DD/HH:MM day night left change half tier",
+             f"{case['opening']} cm. IFS then HRDPS. got DDTHH:MM day night left change half tier",
              "* retained/mixed  = reused payload  ~ near freezing  - unavailable",
              "left = complete hours within day. change vs prior vintage on same left hours.",
-             "half = DD/HH reaching half of left. pair = left agreement, leader, gap."]
+             "half = DDTHH reaching half of left. pair = left agreement, leader, gap."]
     for row in case["decisions"]:
         cells = [row["at"][8:16]]
         for m in MODELS:
@@ -38,6 +38,8 @@ def compact(case, month, through):
         peak = f"{fmt(top['remaining']['revision']['delta'])} at {top['ingested']}" if top else "-"
         lines.append(f"{m} {len(rows)}/{len(active)}/{sum(r.get('reused', False) for r in rows)} {peak}")
     lines.append(month["month"]+" openings | left | lead h, scheduled, IFS/HRDPS complete:up/down/flat:>=15, strong/moderate/split, gap narrower/wider")
+    for key, v in month["inventory"].items():
+        lines.append(f"{key} month sightings {v['sightings']} reused {v['reused']} first {v['first']} last {v['last']}")
     for lead, group in month["decisions"].items():
         a = group["remaining"]
         parts = []
@@ -46,6 +48,12 @@ def compact(case, month, through):
             parts.append(f"{a[m]['complete']}:{c['up']}/{c['down']}/{c['flat']}:{a[m]['at_levels'][3]}")
         pair = "/".join(str(a["agreement"].get(k, 0)) for k in ("strong", "moderate", "split"))
         lines.append(f"{lead/60:.2f} {group['decisions']} {' '.join(parts)} {pair} {a['narrower']}/{a['wider']}")
+    if 1440 in month["decisions"]:
+        group = month["decisions"][1440]
+        for m in MODELS:
+            v = group[m]
+            lines.append(f"{m} lead 24h complete day/night {group['day'][m]['complete']}/{group['night'][m]['complete']}"
+                         f" median day-night {fmt(v['median_difference'])} cm n={v['full_day_minus_night_n']}")
     lines.append("After lead h: openings with crossings / openings with comparisons, by >0 >=5/10/15/25/40 (tiers 1-6)")
     for key, v in sorted(month["after"].items()):
         lines.append(f"{key} {v['any_crossing']}/{v['openings']} " + "/".join(map(str, v["levels"])))
