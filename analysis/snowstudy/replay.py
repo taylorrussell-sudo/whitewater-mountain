@@ -140,6 +140,8 @@ def revision(history, c, at, start, end, current):
             continue
         lo, hi = sorted((previous["tier"], current["tier"]))
         return dict(previous=old.i, previous_retrieved=local(old.r),
+                    previous_ingested=local(old.w), previous_tier=previous["tier"],
+                    previous_cm=previous["cm"], payload_same=c.digest == old.digest,
                     delta=current["cm"]-previous["cm"], crossings=LEVELS[lo:hi],
                     half_shift_h=((current["half"]-previous["half"])//H
                                   if current["half"] and previous["half"] else None))
@@ -168,9 +170,14 @@ def describe(history, c, at, spans, detail):
                horizon_h=Decimal(max(usable)*U-at)/HU if usable else None)
     for key, (start, end) in spans.items():
         a = amount(data, start, end, detail)
-        a["support"] = ("future" if at <= start*U else "retained_or_mixed")
+        a["support"] = ("empty" if start >= end else "future" if at <= start*U else
+                        "elapsed" if at >= end*U else "retained_or_mixed")
         if key in ("day", "night", "remaining", "night_remaining", "to_open") and at <= start*U:
             a["revision"] = revision(history, c, at, start, end, a)
+        if key in ("day", "night"):
+            a["stage"] = ("incomplete" if a["cm"] is None else
+                          "retained_or_mixed" if at > start*U else
+                          "subsequent_full" if a.get("revision") else "first_comparable_full")
         if key.startswith("hypothetical"):
             reference = out["night" if key == "hypothetical_16_06" else "day"]
             a["boundary_delta_cm"] = (a["cm"]-reference["cm"]
@@ -211,6 +218,29 @@ def event(histories, through, day=TARGET):
     times = bounds(day)
     rows = [decision(histories, through, times, times[-1]*U-lead*60*U) for lead in DECISIONS]
     for before, after in zip(rows, rows[1:]):
+        # Distinguish consecutive decisions from consecutive retrieved vintages.
+        at = int(datetime.fromisoformat(after["at"]).timestamp()*U)
+        spans = windows(*times, at, False)
+        for key, (start, end) in spans.items():
+            if start*U < at:
+                continue
+            old = []
+            for m in MODELS:
+                previous, current = before[m], after[m]
+                if "id" not in previous or "id" not in current:
+                    old.append({"cm": None})
+                    continue
+                history = histories[m]
+                c = history.rows[history.position[previous["id"]]]
+                latest = history.rows[history.position[current["id"]]]
+                if c.points["lodge"]["returned_point"] != latest.points["lodge"]["returned_point"]:
+                    old.append({"cm": None})
+                    continue
+                a = amount(fields(c), start, end)
+                old.append(a)
+                if a["cm"] is not None and current[key]["cm"] is not None:
+                    current[key]["since_decision_cm"] = current[key]["cm"] - a["cm"]
+            after["pairs"][key]["previous_decision_same_hours"] = compare(*old)
         after["display_transitions_including_window_changes"] = {k: [v["agreement"], after["pairs"][k]["agreement"]]
                                       for k, v in before["pairs"].items()
                                       if v["agreement"] != after["pairs"][k]["agreement"]}

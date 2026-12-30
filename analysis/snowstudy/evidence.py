@@ -33,7 +33,8 @@ def classify(context, case, book, as_of):
                 and context.get("reset") and stamp(context["reset"]) == stamp(case["start"])
                 and context.get("measured") and stamp(context["measured"]) == stamp(case["end"]))
     if kind == "camera":
-        flags.add("camera_confirmed" if verified else "camera_unknown_reset")
+        clean = verified and not flags.intersection({"disturbed_or_obscured", "missed_or_multiday"})
+        flags.add("camera_confirmed" if clean else "camera_unknown_reset")
     if verified and not flags.intersection({"different_elevation", "disturbed_or_obscured", "missed_or_multiday",
                                             "official_uncertain"}) and (
             kind != "official" or stamp(context["start"]) == stamp(case["start"])):

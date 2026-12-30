@@ -7,7 +7,7 @@ from .demo import example, LODGE
 from .evidence import classify
 from .replay import (TARGET, MODELS, H, U, HU, History, LEVELS, amount, batch, bounds, compare,
                      date, decision, event, local, tier)
-from .study import reconstruct
+from .study import paired_delta, reconstruct
 
 DAY, NIGHT, END = bounds(TARGET)
 E = END*U
@@ -98,6 +98,21 @@ class Replay(unittest.TestCase):
         self.assertEqual(r["pairs"]["remaining"]["agreement"], "split")
         a, b = [amount({H: (x, -4, 0)}, 0, H) for x in (14.99, 15)]
         self.assertEqual(compare(a, b)["agreement"], "split")
+
+    def test_scarce_evidence(self):
+        case = dict(storm="one", predictions={"mean": 1, "raw": 2}, obs=None)
+        self.assertEqual(paired_delta([case], "mean", "raw")["storms"], 0)
+        case["obs"] = dict(low=3, high=3)
+        result = paired_delta([case]*16, "mean", "raw")
+        self.assertEqual(result["status"], "single block")
+        self.assertIsNone(result["omit_one_range"])
+
+    def test_sensitivity_and_same_hours(self):
+        rows = event(self.h, E)["decisions"]
+        self.assertEqual(rows[3]["ifs"]["hypothetical_06"]["boundary_delta_cm"], 0)
+        self.assertEqual(rows[6]["ifs"]["remaining"]["since_decision_cm"], 0)
+        self.assertEqual(rows[6]["ifs"]["day"]["stage"], "retained_or_mixed")
+        self.assertEqual(rows[3]["ifs"]["day"]["stage"], "first_comparable_full")
 
     def test_month(self):
         result = batch(self.h, E)

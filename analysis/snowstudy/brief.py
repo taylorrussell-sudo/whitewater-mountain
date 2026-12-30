@@ -29,6 +29,12 @@ def compact(case, month, through):
         p = row["pairs"]["remaining"]
         cells.append(" ".join([p["agreement"], p.get("higher", "-"), fmt(p.get("gap"))]))
         lines.append(" | ".join(cells))
+    lines.append("08:05 hypothetical prior-day totals ending 06/07/08/09 local, then 16-06 cm (* includes past)")
+    for m in MODELS:
+        r = case["decisions"][3][m]
+        if r["status"] == "ok":
+            lines.append(m+" "+" ".join(fmt(r[k]["cm"])+("*" if r[k]["support"] != "future" else "")
+                         for k in ("hypothetical_06", "hypothetical_07", "hypothetical_08", "day", "hypothetical_16_06")))
     lines.append("Capture sequence: sightings / selected at ingestion / reused. Largest same-left change cm at ingestion.")
     for m in MODELS:
         rows = [r for r in case["captures"] if r["model"] == m]
