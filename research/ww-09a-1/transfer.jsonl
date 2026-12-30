@@ -1,0 +1,11 @@
+{"stress": false, "day": 30, "repository_snapshots": 180, "bundle": 5595846, "response_bytes": 4302064, "seconds": 4.2974}
+{"stress": false, "day": 90, "repository_snapshots": 180, "bundle": 12566315, "response_bytes": 10398121, "seconds": 3.2927}
+{"stress": false, "day": 120, "repository_snapshots": 180, "bundle": 16029027, "response_bytes": 13490867, "seconds": 3.2532}
+{"stress": false, "day": 180, "repository_snapshots": 180, "bundle": 23028171, "response_bytes": 19696128, "seconds": 3.6268}
+{"stress": true, "day": 30, "repository_snapshots": 120, "bundle": 25801425, "response_bytes": 24517601, "seconds": 3.8392}
+{"stress": true, "day": 90, "repository_snapshots": 120, "bundle": 73056062, "response_bytes": 70209699, "seconds": 3.927}
+{"stress": true, "day": 120, "repository_snapshots": 120, "bundle": 96707958, "response_bytes": 92573825, "seconds": 5.0635}
+{"stress": true, "day": 30, "repository_snapshots": 180, "bundle": 25801425, "response_bytes": 24622050, "seconds": 0.8186}
+{"stress": true, "day": 90, "repository_snapshots": 180, "bundle": 73056062, "response_bytes": 70314101, "seconds": 2.0477}
+{"stress": true, "day": 120, "repository_snapshots": 180, "bundle": 96707958, "response_bytes": 92678198, "seconds": 2.1737}
+{"stress": true, "day": 180, "repository_snapshots": 180, "bundle": 143938018, "response_bytes": 136177066, "seconds": 3.4298}

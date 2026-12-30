@@ -1,0 +1,35 @@
+{
+  "writers": [
+    {
+      "start_s": 4.6885908619999555,
+      "stop_s": 1.347401262999938,
+      "rss_kib": 23672,
+      "cpu_s": 1.1855829999999998
+    },
+    {
+      "start_s": 4.365897156999949,
+      "stop_s": 2.3248575459999756,
+      "rss_kib": 23672,
+      "cpu_s": 0.618216
+    }
+  ],
+  "wall_after_ready_s": 24.673404815000026,
+  "cycles": 94,
+  "offered": 30,
+  "committed": 18,
+  "pre_kill_offered": 30,
+  "pre_kill_admitted_lost": 11,
+  "refused_total": 31,
+  "after_restart": 3,
+  "original": {
+    "datagram_bytes": 24988,
+    "offered": 128,
+    "refused": 117,
+    "admitted_lost_on_close": 11,
+    "before_pause": 25,
+    "wal_bytes": 1091832,
+    "committed_after_resume": 26,
+    "gaps": 1,
+    "max_pages": 130816
+  }
+}

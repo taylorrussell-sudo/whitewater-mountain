@@ -1,0 +1,10 @@
+{"stress": false, "captures_per_model": 214, "source": 2084864, "stage": 4197139, "cpu_s": 1.0671, "wall_s": 2.2319, "peak_kib": 24292, "history": "f692b75d3cf1f0834a3f94dc6e39df05854cd497993ca1b7ce78c05a28c0a5a1"}
+{"stress": false, "captures_per_model": 240, "source": 2322432, "stage": 4672275, "cpu_s": 2.7306, "wall_s": 7.9426, "peak_kib": 24424, "history": "83bcd2bdb5efe2e7c382434d9d9eb52451653d718327b1edd2b1b35ac625f012"}
+{"stress": false, "captures_per_model": 720, "source": 6971392, "stage": 13970199, "cpu_s": 6.1477, "wall_s": 16.4868, "peak_kib": 24424, "history": "a504af7310bc1d6a857ab37ed84bfa588528bbe2e0ee28310cc379e6bae276f2"}
+{"stress": false, "captures_per_model": 960, "source": 9277440, "stage": 18582295, "cpu_s": 9.0195, "wall_s": 24.622, "peak_kib": 24448, "history": "ff184f1d98fd71f9bd19eb11a7209450b812975921d4427cc212bfa4387fb8b0"}
+{"stress": false, "captures_per_model": 1440, "source": 13914112, "stage": 27855648, "cpu_s": 13.0191, "wall_s": 38.3349, "peak_kib": 24448, "history": "2f9f1e14f91b017e336be6bae7b08448d2a8a7a2fafadc672d42ade98edc4e52"}
+{"stress": true, "captures_per_model": 214, "source": 3833856, "stage": 7695123, "cpu_s": 3.3064, "wall_s": 6.3491, "peak_kib": 24448, "history": "3fa4b045a60aeebdf8d3d8303846bef311c729f96ad4c6b93e3cf26907f99510"}
+{"stress": true, "captures_per_model": 420, "source": 7512064, "stage": 15051539, "cpu_s": 4.644, "wall_s": 8.1454, "peak_kib": 24528, "history": "bb605fcb94a205f993d567e12f11d382b58bf20e30c22e37086f4333805b1792"}
+{"stress": true, "captures_per_model": 1260, "source": 22487040, "stage": 45001504, "cpu_s": 15.4361, "wall_s": 24.0992, "peak_kib": 24940, "history": "9399e2e4bc19315e009dcaf151ecfa54ab7f80f079c8736aa040ba9506aa8cf4"}
+{"stress": true, "captures_per_model": 1680, "source": 30031872, "stage": 60091168, "cpu_s": 19.6273, "wall_s": 23.1526, "peak_kib": 25700, "history": "194869d4631527127f2a6953493ff75afcdfd9b46c30e79b5859f895ce1d99c5"}
+{"stress": true, "captures_per_model": 2520, "source": 45002752, "stage": 90032928, "cpu_s": 28.5201, "wall_s": 30.599, "peak_kib": 25756, "history": "759464fbad20e472abc7dd132de14d2bcd385b582e60134bcd202d8c0d8eff5c"}

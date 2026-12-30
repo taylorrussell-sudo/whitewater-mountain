@@ -1,0 +1,128 @@
+{
+  "6f99edd726585a3a8de4254bbc2ab0b97497cb21": {
+    "abi": {
+      "application_id": 1464682049,
+      "handoff_contract": 1,
+      "runtime_version": "0.5.1",
+      "schema_version": 1
+    },
+    "staged_digest": "afe83a6305012e3243a9c82caa6606516f1466a5f70806e0956db85daa695911"
+  },
+  "82dcf89bac7e6c28c7849d3cb317243f9271de23": {
+    "abi": {
+      "application_id": 1464682049,
+      "expansion": {
+        "accepted_handoffs": [
+          1,
+          2
+        ],
+        "application_id": 1464682049,
+        "backup_contract": 2,
+        "schema_version": 2
+      },
+      "handoff_contract": 1,
+      "monthly_catalog": 1,
+      "produced_handoffs": [
+        1,
+        2
+      ],
+      "read_schemas": [
+        1,
+        2
+      ],
+      "runtime_version": "0.5.3",
+      "schema_version": 1,
+      "staged_acceptance": 1
+    },
+    "staged_digest": "e174cfddab9cd8424f07041930371bcfaf6b6415acc9183db846ac80e4425635"
+  },
+  "9d991908c9292e72c94ab619a7cc8f55209aff40": {
+    "abi": {
+      "application_id": 1464682049,
+      "expansion": {
+        "accepted_handoffs": [
+          1,
+          2
+        ],
+        "application_id": 1464682049,
+        "backup_contract": 2,
+        "schema_version": 2
+      },
+      "handoff_contract": 1,
+      "monthly_catalog": 1,
+      "produced_handoffs": [
+        1,
+        2
+      ],
+      "read_schemas": [
+        1,
+        2
+      ],
+      "runtime_version": "0.7.0",
+      "schema_version": 1,
+      "staged_acceptance": 1
+    },
+    "staged_digest": "8777be79d4bd4e5231f5950568e6cec387cc837355312c112474a1cee2826eef"
+  },
+  "55bc4b5ce914e42fd554a6e4f5c9a230eef8bb65": {
+    "abi": {
+      "application_id": 1464682049,
+      "expansion": {
+        "accepted_handoffs": [
+          1,
+          2
+        ],
+        "application_id": 1464682049,
+        "backup_contract": 2,
+        "schema_version": 2
+      },
+      "handoff_contract": 1,
+      "monthly_catalog": 1,
+      "produced_handoffs": [
+        1,
+        2
+      ],
+      "read_schemas": [
+        1,
+        2
+      ],
+      "runtime_version": "0.7.1",
+      "schema_version": 1,
+      "staged_acceptance": 1
+    },
+    "staged_digest": "ad07293fb92315d1641c6f6d6283aa8564da1c0f798ffd15d68a71ddf452727a"
+  },
+  "e553207b3b7eb48605aac194374d732154bb76dc": {
+    "abi": {
+      "application_id": 1464682049,
+      "expansion": {
+        "accepted_handoffs": [
+          1,
+          2
+        ],
+        "application_id": 1464682049,
+        "backup_contract": 2,
+        "schema_version": 2
+      },
+      "handoff_contract": 1,
+      "monthly_catalog": 1,
+      "produced_handoffs": [
+        1,
+        2
+      ],
+      "read_schemas": [
+        1,
+        2
+      ],
+      "runtime_version": "0.7.1",
+      "schema_version": 1,
+      "staged_acceptance": 1
+    },
+    "staged_digest": "ad07293fb92315d1641c6f6d6283aa8564da1c0f798ffd15d68a71ddf452727a"
+  },
+  "archive_adapter.py": "54581d9360b4f4eb4eba278e00a749a351702246ab315a3466c20b0e7780dcf4",
+  "archive_migrate.py": "bba4ca09a290371feb1681dbcdf6617ac6d9bc46f6f9e86c56fb04d721f39f1c",
+  "upgrade.py": "ccc2478ab948257b04c46f5eee4fc650b670f1029ee6305cf98d8beccc2a33af",
+  "whitewater-forecast-archive.service": "477a8a412a7eafdd8234edee5886f99fec1066293e8bd8055bfa9511e33abfe0",
+  "identical_v1_render": true
+}

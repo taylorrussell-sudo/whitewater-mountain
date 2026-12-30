@@ -1,0 +1,72 @@
+{
+  "prior_ww09a": [
+    {
+      "count": 7,
+      "elapsed_s": 5.713,
+      "status": "OK"
+    }
+  ],
+  "x86_archive_analysis_local_sockets": [
+    {
+      "count": 86,
+      "elapsed_s": 53.735,
+      "status": "OK (skipped=1)"
+    }
+  ],
+  "x86_deploy_including_denied_loopback": [
+    {
+      "count": 48,
+      "elapsed_s": 590.853,
+      "status": "FAILED (errors=1)"
+    }
+  ],
+  "x86_loopback_rerun": [
+    {
+      "count": 1,
+      "elapsed_s": 0.825,
+      "status": "OK"
+    }
+  ],
+  "x86_encrypted_fault_and_grouping": [
+    {
+      "count": 2,
+      "elapsed_s": 34.548,
+      "status": "OK"
+    }
+  ],
+  "x86_new_boundaries": [
+    {
+      "count": 8,
+      "elapsed_s": 1.79,
+      "status": "OK"
+    }
+  ],
+  "arm64_emulated_wall_clock": [
+    {
+      "count": 1,
+      "elapsed_s": 59.814,
+      "status": "FAILED (errors=1)"
+    },
+    {
+      "count": 12,
+      "elapsed_s": 108.703,
+      "status": "OK"
+    }
+  ],
+  "arm64_emulated_instruction_clock": [
+    {
+      "count": 1,
+      "elapsed_s": 22.694,
+      "status": "OK"
+    },
+    {
+      "count": 12,
+      "elapsed_s": 5.802,
+      "status": "OK"
+    }
+  ],
+  "pin_repeats": [
+    "55bc4b5ce914e42fd554a6e4f5c9a230eef8bb65 PASS",
+    "9d991908c9292e72c94ab619a7cc8f55209aff40 PASS"
+  ]
+}
