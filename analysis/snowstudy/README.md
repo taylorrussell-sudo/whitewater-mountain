@@ -52,3 +52,7 @@ The browser check rewrites the two synthetic screenshots. It intercepts the thre
 Built on main `f7430574225d2b85c38c44638415ca8de1294c35`. Reviewed [WW-08A at 30fec800](https://github.com/taylorrussell-sudo/whitewater-mountain/tree/30fec8003189371b0face436b819e22eb5ec50df/research/ww-08a-season-calibration). Adapted the strict latest-sighting rule, interval bounds, thresholds and block median idea from shadow.py. Replaced simple hour indices and already-qualified triples with offset-aware events, explicit site and product checks, as-of label editions and storm grouping. Reuses [existing descriptive metrics](../verification_metrics.py). No research branch merge, sampler, provider call, archive reader, production asset or deployment change.
 
 Prior evidence only: the owner reported 197 captures per model across Dec 4–28, with no detected cadence gaps. WW-08A recovered some historical cycles and observed a fixed 7:1 conversion, meaningful cell sensitivity and inter-model disagreement. None of those are verified snowfall errors. No private capture or fresh snow measurement was used in this implementation.
+
+## WW-10A · descriptive archive replay
+
+[Investigation and January experiments](investigation.md) · [Operator review and commands](operator.md) · [Synthetic example](replay-example.md). Separate from board scoring. No approved recovery or production changes.
