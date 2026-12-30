@@ -1,3 +1,3 @@
 # Latest completion report
 
-[WW-08A.1 · Offline Whitewater verification](2026-12-29_0946_ww-08a-1-offline-verification.md)
+[WW-09A.1 · Monthly forecast archive qualification](2026-12-30_0858_ww-09a-1-qualification.md)
