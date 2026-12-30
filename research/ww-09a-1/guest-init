@@ -1,0 +1,18 @@
+#!/bin/busybox sh
+export PATH=/usr/bin:/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec >/dev/console 2>&1
+mount -t tmpfs -o mode=1777,size=2G tmpfs /tmp
+export LANG=C.UTF-8 HOME=/root GOMAXPROCS=2 PYTHONDONTWRITEBYTECODE=1
+cd /trial
+uname -m
+python3 -c 'import os,sqlite3,sys;print(sys.version,os.sysconf("SC_PAGESIZE"),sqlite3.sqlite_version)'
+restic version
+git --version
+ARCHIVE_ROOT_DRILL=1 python3 -m unittest -v mountain_service.tests.test_archive_system.ArchiveIntegrationTest.test_root_cross_uid_configuration_and_archive_restore
+python3 -m unittest -v mountain_service.tests.test_archive_monthly mountain_service.tests.test_archive_acceptance
+echo guest-finished
+poweroff -f
