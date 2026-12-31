@@ -92,6 +92,12 @@ def baseline(browser, origins, source, width, height, theme, name):
     page.mouse.move(1,1)
     page.wait_for_timeout(420)
     assert not errors, errors
+    expected = f.locator('#overview-week .best').get_attribute('aria-label')
+    assert 'Mon, Jan 18' in expected and 'IFS 8 cm' in expected and 'HRDPS 10 cm' in expected, expected
+    assert '2–3' in f.locator('#forecast-snow').inner_text()
+    assert '14' in f.locator('#storm').inner_text()
+    print(name, 'effective camera width', f.locator('#camhero img').evaluate(
+        'img => Math.min(img.clientWidth,img.clientHeight*img.naturalWidth/img.naturalHeight)'))
     page.screenshot(path=HERE/'screens'/f'current-{name}.jpg', full_page=not wall, quality=94)
     print(name, f.locator('#forecast-snow').inner_text(), f.locator('#storm').inner_text())
     page.close()
