@@ -1,3 +1,3 @@
 # Latest completion report
 
-[WW-10A · Historical Lodge snowfall reconstruction](2026-12-30_0847_ww-10a-snowfall-replay.md)
+[WW-09A.2 · Direct monthly commissioning readiness](2026-12-30_1833_ww-09a-2-monthly-readiness.md)
