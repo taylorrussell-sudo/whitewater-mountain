@@ -1,0 +1,175 @@
+WW11D | SYNTHETIC | Nelson local through 2026-12-30T09:00:00-07:00 | forecast behaviour only
+28 closed openings 2026-12-03 to 2026-12-30 | - unavailable
+IFS captures 224 reused 0 gaps 0 clock reversals 0 cells 1 idle h 3.0 | 2026-12-02T09:02 to 2026-12-30T06:02
+HRDPS captures 224 reused 0 gaps 0 clock reversals 0 cells 1 idle h 3.0 | 2026-12-02T09:02 to 2026-12-30T06:02
+Prior 09 -> 09 Lodge | snow hours only for air C and wind m/s
+Air < -10, -10..<-5, -5..<-1, -1..0, >0..1, >1 | wind <2, 2..<5, 5..<10, 10+
+IFS days 27 snow days 19 | snow/valid h 232/648 | no axis or check/null 24/0 | missing snow T/U 3/4
+  air h 19/98/7/71/27/7 | depth % 9/45/1/34/10/1 | mean/depth-weighted -4.9/-5.2
+    eligible 175/171/122/83/48/41 | snow dates 6/7/3/7/4/1 | cm 44.95/235.05/5.89/176.70/50.12/6.60 | min/med/max -13.0/-8.0/2.0
+  wind h 75/47/51/55 | depth % 34/14/23/27 | mean/depth-weighted 4.9/5.1
+    eligible 213/185/132/106 | snow dates 13/18/19/14 | cm 178.82/74.37/121.42/141.17 | min/med/max 0.0/3.3/10.8
+  Joint snow h by wind | very-cold 0/13/6/0 cold 39/10/20/27 moderate 0/5/2/0 near- 10/12/23/25 near+ 21/2/0/3 above 3/4/0/0
+  Nelson only snow/valid 124/648 h | T/U medians -4.0/3.3 | air % 0/16/82/0/0/1
+  crocus n=225 kg/m3 median 135 ratio min/med/max 5.0/7.4/20.0 | >=8.4/<=5.6 h 108/28 | outside 0 missing 7
+    density 50.0/134.6/200.6 | weighted ratio 9.0 | high/low % depth 50.7/13.6
+  clm n=229 kg/m3 median 81 ratio min/med/max 5.9/12.3/18.2 | >=8.4/<=5.6 h 117/0 | clipped 0
+    density 54.8/81.5/169.2 | weighted ratio 10.7 | high/low % depth 53.9/0.0
+  Mean cm on 27 full days | 09-16 / 16-00 / 00-09 6/<10/4
+HRDPS days 27 snow days 22 | snow/valid h 210/648 | no axis or check/null 24/0 | missing snow T/U 2/3
+  air h 16/105/0/17/31/39 | depth % 5/49/0/6/17/20 | mean/depth-weighted -4.4/-4.0
+    eligible 180/176/114/39/34/97 | snow dates 3/10/0/5/6/7 | cm 21.42/200.41/0.0/23.77/70.19/82.78 | min/med/max -15.0/-7.0/2.0
+  wind h 42/57/62/46 | depth % 15/26/33/24 | mean/depth-weighted 5.4/5.8
+    eligible 213/185/132/106 | snow dates 12/21/22/14 | cm 60.09/106.73/133.39/98.24 | min/med/max 0.0/6.4/10.8
+  Joint snow h by wind | very-cold 7/8/1/0 cold 27/21/30/25 moderate 0/0/0/0 near- 2/11/4/0 near+ 0/16/14/1 above 5/0/13/20
+  Nelson only snow/valid 123/648 h | T/U medians -3.0/3.3 | air % 0/9/82/5/0/0
+  crocus n=205 kg/m3 median 147 ratio min/med/max 4.8/6.8/20.0 | >=8.4/<=5.6 h 65/48 | outside 0 missing 5
+    density 50.0/146.6/206.6 | weighted ratio 7.8 | high/low % depth 26.7/26.1
+  clm n=208 kg/m3 median 88 ratio min/med/max 5.9/11.3/20.0 | >=8.4/<=5.6 h 121/0 | clipped 0
+    density 50.0/88.5/169.2 | weighted ratio 9.7 | high/low % depth 55.7/0.0
+  Mean cm on 27 full days | 09-16 / 16-00 / 00-09 7/5/3
+Density potential only. No water, phase, corrected depth or preferred ratio.
+Common snow hours | group by snowier model (I on tie) | hours, days, mean gap cm/h, total I/H cm
+  very-cold  20 4 1.783 38.13/26.13
+  cold       118 10 1.682 241.87/191.58
+  moderate   1 1 1.060 2.12/1.06
+  near-      58 9 1.692 129.90/69.62
+  near+      46 6 1.690 74.11/51.59
+  above      25 3 1.215 33.18/58.59
+  light      81 16 1.675 178.82/60.09
+  breeze     67 21 1.437 74.37/106.73
+  windy      63 22 1.674 121.42/133.39
+  strong     55 14 1.782 141.17/98.24
+  <0.5       27 16 0.356 5.43/4.17
+  0.5-1      37 21 0.632 19.34/13.01
+  1+         207 20 1.989 499.95/389.21
+  unknown    3 3 1.117 5.41/7.82
+  wind?      5 5 1.872 8.94/7.94
+Lodge night to 09 | p = previous day | after p16 remaining only | IFS then HRDPS
+Time   complete,median cm  change n,up,down,median abs cm     paired n,median gap cm,>=5 gap
+72h  25,<5  0,0,0,-           0,-  0,0,0,-             0,-,0
+48h  26,6  25,12,5,4          0,-  0,0,0,-             0,-,0
+36h  27,2  26,9,9,7           21,2  0,0,0,-            21,3,8
+p09  27,7  27,14,5,1          27,4  21,11,6,3          27,5,15
+p12  28,2  27,9,10,5          28,<5  27,12,10,4        28,2,9
+p16  28,3  28,16,2,<1         28,2  28,10,11,1         28,4,11
+p18  28,3  28,0,0,0           28,1  28,0,0,0           28,3,9
+p20  28,1  28,0,0,0           28,<1  28,0,0,0          28,2,9
+p22  28,<1  28,8,10,<1        28,1  28,13,4,<1         28,1,7
+00   28,<1  28,0,0,0          28,<1  28,0,0,0          28,<1,6
+03   28,0  28,0,0,0           28,0  28,0,0,0           28,<1,3
+05   28,0  28,6,5,0           28,0  28,9,2,0           28,0,5
+06   28,0  28,0,0,0           28,0  28,0,0,0           28,0,3
+07   28,0  28,0,0,0           28,0  28,0,0,0           28,0,1
+08   28,0  28,0,0,0           28,0  28,0,0,0           28,0,0
+Changes from preceding check on identical future hours. Repeats included.
+p09 full day median cm I/H 14/12 | higher I/H/tie 7/15/5 | both <5 10/27 | half split >=3h (both >=5) 8
+p16 full night median cm I/H 3/2 | higher I/H/tie 12/9/7 | both <5 13/28 | half split >=3h (both >=5) 2
+Stability vs later check on its fixed hours | comparable n, mean absolute cm, tier changes
+I to p16  72h 25,3.0452,7  48h 26,10.24,15  36h 27,10.14,14  p09 27,9.457,17  p12 27,1.569,7
+H to p16  72h 0,-,0  48h 0,-,0  36h 21,5.120,8  p09 21,5.453,11  p12 21,5.247,6
+I to 00  p16 28,1.189,6  p18 28,1.189,6  p20 28,1.189,6  p22 28,0.00,0
+H to 00  p16 28,0.8057,6  p18 28,0.8057,6  p20 28,0.8057,6  p22 28,0.00,0
+I to 06  00 28,0.3736,2  03 28,0.3736,2  05 28,0.00,0
+H to 06  00 28,0.5361,5  03 28,0.5361,5  05 28,0.00,0
+Compare within rows only. 72/48h have separate samples. Repeated checks can look stable.
+Left diagnostics | absent/late/stale, incomplete/bins | same receipt/payload, new n/abs mean
+  signed mean, abs mean/median/p90 cm | >=3h shift/timed | up/down crossings in threshold order
+72h I 3/0/0 0/0 | 0/0 0/- | - -/-/- | 0/0 | 0/0/0/0/0/0 0/0/0/0/0/0
+72h H 3/0/0 25/425 | 0/0 0/- | - -/-/- | 0/0 | 0/0/0/0/0/0 0/0/0/0/0/0
+48h I 2/0/0 0/0 | 0/0 25/8.86 | 0.85 8.86/3.51/21.17 | 0/17 | 0/2/1/3/4/2 0/1/1/1/3/2
+48h H 2/0/0 26/295 | 0/0 0/- | - -/-/- | 0/0 | 0/0/0/0/0/0 0/0/0/0/0/0
+36h I 1/0/0 0/0 | 0/0 26/9.24 | -1.83 9.24/7.22/29.65 | 0/16 | 0/1/2/2/3/3 2/1/4/4/3/2
+36h H 1/0/0 6/36 | 0/0 0/- | - -/-/- | 0/0 | 0/0/0/0/0/0 0/0/0/0/0/0
+p09 I 1/0/0 0/0 | 0/0 27/2.97 | 1.89 2.97/1.41/8.09 | 0/17 | 2/1/3/2/0/0 0/0/1/1/0/0
+p09 H 1/0/0 0/0 | 0/0 21/2.99 | 0.62 2.99/2.97/6.53 | 1/15 | 2/4/1/0/0/1 0/1/2/2/0/0
+p12 I 0/0/0 0/0 | 0/0 27/9.63 | -3.93 9.63/5.46/37.95 | 4/16 | 0/1/2/3/1/2 3/6/5/4/4/3
+p12 H 0/0/0 0/0 | 0/0 27/5.11 | 2.18 5.11/4.18/12.36 | 3/19 | 0/2/5/3/3/0 3/2/1/1/0/0
+p16 I 0/0/0 0/0 | 0/0 28/1.54 | 1.29 1.54/0.80/4.77 | 0/17 | 1/4/0/0/2/0 0/0/0/0/0/0
+p16 H 0/0/0 0/0 | 0/0 28/5.54 | -4.25 5.54/1.28/25.59 | 1/19 | 1/2/0/1/0/0 1/5/5/4/3/1
+p18 I 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/18 | 0/0/0/0/0/0 0/0/0/0/0/0
+p18 H 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/19 | 0/0/0/0/0/0 0/0/0/0/0/0
+p20 I 0/0/0 0/0 | 0/0 28/0.00 | 0.00 0.00/0.00/0.00 | 0/18 | 0/0/0/0/0/0 0/0/0/0/0/0
+p20 H 0/0/0 0/0 | 0/0 28/0.00 | 0.00 0.00/0.00/0.00 | 0/16 | 0/0/0/0/0/0 0/0/0/0/0/0
+p22 I 0/0/0 0/0 | 0/0 28/1.24 | -0.34 1.24/0.53/2.94 | 1/16 | 1/1/1/0/0/0 1/0/0/2/0/0
+p22 H 0/0/0 0/0 | 0/0 28/1.24 | 0.94 1.24/0.30/4.40 | 0/15 | 2/1/2/1/0/0 0/0/1/0/0/0
+00 I 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/15 | 0/0/0/0/0/0 0/0/0/0/0/0
+00 H 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/15 | 0/0/0/0/0/0 0/0/0/0/0/0
+03 I 0/0/0 0/0 | 0/0 28/0.00 | 0.00 0.00/0.00/0.00 | 0/12 | 0/0/0/0/0/0 0/0/0/0/0/0
+03 H 0/0/0 0/0 | 0/0 28/0.00 | 0.00 0.00/0.00/0.00 | 0/12 | 0/0/0/0/0/0 0/0/0/0/0/0
+05 I 0/0/0 0/0 | 0/0 28/0.47 | 0.26 0.47/0.00/1.77 | 0/7 | 1/0/0/0/0/0 3/0/0/0/0/0
+05 H 0/0/0 0/0 | 0/0 28/0.69 | 0.60 0.69/0.00/2.94 | 0/9 | 1/2/1/0/0/0 1/0/0/0/0/0
+06 I 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/8 | 0/0/0/0/0/0 0/0/0/0/0/0
+06 H 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/9 | 0/0/0/0/0/0 0/0/0/0/0/0
+07 I 0/0/0 0/0 | 0/0 28/0.00 | 0.00 0.00/0.00/0.00 | 0/7 | 0/0/0/0/0/0 0/0/0/0/0/0
+07 H 0/0/0 0/0 | 0/0 28/0.00 | 0.00 0.00/0.00/0.00 | 0/9 | 0/0/0/0/0/0 0/0/0/0/0/0
+08 I 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/7 | 0/0/0/0/0/0 0/0/0/0/0/0
+08 H 0/0/0 0/0 | 28/28 0/- | 0.00 0.00/0.00/0.00 | 0/9 | 0/0/0/0/0/0 0/0/0/0/0/0
+Other periods | full day, all to open, next 24h | I then H complete/mean cm, change n/mean abs
+Last column = night left gap narrowed/widened/compared
+72h 25/18.8,0/- 0/-,0/- | 25/55.8,0/- 0/-,0/- | 25/18.7,0/- 25/15.7,0/- | 0/0/0
+48h 26/19.0,25/12.7 0/-,0/- | 26/37.0,25/25.0 0/-,0/- | 26/18.0,25/12.2 26/15.1,0/- | 0/0/0
+36h 27/14.7,26/11.1 21/10.7,0/- | 27/20.4,26/14.8 21/13.3,0/- | 27/13.7,26/10.3 27/10.5,21/10.4 | 0/0/0
+p09 27/19.4,27/4.8 27/15.1,21/4.1 | 27/19.4,27/4.8 27/15.1,21/4.1 | 27/19.4,27/4.8 27/15.1,21/4.1 | 7/10/21
+p12 - | 28/10.7,27/11.2 28/14.0,27/5.2 | 28/11.1,27/12.2 28/15.8,27/6.1 | 15/7/27
+p16 - | 28/10.4,28/1.5 28/5.6,28/5.5 | 28/13.5,28/2.6 28/9.8,28/9.3 | 6/15/28
+p18 - | 28/8.7,28/0.0 28/4.2,28/0.0 | 28/13.5,28/0.0 28/9.9,28/0.0 | 0/0/28
+p20 - | 28/6.8,28/0.0 28/3.3,28/0.0 | 28/13.5,28/0.0 28/10.5,28/0.0 | 0/0/28
+p22 - | 28/4.6,28/1.2 28/3.5,28/1.2 | 28/15.5,28/3.6 28/13.8,28/3.1 | 10/11/28
+00 - | 28/2.8,28/0.0 28/2.5,28/0.0 | 28/15.6,28/0.0 28/13.6,28/0.0 | 0/0/28
+03 - | 28/1.2,28/0.0 28/1.6,28/0.0 | 28/16.1,28/0.0 28/13.2,28/0.0 | 0/0/28
+05 - | 28/1.0,28/0.5 28/1.8,28/0.7 | 28/18.8,28/2.7 28/14.7,28/2.5 | 5/9/28
+06 - | 28/0.8,28/0.0 28/1.5,28/0.0 | 28/18.9,28/0.0 28/14.7,28/0.0 | 0/0/28
+07 - | 28/0.6,28/0.0 28/1.1,28/0.0 | 28/18.9,28/0.0 28/14.6,28/0.0 | 0/0/28
+08 - | 28/0.3,28/0.0 28/0.6,28/0.0 | 28/18.8,28/0.0 28/14.6,28/0.0 | 0/0/28
+Thresholds cm >0 / >=5 / 10 / 15 / 25 / 40 | full night at p16, changes from p12
+I reached 18/13/8/8/5/2 of 28 | up 1/4/0/0/2/0 down 0/0/0/0/0/0 of 28
+  From 19 below 5, gained >=5 on 0, reached 5/10 on 4/0 | lost powder 0/8
+  p09 to p16 | 27 matched, 13 below 5 then reached 5/10 on 1/0 | lost powder 4/9
+H reached 20/9/6/3/1/0 of 28 | up 1/2/0/1/0/0 down 1/5/5/4/3/1 of 28
+  From 16 below 5, gained >=5 on 0, reached 5/10 on 2/0 | lost powder 4/6
+  p09 to p16 | 27 matched, 15 below 5 then reached 5/10 on 1/1 | lost powder 3/4
+One model only 4/8/6/9/4/2 of 28 | split dates of 28 7/15/14/14/9/5 | consecutive 2/3/8/8/3/3
+First full-night split dates by check | reached I, H and split counts on night left
+72h 0/0/0/0/0/0 | 17/12/11/8/5/2 0/0/0/0/0/0 0/0/0/0/0/0
+48h 0/0/0/0/0/0 | 18/13/11/10/6/2 0/0/0/0/0/0 0/0/0/0/0/0
+36h 2/4/8/6/3/2 | 17/13/9/8/6/3 15/6/5/4/1/0 2/4/8/6/3/2
+p09 3/4/2/3/2/2 | 19/14/11/9/6/3 22/12/7/4/1/1 3/6/8/7/5/4
+p12 1/3/1/3/1/1 | 17/9/8/8/3/2 20/12/11/6/4/1 3/5/3/4/1/1
+p16 1/4/3/2/3/0 | 18/13/8/8/5/2 20/9/6/3/1/0 4/8/6/9/4/2
+p18 - | 18/11/7/6/5/1 19/8/4/2/1/0 5/7/7/6/4/1
+p20 - | 18/11/6/5/3/1 16/7/3/2/0/0 8/8/5/5/3/1
+p22 - | 17/9/5/2/1/0 17/7/4/2/0/0 6/8/5/4/1/0
+00 - | 15/5/1/1/0/0 15/5/3/0/0/0 6/8/4/1/0/0
+03 - | 12/2/0/0/0/0 12/3/2/0/0/0 6/5/2/0/0/0
+05 - | 8/1/0/0/0/0 10/4/2/0/0/0 4/5/2/0/0/0
+06 - | 8/1/0/0/0/0 9/4/1/0/0/0 5/5/1/0/0/0
+07 - | 7/1/0/0/0/0 9/2/0/0/0/0 4/3/0/0/0/0
+08 - | 7/0/0/0/0/0 9/0/0/0/0/0 4/0/0/0/0/0
+Cold light-wind and both 0<cm<5 at p16 | 1/13 classifiable snowy pairs
+2026-12-30 | overnight then remainder, cm I/H | half by local day-hour
+p09 full day I/H cm 57.19/14.31
+Following each amount | half, prior vintage delta, mean snow C and m/s, near/cold cm, Crocus/CLM median ratio
+72h  19.08 @30T01 d0.00 T-10.8 U5.2 near/cold 0/19.08 R 11.1/15.7 | partial | single
+48h  38.08 @30T01 d0.00 T-9.8 U3.3 near/cold 0/38.08 R 10.4/14.5 | partial | single
+36h  45.88 @30T03 d0.00 T-8.6 U5.1 near/cold 0/45.88 R 8.3/13.3 | partial | single
+p09  57.19 @30T01 d0.00 T-8.8 U4.0 near/cold 0/57.19 R 9.2/13.3 | 13.25 @29T22 d0.00 T-6.9 U4.0 near/cold 0/13.25 R 9.6/11.3 | split
+p12  4.41 @30T04 d-52.78 T-7.5 U3.9 near/cold 0/4.41 R 9.0/11.8 | 19.08 @30T01 d5.83 T-5.8 U3.3 near/cold 0/12.48 R 8.3/10.4 | split
+p16  9.18 @30T03 d4.77 T-7.6 U5.7 near/cold 0/9.18 R 7.9/12.3 | 23.52 @30T00 d4.44 T-5.8 U5.5 near/cold 0/17.35 R 7.8/10.4 | split
+p18  9.18 @30T03 d4.77 T-7.6 U5.7 near/cold 0/9.18 R 7.9/12.3 | 22.05 @30T00 d3.68 T-5.6 U6.1 near/cold 0/15.88 R 7.2/10.4 | split
+p20  8.82 @30T03 d0.00 T-7.5 U6.3 near/cold 0/8.82 R 7.9/11.3 | 19.40 @30T01 d0.00 T-5.5 U6.9 near/cold 0/13.23 R 7.1/10.0 | split
+p22  11.48 @30T03 d3.48 T-7.4 U5.2 near/cold 0/11.48 R 7.9/11.3 | 15.88 @30T01 d0.30 T-5.4 U6.2 near/cold 0/10.59 R 7.2/9.6 | split
+00   9.18 @30T04 d2.48 T-7.2 U5.0 near/cold 0/9.18 R 10.2/11.3 | 9.88 @30T03 d-0.70 T-5.3 U6.2 near/cold 0/4.59 R 6.3/9.6 | strong
+03   4.77 @30T06 d0.00 T-7.0 U2.0 near/cold 0/4.77 R 14.9/11.3 | 3.53 @30T05 d0.00 T-5.0 U2.7 near/cold 0/0 R 12.7/9.6 | strong
+05   2.36 @30T07 d-0.11 T-6.0 U1.9 near/cold 0/2.36 R 9.6/10.4 | 0.41 @30T06 d-0.65 T-4.0 U1.4 near/cold 0/0 R 8.6/8.9 | strong
+06   1.42 @30T07 d-0.17 T-6.0 U2.0 near/cold 0/1.42 R 9.6/10.4 | 0.0 @- d-0.35 T- U- near/cold 0/0 R -/- | split
+07   0.71 @30T08 d0.00 T-6.0 U2.4 near/cold 0/0.71 R 9.0/10.4 | 0.0 @- d0.0 T- U- near/cold 0/0 R -/- | split
+08   0.24 @30T09 d0.00 T-6.0 U3.3 near/cold 0/0.24 R 8.3/10.4 | 0.0 @- d0.0 T- U- near/cold 0/0 R -/- | split
+Earlier same paired T/wind/amount bands 0/12 | none
+Lodge and Summit differ. Clear/read times unknown. Overnight and 24h are separate.
+I January sampling opportunities by snow dates | cold-windy 10  near-zero 7  cold-light 7
+H January sampling opportunities by snow dates | cold-windy 11  near-zero 10  cold-light 8
+January | audit changed guidance and near-zero hours. Pair clear/read logs with fresh cores.
+Test cold calm vs windy layers, then phase with independent water and observed type.
+Small dependent samples. Shared nominal 7:1. No measured skill, safety or site correction.
+Adapted forecasts | https://open-meteo.com/en/licence | ECMWF / ECCC

@@ -1,0 +1,76 @@
+WW11D | SYNTHETIC | Nelson local through 2026-12-30T09:00:00-07:00 | forecast behaviour only
+28 closed openings 2026-12-03 to 2026-12-30 | - unavailable
+IFS captures 224 reused 0 gaps 0 clock reversals 0 cells 1 idle h 3.0 | 2026-12-02T09:02 to 2026-12-30T06:02
+HRDPS captures 224 reused 0 gaps 0 clock reversals 0 cells 1 idle h 3.0 | 2026-12-02T09:02 to 2026-12-30T06:02
+Prior 09 -> 09 Lodge | snow hours only for air C and wind m/s
+Air < -10, -10..<-5, -5..<-1, -1..0, >0..1, >1 | wind <2, 2..<5, 5..<10, 10+
+IFS days 27 snow days 19 | snow/valid h 232/648 | no axis or check/null 24/0 | missing snow T/U 3/4
+  air h 19/98/7/71/27/7 | depth % 9/45/1/34/10/1 | mean/depth-weighted -4.9/-5.2
+  wind h 75/47/51/55 | depth % 34/14/23/27 | mean/depth-weighted 4.9/5.1
+  crocus n=225 kg/m3 median 135 ratio min/med/max 5.0/7.4/20.0 | >=8.4/<=5.6 h 108/28 | outside 0 missing 7
+  clm n=229 kg/m3 median 81 ratio min/med/max 5.9/12.3/18.2 | >=8.4/<=5.6 h 117/0 | clipped 0
+  Mean cm on 27 full days | 09-16 / 16-00 / 00-09 6/<10/4
+HRDPS days 27 snow days 22 | snow/valid h 210/648 | no axis or check/null 24/0 | missing snow T/U 2/3
+  air h 16/105/0/17/31/39 | depth % 5/49/0/6/17/20 | mean/depth-weighted -4.4/-4.0
+  wind h 42/57/62/46 | depth % 15/26/33/24 | mean/depth-weighted 5.4/5.8
+  crocus n=205 kg/m3 median 147 ratio min/med/max 4.8/6.8/20.0 | >=8.4/<=5.6 h 65/48 | outside 0 missing 5
+  clm n=208 kg/m3 median 88 ratio min/med/max 5.9/11.3/20.0 | >=8.4/<=5.6 h 121/0 | clipped 0
+  Mean cm on 27 full days | 09-16 / 16-00 / 00-09 7/5/3
+Density potential only. No water, phase, corrected depth or preferred ratio.
+Lodge night to 09 | p = previous day | after p16 remaining only | IFS then HRDPS
+Time   complete,median cm  change n,up,down,median abs cm     paired n,median gap cm,>=5 gap
+72h  25,<5  0,0,0,-           0,-  0,0,0,-             0,-,0
+48h  26,6  25,12,5,4          0,-  0,0,0,-             0,-,0
+36h  27,2  26,9,9,7           21,2  0,0,0,-            21,3,8
+p09  27,7  27,14,5,1          27,4  21,11,6,3          27,5,15
+p12  28,2  27,9,10,5          28,<5  27,12,10,4        28,2,9
+p16  28,3  28,16,2,<1         28,2  28,10,11,1         28,4,11
+p18  28,3  28,0,0,0           28,1  28,0,0,0           28,3,9
+p20  28,1  28,0,0,0           28,<1  28,0,0,0          28,2,9
+p22  28,<1  28,8,10,<1        28,1  28,13,4,<1         28,1,7
+00   28,<1  28,0,0,0          28,<1  28,0,0,0          28,<1,6
+03   28,0  28,0,0,0           28,0  28,0,0,0           28,<1,3
+05   28,0  28,6,5,0           28,0  28,9,2,0           28,0,5
+06   28,0  28,0,0,0           28,0  28,0,0,0           28,0,3
+07   28,0  28,0,0,0           28,0  28,0,0,0           28,0,1
+08   28,0  28,0,0,0           28,0  28,0,0,0           28,0,0
+Changes from preceding check on identical future hours. Repeats included.
+p09 full day median cm I/H 14/12 | higher I/H/tie 7/15/5 | both <5 10/27 | half split >=3h (both >=5) 8
+p16 full night median cm I/H 3/2 | higher I/H/tie 12/9/7 | both <5 13/28 | half split >=3h (both >=5) 2
+Stability vs later check on its fixed hours | comparable n, mean absolute cm, tier changes
+I to p16  72h 25,3,7  48h 26,10,15  36h 27,10,14  p09 27,9,17  p12 27,2,7
+H to p16  72h 0,-,0  48h 0,-,0  36h 21,5,8  p09 21,5,11  p12 21,5,6
+I to 00  p16 28,1,6  p18 28,1,6  p20 28,1,6  p22 28,0,0
+H to 00  p16 28,<1,6  p18 28,<1,6  p20 28,<1,6  p22 28,0,0
+I to 06  00 28,<1,2  03 28,<1,2  05 28,0,0
+H to 06  00 28,<1,5  03 28,<1,5  05 28,0,0
+Compare within rows only. 72/48h have separate samples. Repeated checks can look stable.
+Thresholds cm >0 / >=5 / 10 / 15 / 25 / 40 | full night at p16, changes from p12
+I reached 18/13/8/8/5/2 of 28 | up 1/4/0/0/2/0 down 0/0/0/0/0/0 of 28
+  From 19 below 5, gained >=5 on 0, reached 5/10 on 4/0 | lost powder 0/8
+  p09 to p16 | 27 matched, 13 below 5 then reached 5/10 on 1/0 | lost powder 4/9
+H reached 20/9/6/3/1/0 of 28 | up 1/2/0/1/0/0 down 1/5/5/4/3/1 of 28
+  From 16 below 5, gained >=5 on 0, reached 5/10 on 2/0 | lost powder 4/6
+  p09 to p16 | 27 matched, 15 below 5 then reached 5/10 on 1/1 | lost powder 3/4
+One model only 4/8/6/9/4/2 of 28 | split dates of 28 7/15/14/14/9/5 | consecutive 2/3/8/8/3/3
+Cold light-wind and both 0<cm<5 at p16 | 1/13 classifiable snowy pairs
+2026-12-30 | overnight then remainder, cm I/H | half by local day-hour
+p09 full day I/H cm 57/14
+p16 d = prior vintage change, T/U = snow C and m/s, R = Crocus/CLM ratios
+72h  19 @30T01 | partial | single
+48h  38 @30T01 | partial | single
+36h  46 @30T03 | partial | single
+p09  57 @30T01 | 13 @29T22 | split
+p16  9 @30T03 d<5 T-7.6 U5.7 near/cold 0/9 R 7.9/12.3 | 24 @30T00 d4 T-5.8 U5.5 near/cold 0/17 R 7.8/10.4 | split
+p22  11 @30T03 | 16 @30T01 | split
+03   <5 @30T06 | 4 @30T05 | strong
+06   1 @30T07 | 0 @- | split
+08   <1 @30T09 | 0 @- | split
+Earlier same paired T/wind/amount bands 0/12 | none
+Lodge and Summit differ. Clear/read times unknown. Overnight and 24h are separate.
+I January sampling opportunities by snow dates | cold-windy 10  near-zero 7  cold-light 7
+H January sampling opportunities by snow dates | cold-windy 11  near-zero 10  cold-light 8
+January | audit changed guidance and near-zero hours. Pair clear/read logs with fresh cores.
+Test cold calm vs windy layers, then phase with independent water and observed type.
+Small dependent samples. Shared nominal 7:1. No measured skill, safety or site correction.
+Adapted forecasts | https://open-meteo.com/en/licence | ECMWF / ECCC

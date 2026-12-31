@@ -248,3 +248,44 @@ from study import MODELS, H, U
         finally:
             b.cleaned(work)
         self.assertFalse(work.root.exists())
+
+    def test_verified_operator_blob(self):
+        repo = self.home/"ww05a-research.git"
+        subprocess.run(["/usr/bin/git", "clone", "--quiet", "--bare", "--local", "--no-hardlinks",
+                        ".", str(repo)], env=dict(pack.ENV, GIT_ALLOW_PROTOCOL="file"), check=True, timeout=20)
+        source = Path(pack.HERE+"operator.sh").read_text()
+        self.assertEqual(source.count("/usr/bin/sudo -- "), 1)
+        # Never invoke sudo, including on a failed assertion or a changed mode.
+        script = source.replace("/usr/bin/sudo -- ", "")
+        self.assertNotIn("sudo", script)
+        def invoke(*args, code=script):
+            return subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c", code, "test", *args],
+                                  env=dict(HOME=str(self.home)), input=b"", capture_output=True, timeout=30)
+
+        result = invoke("verify")
+        self.assertEqual((result.returncode, result.stdout), (0, b"WW11D public code verified\n"))
+        self.assertEqual(invoke("verify", code=script.replace("pin=", "pin=f")).returncode, 9)
+        self.assertEqual(invoke("recover").returncode, 9)
+        self.assertEqual(invoke("recover-analyze-clean").returncode, 9)
+        for mode in ("preflight", "selftest", "recover-analyze-clean", "recover-technical-clean"):
+            refusal = invoke(mode, "ww11d-monitor-approved")
+            self.assertEqual((refusal.returncode, refusal.stderr), (9, b"WW05A identity_or_mode\n"))
+        (repo/"objects/info/alternates").touch()
+        self.assertEqual(invoke("verify").returncode, 9)
+
+    def test_reader_resource_envelope(self):
+        from time import monotonic
+        self.fixture(full=True)
+        # Inject a metric only into the unprivileged test stand-in. Read the
+        # worker high-water mark after reseal, outside the production protocol.
+        code = self.b.BOOT.replace("print(output, flush=True)",
+                                  "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)")
+        start = monotonic()
+        with patch.object(self.b, "BOOT", code):
+            r = self.reader("--expanded")
+        elapsed = monotonic()-start
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(0 < int(r.stdout) < 256*1024)
+        self.assertLess(elapsed, 120)
+        if os.getenv("WW11D_MEASURE") == "1":
+            print(f"Synthetic detached reader elapsed={elapsed:.3f}s maxrss={int(r.stdout)} KiB")

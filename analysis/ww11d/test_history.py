@@ -198,3 +198,37 @@ class Decisions(unittest.TestCase):
             self.assertIn("SYNTHETIC", text)
             self.assertEqual(text, render(study(*data), detail))
             self.assertLess(len(text.encode("ascii")), 16384)
+
+    def test_persistent_split_breaks_on_missing_check(self):
+        series = {m: line(*(capture(i, at, {END: 15 if m == "ifs" else 14})
+                            for i, at in enumerate((DAY, DAY+3*H, NIGHT), 1))) for m in MODELS}
+        s = study(series, END*U)
+        self.assertEqual(s["persistence"][15], dict(dates=1, eligible=1, lasting=1, first={"p09": 1}))
+        series["ifs"].rows[1].points["lodge"]["values"]["snowfall"][-1] = None
+        self.assertEqual(study(series, END*U)["persistence"][15]["lasting"], 0)
+
+    def test_rolling_revision_drops_elapsed_and_includes_new_tail(self):
+        old, new = capture(1, DAY, {DAY+H: 10}), capture(2, DAY+3*H, {})
+        for c in (old, new):
+            p = c.points["lodge"]
+            for j in range(1, 4):
+                p["times"].append(END+j*H)
+                for field, column in p["values"].items():
+                    column.append(int(field == "snowfall" and c is new))
+        row = event(old, new)["p12"]["periods"]
+        self.assertEqual(row["next24"]["ifs"]["change"]["delta"], 3)
+        self.assertEqual(row["to_open"]["ifs"]["change"]["delta"], 0)
+
+    def test_support_and_sampling_days(self):
+        s = describe([(1, (1, -1, 3)), (1, (1, 0, None)), (2, (1, -6, 0)), (2, (1, -6, 18))])
+        self.assertEqual(s["opportunities"], {"near-zero": 1, "cold-light": 1, "cold-windy": 1})
+        plan = study(*fixture(6))["plan"]
+        for m in MODELS:
+            self.assertEqual(len({plan[m, "p16"][k]["n"] for k in ("36h", "p09", "p12")}), 1)
+
+    def test_oversized_or_future_source(self):
+        with self.assertRaises(ValueError):
+            study({m: line(capture(1, END-126*86400, {})) for m in MODELS}, END*U)
+        result = study(*fixture(2))
+        result["inventory"]["ifs"]["captures"] = "0"*5000  # simulate expanded display widths
+        self.assertIn("detail exceeds cap", render(result, True))
