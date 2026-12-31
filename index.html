@@ -468,6 +468,40 @@ footer {font-size:12px}
 }
 
 /* Household weather guidance */
+[data-live] .expert-entry {position:relative;z-index:1;min-height:44px;margin:-8px 0 -8px 10px;font-size:16px}
+@media(max-width:640px) {
+  [data-live] .expert-entry {display:block;margin:0}
+}
+.expert-panel {margin-top:10px;padding:12px;background:var(--inner);border-radius:9px;
+  border-left:3px solid var(--blue);overflow-wrap:anywhere}
+.expert-panel strong,#forecast-expert summary {color:var(--blue)}
+.expert-panel p {margin-top:6px;line-height:1.45}
+.expert-panel .bulletin-copy {font-size:16px}
+#forecast-expert {border-top:1px solid var(--line);margin-top:4px}
+@media(min-width:1450px) {
+  [data-live] .model-card > button {float:right}
+  .backcountry-grid .expert-panel,.model-card .expert-panel {max-height:222px;overflow:auto}
+  [data-live] .backcountry-grid {grid-template-columns:minmax(0,1fr) minmax(0,1.36fr)}
+  [data-live] .forecast-layout:has(#forecast-expert[open]) {grid-template-columns:1.18fr 1fr .88fr}
+  [data-live] #forecast:has(#forecast-expert[open]) .trend-card {grid-column:auto}
+  [data-live] #forecast:has(#forecast-expert[open]) #temperature-trends {grid-template-columns:1fr}
+  [data-live] #forecast-expert .expert-panel {margin-top:0}
+  [data-live] .model-card:has(#forecast-expert[open]) {padding-block:12px 4px}
+}
+@media(min-width:1450px) and (max-height:975px) {
+  [data-live] .model-card:has(#forecast-expert[open]) .model-table :is(th,td) {padding-block:2px;line-height:1.2}
+  [data-live] .regional-weather {display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+  .regional-weather > :not(.sherpa) {grid-column:1/-1}
+  .regional-weather > .btnlink {margin-top:0;justify-self:start}
+  .regional-weather .sherpa {margin-top:4px;padding-top:6px}
+  .backcountry-grid .expert-panel,.model-card .expert-panel {max-height:142px}
+}
+#forecast-expert summary {cursor:pointer;font-weight:650;min-height:44px;padding-block:11px}
+#expert-detail .detail-body {padding-top:4px}
+#expert-target {margin:14px 0}
+#expert-target p {margin-top:5px}
+#expert-detail .btnlink,[data-open-detail="expert-detail"] {min-height:44px}
+
 .guidance-actions [hidden], #sherpa-image[hidden] {display:none}
 .overview-grid {align-items:stretch}
 .overview-week .cardhead {flex-wrap:wrap}
@@ -793,7 +827,8 @@ footer {font-size:12px}
     <article class="card snow-card snow-forecast">
       <div class="cardhead"><h2>Snow forecast</h2><span class="tag" id="forecast-model"></span></div>
       <dl id="forecast-snow" class="snow-values"></dl>
-      <p class="snow-status live-only"><span class="snow-spread" id="forecast-spread"></span></p>
+      <p class="snow-status live-only"><span class="snow-spread" id="forecast-spread"></span>
+        <button type="button" class="text-button expert-entry" data-open-detail="expert-detail">Expert weather →</button></p>
       <p class="snow-status" id="forecast-meta"></p>
       <button class="live-only card-action" data-window="night" aria-label="Compare snowfall to next opening" aria-describedby="forecast-snow forecast-spread forecast-meta"></button>
     </article>
@@ -853,6 +888,11 @@ footer {font-size:12px}
       </table>
       <p id="model-coverage" class="smallnote live-only"></p>
       <button type="button" class="text-button live-only" data-open-detail="model-detail">Hourly guidance →</button>
+      <details class="live-only" id="forecast-expert">
+        <summary>Expert weather · Avalanche Canada</summary>
+        <div id="forecast-discussion" aria-live="polite"></div>
+        <button type="button" class="text-button" data-open-detail="expert-detail">Full discussion &amp; model hours →</button>
+      </details>
     </article>
     <article class="card powder-card">
       <div class="cardhead"><h2>Powder outlook</h2><span class="tag">24-hour windows</span></div>
@@ -914,7 +954,11 @@ footer {font-size:12px}
   <div class="backcountry-grid">
     <article class="card regional-weather">
       <h3>Expert mountain weather</h3>
-      <p class="smallnote">Avalanche Canada · Kootenays and South Rockies</p>
+      <div class="live-only">
+        <div id="regional-discussion" aria-live="polite"></div>
+        <button type="button" class="text-button" data-open-detail="expert-detail">Full discussion &amp; model hours →</button>
+      </div>
+      <p class="smallnote">MSC via Avalanche Canada · Surface Analysis → Kootenays and South Rockies</p>
       <a class="btnlink" href="https://avalanche.ca/weather/forecast" target="_blank" rel="noopener noreferrer">Read official outlook</a>
       <div class="sherpa">
         <h3>Sherpa meteogram</h3>
@@ -1004,6 +1048,21 @@ footer {font-size:12px}
       <a href="https://avalanche.ca/weather/forecast" target="_blank" rel="noopener noreferrer">Avalanche Canada Mountain Weather</a>
       <a href="https://meteograms.avalanche.ca/ac/data/meteograms/HRDPS_snl_mp/LAMc.12Z_Kootenay.Boundary_Sherpa.png" target="_blank" rel="noopener noreferrer">Sherpa meteogram · 12 UTC run</a>
     </div>
+  </div>
+</dialog>
+<dialog class="detail-dialog" id="expert-detail" aria-labelledby="expert-title">
+  <div class="detail-heading"><h2 id="expert-title">Expert mountain weather</h2><button type="button" data-close-detail autofocus>Close</button></div>
+  <div class="detail-body">
+    <div id="expert-discussion" aria-live="polite"></div>
+    <a id="expert-bulletin" class="btnlink" href="https://avalanche.ca/en/map" target="_blank" rel="noopener noreferrer">Official avalanche bulletin</a>
+    <section id="expert-target"></section>
+    <section class="sherpa">
+      <h3>Mountain Weather Forecast</h3>
+      <p class="smallnote">Meteorological Service of Canada via Avalanche Canada</p>
+      <p>Choose Surface Analysis → Kootenays and South Rockies. Check the issue date and the preceding night. A daytime panel may cover only the last few hours before opening.</p>
+      <p class="smallnote">Look for the southern Selkirks and any rain or snow change near 1,630 m. A freezing level alone cannot tell you which will fall.</p>
+      <a class="btnlink" href="https://avalanche.ca/weather/forecast" target="_blank" rel="noopener noreferrer">Open Mountain Weather Forecast</a>
+    </section>
   </div>
 </dialog>
 <dialog class="detail-dialog" id="bulletin-detail" aria-labelledby="bulletin-title">
@@ -2075,7 +2134,7 @@ document.addEventListener('click', event => {
   if (opener) {
     const dialog = $(opener.dataset.openDetail);
     dialog.showModal();
-    if (opener.closest('#metrics')) $('resort-report').scrollIntoView({block:'start'});
+    if (dialog.id === 'snow-detail' && opener.closest('#metrics')) $('resort-report').scrollIntoView({block:'start'});
     else dialog.querySelector('.detail-body')?.scrollTo(0,0);
   }
   const closer = event.target.closest('[data-close-detail]');

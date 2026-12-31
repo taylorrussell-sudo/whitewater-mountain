@@ -1,0 +1,47 @@
+{
+  "baseline": {
+    "commit": "a4e7125fdbb18bd7e35e119155c1ca6b7de66cdf",
+    "cli_version": "0.7.1",
+    "runtime_git_objects": {
+      "index.html": "d14873a5ce04cff8d7a485e07c1767e3d1c770d9",
+      "mountain_service": "40a9928f6845a9f7ea2f81eb97b59641603e3e1c",
+      "poc": "c1b4b3ecac22e4e0b53c8592f2ec1fb0c7fe37cc"
+    },
+    "served_bytes": {
+      "html_off": 136922,
+      "html_on": 136946,
+      "dashboard_js": 67268
+    },
+    "sha256": {
+      "html_off": "677214638f5dec7d2aa06cbd8d464ae61a0dea568c126420780e95a6221123a7",
+      "html_on": "7610b8b66a28ae38bb958e3888e91841a2faa47d08c825dec99dabd3409cb1f4",
+      "dashboard_js": "24cb9637137bf1629202e0da062aaa7d04aa7ef90bd0c9333308bbfeec5ecb36"
+    }
+  },
+  "candidate": {
+    "commit": "756b747485c983d31bb8a3849478f7b6c98cc1e5",
+    "cli_version": "0.7.2",
+    "runtime_git_objects": {
+      "index.html": "9a5d44026238818053c163f1d41d4f2cd7e89e1b",
+      "mountain_service": "f91be95ec6ceafa0495970bf6d3c86b81fef456e",
+      "poc": "c1b4b3ecac22e4e0b53c8592f2ec1fb0c7fe37cc"
+    },
+    "served_bytes": {
+      "html_off": 140912,
+      "html_on": 140936,
+      "dashboard_js": 71476
+    },
+    "sha256": {
+      "html_off": "0db4724e65eb2c085fd12085232cb8adc2d9e72f76b7516a07c1dde7d7abb7fd",
+      "html_on": "9b52bd49168b04335280f887c85593dd8e7ecd3b3ee40a57dd58a0506ba45072",
+      "dashboard_js": "edbd827902f886bcf9725f3144ac3978ee05d558c9e391cbdf94992fc7af00fb",
+      "native_block": "f2aa0946c5d1241007d3008b4fd2d0edde361e3a03ec3f2ae3d173f6a16d6c9f",
+      "fixture_block": "989b7c6341ec3077fb2e94616bd28d25aee9e03290ccd99baa106fe7c4ced45d"
+    }
+  },
+  "stages": [
+    "a4e7125fdbb18bd7e35e119155c1ca6b7de66cdf",
+    "756b747485c983d31bb8a3849478f7b6c98cc1e5",
+    "a4e7125fdbb18bd7e35e119155c1ca6b7de66cdf"
+  ]
+}

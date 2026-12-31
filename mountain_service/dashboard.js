@@ -372,11 +372,15 @@
       ${flags.length ? '<p class="snow-disagreement">'+flags.join(' · ')+'</p>' : ''}
     </section>`;
   }
+  function selectedOpening(p) {
+    return selectedWindow === 'night' ? p.overnight
+      : p.days.find(w => w.end === selectedWindow) || p.choice || p.overnight;
+  }
+
   function updateEvidence() {
     const p = plan;
     if (!p) return html('snow-evidence', '<p>Weather unavailable</p>');
-    const chosen = selectedWindow === 'night' ? p.overnight
-      : p.days.find(w => w.end === selectedWindow) || p.choice;
+    const chosen = selectedOpening(p);
     const sections = [[chosen, chosen === p.overnight ? 'Overnight hours left'
       : 'Opening · '+(chosen ? dateLabel(chosen.end) : 'Unavailable')],
       [p.overnight, 'Overnight hours left'], [p.days[0], 'Next opening · All hours left'],
@@ -393,7 +397,7 @@
     });
     html('snow-evidence', list.map(([w, label], i) => {
       const body = snowEvidence(p, w, label);
-      if (!i) return body;
+      if (!i) return body + '<button type="button" class="text-button" data-open-detail="expert-detail">Expert weather · Check coverage →</button>';
       const shown = displayedPeriod(p, w);
       const amount = shown.high == null ? 'Unavailable' : escape(shown.range)+'&nbsp;cm';
       const heading = w.hours ? label : '8–9 a.m. · Full hour in progress';
@@ -712,6 +716,7 @@
     modelSources = [ifs, hrdps];
     renderOpportunity(plan);
     updateEvidence();
+    renderExpertTarget();
     const night = plan && displayedPeriod(plan, plan.overnight);
     const next = plan?.days[0];
     const amount = reported?.['24h'];
@@ -873,6 +878,50 @@
     blocked: 'Provider access stopped. Use the official link.',
   };
 
+  // The weather narrative has no structured subperiods. Never use bulletin
+  // validity, danger dates or words in the text to assign hours or amounts.
+  const expertDialog = $('expert-detail');
+  const forecastExpert = $('forecast-expert');
+  function renderExpertTarget() {
+    if (!expertDialog.open) return;
+    const w = plan && ($('snow-detail').open ? selectedOpening(plan) : plan.overnight);
+    if (!w) return html('expert-target', '<p>Lodge forecast unavailable</p>');
+    const shown = displayedPeriod(plan, w);
+    const timing = shown.rows.flatMap((row, i) => row.half ? [names[i]+' by '+time(row.half)] : []);
+    html('expert-target', `<h3>Lodge models · 1,630 m</h3>
+      <p>${interval(shown)} · Nelson</p>
+      <p><strong>${modelAmounts(plan, shown)}</strong></p>
+      ${timing.length ? '<p>Half the snow · '+timing.join(' · ')+'</p>' : ''}
+      ${!w.hours ? '<p>Full hour in progress · Remaining snow unknown</p>' : ''}
+      <p class="smallnote">Regional only · Bulletin dates don’t confirm which hours the weather covers. Agreement compares the two models only.</p>`);
+  }
+
+  function renderDiscussion(id, result, compact) {
+    if (!result) return html(id, '');
+    const report = result.data;
+    const wording = report?.weather;
+    const available = typeof wording === 'string' && wording.trim();
+    const message = !report ? guidanceStatus[result.status] || guidanceStatus.unavailable
+      : available ? wording : 'Weather discussion unavailable.';
+    html(id, `<div class="expert-panel"${compact && available ? ' tabindex="0" role="region" aria-label="Regional weather discussion"' : ''}>
+      <strong>Avalanche Canada · Bulletin weather</strong>
+      ${report ? `<p class="smallnote">${escape(report.title)} · Regional only · Lodge area · v${report.version}</p>
+        <p class="smallnote">Issued ${time(report.issued_at)} · Valid until ${time(report.valid_until)} Nelson time</p>` : ''}
+      <p class="bulletin-copy">${escape(message)}</p>
+      ${available && !compact ? '<p class="smallnote">Official wording · Check named areas and periods.</p>' : ''}
+      </div>`);
+  }
+
+  function renderExpert(result) {
+    const tab = guidanceTab.classList.contains('active');
+    renderBulletin(tab ? result : null);
+    renderDiscussion('regional-discussion', tab ? result : null, true);
+    renderDiscussion('forecast-discussion', forecastExpert.open ? result : null, true);
+    renderDiscussion('expert-discussion', expertDialog.open ? result : null, false);
+    $('expert-bulletin').href = expertDialog.open && result?.data ? result.data.url : 'https://avalanche.ca/en/map';
+    renderExpertTarget();
+  }
+
   function renderBulletin(result) {
     const report = result?.data;
     const official = $('bulletin-link');
@@ -920,7 +969,7 @@
             : `<p>${escape(problem.elevations.join(', ') || 'Elevations unavailable')} ·
               ${escape(problem.aspects.join(', ') || 'Aspects unavailable')}</p>`}
           <p class="bulletin-copy">${escape(problem.comment)}</p></article>`).join('') || '<p>Problem details unavailable.</p>'}</section>
-      <section><h3>Weather discussion</h3><p class="bulletin-copy">${escape(report.weather || 'Unavailable.')}</p></section>
+      <section><h3>Weather discussion</h3><p class="bulletin-copy">${escape(typeof report.weather === 'string' && report.weather || 'Unavailable.')}</p></section>
       <section><h3>Forecast confidence · ${escape(report.confidence || 'Unavailable')}</h3>
         ${report.confidence_detail.map(statement => `<p class="bulletin-copy">${escape(statement)}</p>`).join('')}</section>`);
   }
@@ -989,7 +1038,7 @@
 
   let suspended = false, leftView = false;
   const guidanceViews = [];
-  function watchGuidance(product, target, attribute, isOpen, render) {
+  function watchGuidance(product, targets, isOpen, render) {
     let generation = 0, timer, expiryTimer;
     function clear() {
       clearTimeout(timer);
@@ -1005,7 +1054,20 @@
       }
       if (current !== generation || suspended || !isOpen()) return;
       clear();
-      const deadline = started + Date.parse(result.cache_until) - Date.parse(result.as_of);
+      // Refuse an unexpected edition even if a transport supplies a cache deadline.
+      if (product === 'bulletin' && result?.data) {
+        const report = result.data;
+        const now = Date.parse(result.as_of);
+        if (result.status !== 'available' || !(Date.parse(report.issued_at) <= now)
+            || !(Date.parse(report.valid_until) >= Date.parse(result.cache_until))
+            || !Number.isSafeInteger(report.version) || report.version < 1
+            || typeof report.title !== 'string' || !report.title.trim()
+            || typeof report.url !== 'string' || !/^https:\/\/avalanche\.ca\/(?:en\/)?forecasts\/[a-zA-Z0-9_-]+$/.test(report.url)) {
+          result = {status: 'malformed'};
+        }
+      }
+      result ??= {status: 'unavailable'};
+      const deadline = started + (Date.parse(result.cache_until) - Date.parse(result.as_of));
       const remaining = deadline - Date.now();
       const publish = result.data && !(remaining > 0) ? {status: 'expired'} : result;
       render(publish, deadline);
@@ -1021,13 +1083,22 @@
       } else render(null);
     }
     guidanceViews.push(sync);
-    new MutationObserver(sync).observe(target, {attributes: true, attributeFilter: [attribute]});
+    const observer = new MutationObserver(sync);
+    for (const [target, attribute] of targets) {
+      observer.observe(target, {attributes: true, attributeFilter: [attribute]});
+    }
   }
 
   const guidanceTab = $('avalanche');
-  watchGuidance('bulletin', guidanceTab, 'class', () => guidanceTab.classList.contains('active'), renderBulletin);
+  // An explicit expansion is a bulletin view. Visiting Forecast or
+  // Overview alone must never start the demand-driven provider check.
+  new MutationObserver(() => {
+    if (!$('forecast').classList.contains('active')) forecastExpert.open = false;
+  }).observe($('forecast'), {attributes:true, attributeFilter:['class']});
+  watchGuidance('bulletin', [[guidanceTab, 'class'], [expertDialog, 'open'], [forecastExpert, 'open']],
+    () => guidanceTab.classList.contains('active') || expertDialog.open || forecastExpert.open, renderExpert);
   const sherpa = $('sherpa-detail');
-  watchGuidance('sherpa', sherpa, 'open', () => sherpa.open, renderSherpa);
+  watchGuidance('sherpa', [[sherpa, 'open']], () => sherpa.open, renderSherpa);
 
   function showStatus() {
     const enabled = weather && (['fresh', 'stale', 'unavailable'].includes(weather.camera?.status)

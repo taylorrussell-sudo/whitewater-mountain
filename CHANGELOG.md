@@ -1,5 +1,11 @@
 # Changelog
 
+## Proposed v0.7.2 · 2026-12-30
+
+- Read the official regional bulletin weather from the snow card, selected opening, Forecast and Weather & Avalanche. Show issue, validity, version and Lodge timing. Keep expert wording independent of model agreement and avalanche danger.
+- Suppress missing or ambiguous weather sections while retaining valid ratings. Reuse the existing private opt-in and shared request budget. MSC Surface Analysis remains external.
+- [Synthetic review and separate activation gates](review/ww-11a-1/README.md)
+
 ## Proposed v0.7.1 · 2026-12-29
 
 - Show whole centimetres with trace and threshold distinctions, a one-row phone outlook and a shared adaptive scale with a contextual 15 cm guide.

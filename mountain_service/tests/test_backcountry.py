@@ -85,6 +85,17 @@ class BackcountryTest(unittest.TestCase):
         self.assertEqual(report["weather"], "Fictional flurries overnight.\nWinds ease tomorrow.")
         self.assertEqual(report["confidence"], "Moderate")
 
+    def test_weather_summary_drift_preserves_ratings_without_guessing(self):
+        product = bulletin_fixture()
+        weather = product["report"]["summaries"][1]
+        for sections in (None, {}, [None], [{"type": "changed"}], [weather, weather],
+                         [dict(weather, content={"value": "new format"})]):
+            with self.subTest(sections=sections):
+                product["report"]["summaries"] = sections
+                view = backcountry.bulletin_view(product)
+                self.assertEqual(view["weather"], "")
+                self.assertEqual(len(view["days"]), 3)
+
     @patch.object(backcountry, "Timer")
     def test_valid_expired_superseded_missing_and_malformed(self, timer):
         clock = [NOW]
