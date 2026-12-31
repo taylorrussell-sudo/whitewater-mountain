@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'self' file: 'unsafe-inline'; script-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Whitewater Mountain · Synthetic Overview</title>
+<link rel="stylesheet" href="overview.css">
+<script src="fixtures.js" defer></script>
+<script src="overview.js" defer></script>
+</head>
+<body>
+<div id="view">
+  <div class="sheet">
+    <header>
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 50 44"><path d="M2 37 17 14l6 9L33 3l15 34Z M27 16l6-5 6 5M6 42h39"/></svg>
+        <h1><small>Nelson · British Columbia</small><b>Whitewater</b> Mountain</h1>
+      </div>
+      <div class="tools">
+        <select id="scenario" aria-label="Synthetic scenario"></select>
+        <button id="theme" aria-label="Change theme"></button>
+        <button data-open="refresh" aria-label="Refresh data"></button>
+      </div>
+      <nav aria-label="Mountain">
+        <button aria-current="page" data-open="overview">Overview</button>
+        <button data-open="forecast">Forecast</button>
+        <button data-open="gallery">Webcams</button>
+        <button data-open="weather">Weather &amp; Avalanche</button>
+        <button data-open="sources">Sources</button>
+      </nav>
+      <div id="stamp"></div>
+    </header>
+    <main>
+      <section id="received" class="card blue"></section>
+      <section id="forecast" class="card violet"></section>
+      <section id="expert" class="card teal"></section>
+      <section id="week" class="card"></section>
+      <section id="mountain" class="card">
+        <div class="title"><h2>Mountain conditions</h2><button class="link" data-open="air">Air →</button></div>
+        <div id="stations" aria-label="Latest observations"></div>
+        <div id="contrast"></div>
+        <div class="tabs">
+          <button data-hour="now">Now</button><button data-hour="opening">Next opening</button><button data-hour="range">Next 48 h</button>
+        </div>
+        <div id="profile"></div>
+        <input type="range" min="0" max="48" step="1" value="0" hidden aria-label="GFS hour from now" id="slider">
+      </section>
+      <section id="webcam" class="card">
+        <div class="title"><h2>Webcam</h2><button class="link" data-open="gallery">Gallery →</button></div>
+        <div class="selector"><button data-step="-1" aria-label="Previous camera">‹</button><select id="location" aria-label="Camera"></select><button data-step="1" aria-label="Next camera">›</button></div>
+        <button id="frame" data-open="large" aria-label="Enlarge selected camera"></button>
+        <div id="credit"></div>
+        <div class="cameraActions"></div>
+      </section>
+    </main>
+    <footer><span>Independent household dashboard · Synthetic data and imagery</span><span>Check Whitewater operations for resort terrain and official guidance for the backcountry.</span></footer>
+  </div>
+</div>
+<div id="dock" aria-label="Simulated Home Assistant dock"><span>Home</span><span>Mountain</span></div>
+<dialog aria-labelledby="dialogTitle">
+  <div class="title"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close">×</button></div>
+  <div id="content"></div>
+</dialog>
+</body>
+</html>
