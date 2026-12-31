@@ -2,9 +2,9 @@
 
 ## Next
 
-- [ ] Complete owner acceptance and finalization of the active v0.7.0 pair. The owner reports the 0.2.0 host installed and targeted recovery passed.
-- [ ] Review [v0.7.1](review/v0.7.1/README.md) and separately authorize its exact pairs in infrastructure. Keep activation blocked pending lab, device and recovery checks.
-- [ ] Wall/Kiosk and household HA owners to review [direct time-lapse opening and return](review/v0.7.1/HOST.md) with fixed destination keys.
+- [x] Mountain v0.7.1 finalized with Whitewater HA 0.3.0 per owner. Mobile time-lapse works. Wall external navigation remains open.
+- [ ] Review [WW-11A.1](review/ww-11a-1/README.md), including continued bulletin access, renderer approval, physical checks and targeted recovery. Revisit MSC ingestion only with supported permission and period metadata.
+- [ ] Wall/Kiosk owners to review [direct time-lapse opening and return](review/v0.7.1/HOST.md) with fixed destination keys.
 - [ ] Verify station publication and timestamp conventions with the provider. Retain current clocks, thresholds and cadence. Check physical Pi wake, Companion, fallback return and paired recovery under separate authorization.
 
 - [x] Production v0.5.1 wall layout physically accepted. The owner confirmed the installed layout. [Wall layout evidence](review/wall-layout-profile/README.md)

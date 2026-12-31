@@ -2,11 +2,13 @@
 
 The private Python/SQLite service serves the existing dashboard with ECMWF IFS HRES, Canadian HRDPS, measured Nelson CS temperatures and derived NOAA GFS freezing levels. This independent household dashboard includes a static simulation for design review and regression testing.
 
-## v0.7.1 · Dashboard candidate
+## v0.7.2 · Expert weather candidate
 
-[Before and after](review/v0.7.1/README.md) · [Regression results](review/v0.7.1/TESTS.md) · [Host approval and rollback](review/v0.7.1/HOST.md)
+The owner reports Mountain v0.7.1 finalized with Home Assistant Whitewater 0.3.0. Keep the accepted pair active pending separate release approval. [Previous dashboard review](review/v0.7.1/README.md)
 
-The owner reports [v0.7.0](review/v0.7.0/README.md) active pending physical acceptance and finalization. The household HA integration 0.2.0 has passed targeted recovery. **Keep the existing pair in place.** The host rejects the v0.7.1 renderer until separately authorized. The candidate keeps exact forecast decisions and shows whole-centimetre snowfall, a single-row mobile week and full-hour guidance while the final hour is in progress. Direct time-lapse opening inside Companion still requires host work.
+In the private dashboard, tap **Expert weather** on Snow forecast or expand it in Forecast to read the Avalanche Canada bulletin's regional weather discussion beside Lodge guidance. Weather & Avalanche shows the discussion above Sherpa. The separate MSC Surface Analysis stays on the official site. The existing bulletin opt-in is required for in-app wording.
+
+[Review, screenshots and release checks](review/ww-11a-1/README.md) · [Source scope and coverage](review/ww-11a-1/SOURCES.md)
 
 ## Offline forecast verification
 
