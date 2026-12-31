@@ -1,6 +1,8 @@
 # Can the wall show Avalanche Canada automatically?
 
-**Recommend a read of already eligible bulletin weather from service memory.** An explicit view still supplies demand. With an empty cache, a wall left on Overview could go all day without regional text. The [empty state](screens/empty.jpg) is as important to approve as the [populated card](screens/light.jpg). Reliable unattended coverage would need a separate decision.
+> **Historical WW-12A proposal.** [WW-12A.1](automatic/README.md) supersedes the passive design, separate operation and passive test criteria below. The new prototype tests visible demand through the existing shared feed.
+
+**Original recommendation** · Read already eligible bulletin weather from service memory. An explicit view still supplies demand. With an empty cache, a wall left on Overview could go all day without regional text. The [empty state](screens/empty.jpg) is as important to approve as the [populated card](screens/light.jpg). Reliable unattended coverage would need a separate decision.
 
 ## What the current paths do
 

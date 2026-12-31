@@ -1,6 +1,6 @@
 # WW-12A · Whitewater Mountain Overview
 
-**For owner design approval only.** One shared layout. No release, deployment or live data. [Current wall](screens/current-wall.jpg) · [Proposed wall](screens/light.jpg) · [Dark wall](screens/dark.jpg) · [Phone](screens/phone-dark.jpg) · [Source decision](GUIDANCE.md) · [Measured evidence](TESTS.md)
+**The owner approved this visual design.** [WW-12A.1 automatic regional guidance](automatic/README.md) is the current proposal for review. One shared layout. No release, deployment or live data. [Current wall](screens/current-wall.jpg) · [Proposed wall](screens/light.jpg) · [Dark wall](screens/dark.jpg) · [Phone](screens/phone-dark.jpg) · [Original source review](GUIDANCE.md) · [Measured evidence](TESTS.md)
 
 ![Proposed wall with a synthetic Summit report, Lodge opening forecast and regional bulletin above seven dates, a mountain profile and the Lodge camera](screens/light.jpg)
 
@@ -42,12 +42,12 @@ From the checkout root run the following command using Python 3. Open [the local
 python3 -B -m http.server 4183 --bind 127.0.0.1 --directory review/ww-12a
 ```
 
-Day buttons, air controls, theme, camera selection, enlargement, gallery and discussion are interactive. The other tabs open abbreviated context for design review. Refresh, official links and time-lapse are inert demonstrations. There is no live timer, demand, storage or playback. See [reproduction and limits](TESTS.md).
+Day buttons, air controls, theme, camera selection, enlargement, gallery and discussion are interactive. The other tabs open abbreviated context for design review. Refresh, official links and time-lapse are inert demonstrations. The original cases are static. The [automatic fixtures](automatic/README.md#try-the-review) add local timers. Neither mode uses live data, provider access, storage or playback. See [reproduction and limits](TESTS.md).
 
 ## Decisions before implementation
 
-1. Approve the hierarchy, chart highlight in place of the large opportunity card, revised camera controls and placement of routine diagnostics. Verify the five-second goal with household readers at wall distance. Test whether they distinguish the Summit report, Lodge total and regional weather without prompting.
-2. Approve the [cache-only display rule and empty state](GUIDANCE.md) subject to provider review and a separate authenticated operation. Passive display can be empty indefinitely. If reliable unattended retrieval is required, decide that policy separately. Until authorized, preserve explicit opening only.
+1. The visual hierarchy, chart highlight, camera controls and placement of routine diagnostics are approved. Verify the five-second goal with household readers at wall distance. Test whether they distinguish the Summit report, Lodge total and regional weather without prompting.
+2. Review [automatic demand through the existing bulletin operation](automatic/README.md). This supersedes the passive cache proposal. Production remains explicit until separately approved.
 3. Complete the owner's pending 0.7.2 acceptance and finalization independently. The owner reports HA 0.3.1 installed and independent archive v1 active. No device was queried.
 
 **Subsequent scope** — adapt the existing Overview in index.html and mountain_service/dashboard.js, reuse the current snow plan, station gates, forecast details, five tabs, camera loader and external controls. Keep the same application on Pi 5 with 4 GB. Preserve static blue and violet, reduced motion, standalone Auto and parent theme authority. Test long wording, failures, both camera flags, paired and solo coverage, focus, swipe, wake, cold start, memory and redraw cost. Keep transport and policy work separately reviewable. No archive, calculation, collector or persistence changes.

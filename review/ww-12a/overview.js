@@ -7,7 +7,7 @@ const cases = {
   final:'Final hour', gap:'Gaps', empty:'Cold cache', partial:'Partial text',
   missing:'No text', blocked:'Unavailable', long:'Long text'
 };
-const key = Object.hasOwn(cases,params.get('case')) ? params.get('case') : 'light';
+const key = automatic?.scene || (Object.hasOwn(cases,params.get('case')) ? params.get('case') : 'light');
 const short = ['Light','Powder','Split','IFS','Thaw','Expiry','Stale','Late','Final','Gaps','Cold','Partial','None','Stop','Long'];
 const d = snapshots[key] || snapshots.light;
 const n = d.night;
@@ -85,12 +85,12 @@ const issue = 'Sat 15:00';
 const until = 'Sun 15:00';
 const wording = errors[key] ? null : discussions[key] || regular;
 const validity = 'Issued '+issue+' · Valid until '+until;
-$('expert').innerHTML = title('Avalanche Canada','wind',wording||key==='empty'?'Discussion →':'Official →','weather')+
+if (!automatic) $('expert').innerHTML = title('Avalanche Canada','wind',wording||key==='empty'?'Discussion →':'Official →','weather')+
   '<div class="subtitle">Regional weather · Ymir area</div>'+
   (wording?`<div id="copy"></div><div class="meta"><span>${validity}</span></div>`:
     `<div class="problem"><b class="warn">${errors[key][0]}</b><p>${errors[key][1]}</p></div>
     <div class="meta">Regional bulletin · Check official sources</div>`);
-if (wording) {
+if (!automatic && wording) {
   $('copy').textContent = wording;
   if (key==='long') {
     $('copy').tabIndex = 0;
@@ -187,6 +187,7 @@ document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>cameraView(cam
 const dialog = document.querySelector('dialog');
 $('close').onclick = ()=>dialog.close();
 function openPanel(id) {
+  if (automatic && id==='weather') return automatic.discussion();
   const day = d.days[id];
   const panels = {
     report:['Whitewater · Summit snow plot',`1,950 m · ${d.label} · ${d.updated} · ${d.age}<p>Overnight ${amount(d.snow[0])} · 24 h ${amount(d.snow[1])} · Depth ${amount(d.snow[2])}</p>The resort’s report cutoff is unverified.`],
@@ -226,3 +227,5 @@ document.addEventListener('click',event=>{
   if (index!=null) { cameraView(+index); dialog.close(); $('location').focus(); }
   if (slide) { cameraView(camera+Number(slide)); openPanel('large'); }
 });
+
+automatic?.init();
