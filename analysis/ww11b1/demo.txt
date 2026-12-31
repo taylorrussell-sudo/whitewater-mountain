@@ -1,0 +1,76 @@
+SYNTHETIC · offline WW-11B.1
+Depth cm. Δ raw minus board. Fixed 7/10/12/15/20. – unavailable.
+S solid water. Phase span holds total water fixed.
+cold dry powder | eligible 18 cm
+  IFS   raw 8 Δ -10 | Crocus 24 CLM 23 | fixed 8/12/14/18/24
+        S 12 mm | cold 12–12 mm | -14 °C, 1 m/s, -15 °C Tw
+  HRDPS raw 8 Δ -10 | Crocus 22 CLM 21 | fixed 8/11/13/17/22
+        S 11 mm | cold 11–11 mm | -14 °C, 1 m/s, -15 °C Tw
+warm dense | eligible 6 cm
+  IFS   raw 8 Δ 2 | Crocus 7 CLM 7 | fixed 8/11/13/17/22
+        S 11 mm | transition 0–11 mm | 1 °C, 4 m/s, 0 °C Tw
+  HRDPS raw 7 Δ 1 | Crocus 6 CLM 6 | fixed 7/10/12/15/20
+        S 10 mm | transition 0–10 mm | 1 °C, 4 m/s, 0 °C Tw
+high winds | eligible 7 cm
+  IFS   raw 8 Δ 1 | Crocus 6 CLM 13 | fixed 8/12/14/18/24
+        S 12 mm | cold 12–12 mm | -6 °C, 25 m/s, -7 °C Tw
+  HRDPS raw 8 Δ 1 | Crocus 5 CLM 11 | fixed 8/11/13/17/22
+        S 11 mm | cold 11–11 mm | -6 °C, 25 m/s, -7 °C Tw
+near freezing | eligible 3 cm
+  IFS   raw 3 Δ 0 | Crocus 3 CLM 3 | fixed 3/4/<5/6/8
+        S 4 mm | transition 0–9 mm | 0 °C, 2 m/s, -0.5 °C Tw
+  HRDPS raw 2 Δ -1 | Crocus 2 CLM 2 | fixed 2/3/4/<5/6
+        S 3 mm | transition 0–8 mm | 0 °C, 2 m/s, -0.5 °C Tw
+rain to snow | eligible 6 cm
+  IFS   raw 4 Δ -2 | Crocus 5 CLM <5 | fixed 4/6/7/9/12
+        S 6 mm | other 6–6 mm | -3 °C, 1 m/s, -4…2 °C Tw
+  HRDPS raw 4 Δ -3 | Crocus 4 CLM 4 | fixed 4/5/6/8/10
+        S 5 mm | other 5–5 mm | -3 °C, 1 m/s, -4…2 °C Tw
+dry | eligible 0 cm
+  IFS   raw 0 Δ 0 | Crocus 0 CLM 0 | fixed 0/0/0/0/0
+        S 0 mm | dry 0–0 mm
+  HRDPS raw 0 Δ 0 | Crocus 0 CLM 0 | fixed 0/0/0/0/0
+        S 0 mm | dry 0–0 mm
+missing solid | eligible 9 cm
+  IFS   raw 6 Δ -3 | Crocus – CLM – | fixed –/–/–/–/–
+        S – mm | unknown | -5 °C, 4 m/s, -6 °C Tw
+  HRDPS raw <5 Δ -4 | Crocus – CLM – | fixed –/–/–/–/–
+        S – mm | unknown | -5 °C, 4 m/s, -6 °C Tw
+missing wind | eligible 8 cm
+  IFS   raw 6 Δ -2 | Crocus – CLM 8 | fixed 6/8/<10/12/16
+        S 8 mm | cold 8–8 mm | -5 °C, -6 °C Tw, no wind
+  HRDPS raw <5 Δ -3 | Crocus – CLM 7 | fixed <5/7/8/11/14
+        S 7 mm | cold 7–7 mm | -5 °C, -6 °C Tw, no wind
+missing bulb | eligible 7 cm
+  IFS   raw 6 Δ -1 | Crocus 6 CLM 8 | fixed 6/8/<10/12/16
+        S 8 mm | unknown | -5 °C, 4 m/s, no bulb
+  HRDPS raw <5 Δ -2 | Crocus 5 CLM 7 | fixed <5/7/8/11/14
+        S 7 mm | unknown | -5 °C, 4 m/s, no bulb
+partial horizon | eligible 10 cm
+  IFS   raw – Δ – | Crocus – CLM – | fixed –/–/–/–/–
+        S – mm | unknown | -5 °C, 4 m/s, -6 °C Tw, 1 missing depth bins
+  HRDPS raw – Δ – | Crocus – CLM – | fixed –/–/–/–/–
+        S – mm | unknown | -5 °C, 4 m/s, -6 °C Tw, 1 missing depth bins
+unverified reset | board state only — unknown — continuity broken
+  IFS   raw 6 Δ – | Crocus 6 CLM 8 | fixed 6/8/<10/12/16
+        S 8 mm | cold 8–8 mm | -5 °C, 4 m/s, -6 °C Tw
+  HRDPS raw <5 Δ – | Crocus 5 CLM 7 | fixed <5/7/8/11/14
+        S 7 mm | cold 7–7 mm | -5 °C, 4 m/s, -6 °C Tw
+cross elevation | cross-site/elevation only 12 cm
+  IFS   raw 6 Δ -6 | Crocus 6 CLM 8 | fixed 6/8/<10/12/16
+        S 8 mm | cold 8–8 mm | -5 °C, 4 m/s, -6 °C Tw
+  HRDPS raw <5 Δ -7 | Crocus 5 CLM 7 | fixed <5/7/8/11/14
+        S 7 mm | cold 7–7 mm | -5 °C, 4 m/s, -6 °C Tw
+
+Separate synthetic January pilot
+five wet blocks — exploratory only | primary IFS wet 5/5 | 9 openings | 1 withheld
+IFS raw 9/9 Crocus 9/9 | paired 9 in 9 blocks | wet 5 quiet 4
+  Raw matched 9 | MAE 2 cm | bias -1 cm
+  Paired block MAE cm, raw → Crocus: 2 → 1 | ≥15 misses/false: 1/0 → 0/0
+  Regimes {'cold': 2, 'dry': 4, 'transition': 2, 'other': 1}
+HRDPS raw 9/9 Crocus 9/9 | paired 9 in 9 blocks | wet 5 quiet 4
+  Raw matched 9 | MAE 2 cm | bias -1 cm
+  Paired block MAE cm, raw → Crocus: 2 → 1 | ≥15 misses/false: 1/0 → 0/0
+  Regimes {'cold': 2, 'dry': 4, 'transition': 2, 'other': 1}
+Board eligibility {'eligible': 9}
+Descriptive only. No selection or production recommendation.
