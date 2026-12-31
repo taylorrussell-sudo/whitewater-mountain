@@ -1,3 +1,3 @@
 # Latest completion report
 
-[WW-11A.1 · Expert mountain weather](2026-12-30_1854_ww-11a-1-expert-weather.md)
+[WW-11D · Historical snowfall and forecast revisions](2026-12-31_0945_ww-11d-v1-history.md)
