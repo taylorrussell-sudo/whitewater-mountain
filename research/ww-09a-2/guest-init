@@ -1,0 +1,48 @@
+#!/bin/busybox sh
+# PID 1 for an offline disposable TCG guest only. No host shares.
+[ "$$" = 1 ] || exit 1
+export PATH=/usr/bin:/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec >/dev/console 2>&1
+mount -t tmpfs -o mode=1777,size=256M tmpfs /tmp
+cd /wwlab || poweroff -f
+chmod 755 /wwlab
+mkdir -m 700 writer backup
+chown 59001:59001 writer
+uname -m
+cat /proc/sys/net/unix/max_dgram_qlen
+python3 -IB - <<'PY'
+import os, subprocess, sqlite3, sys, time
+from pathlib import Path
+print(sys.version, os.sysconf('SC_PAGESIZE'), sqlite3.sqlite_version, flush=True)
+worker = dict(user=59001, group=59001, extra_groups=[])
+tree, = [p for p in Path.cwd().iterdir() if len(p.name)==40]
+def command(action):
+    return ['/usr/bin/python3','-IB','/wwlab/exercise.py',action]
+def run(action):
+    subprocess.run(command(action), check=True, **({} if action in ('probe','backup','final') else worker))
+run('probe')
+run('init')
+start=time.monotonic()
+writer=subprocess.Popen(['/usr/bin/python3','-EsB','-m','mountain_service.forecast_archive',
+                         'writer','/wwlab/writer/monthly/forecast-archive.catalog.json',
+                         '--schema','2','--runtime-commit',tree.name], cwd=tree, **worker)
+try:
+    run('first')
+    print('first_s', time.monotonic()-start, flush=True)
+    with subprocess.Popen(command('load'), **worker) as packets:
+        run('backup')
+        assert packets.wait()==0
+finally:
+    start=time.monotonic()
+    writer.terminate()
+    assert writer.wait(timeout=10)==0
+    print('stop_s',time.monotonic()-start,flush=True)
+run('final')
+run('finish')
+print('guest-pass',flush=True)
+PY
+poweroff -f

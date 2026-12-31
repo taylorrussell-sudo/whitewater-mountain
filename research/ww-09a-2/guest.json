@@ -1,0 +1,353 @@
+[
+  {
+    "cpu": "max",
+    "clock": "wall",
+    "guest_queue": null,
+    "passed": false,
+    "failure": "sender refusal at load",
+    "final_harness": false,
+    "steps": [
+      {
+        "version_s": 14.321,
+        "action": "probe",
+        "case": "baseline",
+        "wall_s": 19.3291,
+        "cpu_s": 9.2618,
+        "peak_kib": 27568,
+        "child_peak_kib": 31120,
+        "child_cpu_s": 14.2903
+      },
+      {
+        "prepare_or_copy_s": 38.4323,
+        "rows": 434,
+        "action": "init",
+        "case": "baseline",
+        "wall_s": 61.853,
+        "cpu_s": 67.4512,
+        "peak_kib": 30912,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "ready_wait_s": 6.1757,
+        "committed": 3,
+        "sampled_wal": 70072,
+        "drain_after_pacing_s": 0.2845,
+        "action": "first",
+        "case": "baseline",
+        "wall_s": 22.5954,
+        "cpu_s": 27.3898,
+        "peak_kib": 29248,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "callout_s": 29.1047,
+        "members": 5,
+        "action": "backup",
+        "case": "baseline",
+        "wall_s": 49.0465,
+        "cpu_s": 22.8768,
+        "peak_kib": 30672,
+        "child_peak_kib": 71088,
+        "child_cpu_s": 35.3079
+      }
+    ],
+    "first_s": 34.6486,
+    "stop_s": 0.8107
+  },
+  {
+    "cpu": "max,sve=off",
+    "clock": "instruction-counted",
+    "guest_queue": null,
+    "passed": true,
+    "failure": null,
+    "final_harness": false,
+    "steps": [
+      {
+        "version_s": 2.0773,
+        "action": "probe",
+        "case": "baseline",
+        "wall_s": 2.8863,
+        "cpu_s": 1.4156,
+        "peak_kib": 27600,
+        "child_peak_kib": 31136,
+        "child_cpu_s": 2.0745
+      },
+      {
+        "prepare_or_copy_s": 4.7503,
+        "rows": 434,
+        "action": "init",
+        "case": "baseline",
+        "wall_s": 7.4146,
+        "cpu_s": 8.0192,
+        "peak_kib": 31008,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "ready_wait_s": 2.5133,
+        "committed": 3,
+        "sampled_wal": 111272,
+        "drain_after_pacing_s": 0.0006,
+        "action": "first",
+        "case": "baseline",
+        "wall_s": 5.0963,
+        "cpu_s": 1.7242,
+        "peak_kib": 29280,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "ready_wait_s": 0.0008,
+        "committed": 30,
+        "sampled_wal": 1067112,
+        "drain_after_pacing_s": 0.0006,
+        "action": "load",
+        "case": "baseline",
+        "wall_s": 5.3892,
+        "cpu_s": 1.7223,
+        "peak_kib": 29280,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "callout_s": 4.2017,
+        "members": 5,
+        "action": "backup",
+        "case": "baseline",
+        "wall_s": 9.7616,
+        "cpu_s": 1.7619,
+        "peak_kib": 30864,
+        "child_peak_kib": 70048,
+        "child_cpu_s": 5.4505
+      },
+      {
+        "callout_s": 4.0931,
+        "members": 5,
+        "targeted_verify_s": 0.5044,
+        "failure_held": true,
+        "action": "final",
+        "case": "baseline",
+        "wall_s": 6.1852,
+        "cpu_s": 1.777,
+        "peak_kib": 30848,
+        "child_peak_kib": 35232,
+        "child_cpu_s": 3.798
+      },
+      {
+        "full_compare_s": 4.9997,
+        "reopen_s": 0.0595,
+        "continuation": 465,
+        "action": "finish",
+        "case": "baseline",
+        "wall_s": 8.6646,
+        "cpu_s": 9.2695,
+        "peak_kib": 31344,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      }
+    ],
+    "first_s": 6.3356,
+    "stop_s": 1.5781
+  },
+  {
+    "cpu": "max",
+    "clock": "wall",
+    "guest_queue": 512,
+    "passed": false,
+    "failure": "version probe timeout",
+    "final_harness": false,
+    "steps": []
+  },
+  {
+    "cpu": "cortex-a76",
+    "clock": "wall",
+    "guest_queue": 512,
+    "passed": true,
+    "failure": null,
+    "final_harness": false,
+    "steps": [
+      {
+        "version_s": 13.468,
+        "action": "probe",
+        "case": "baseline",
+        "wall_s": 19.3833,
+        "cpu_s": 10.4384,
+        "peak_kib": 27536,
+        "child_peak_kib": 31136,
+        "child_cpu_s": 13.4239
+      },
+      {
+        "prepare_or_copy_s": 29.6253,
+        "rows": 434,
+        "action": "init",
+        "case": "baseline",
+        "wall_s": 45.5659,
+        "cpu_s": 49.6854,
+        "peak_kib": 31184,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "ready_wait_s": 4.353,
+        "committed": 3,
+        "sampled_wal": 70072,
+        "drain_after_pacing_s": 0.1006,
+        "action": "first",
+        "case": "baseline",
+        "wall_s": 10.518,
+        "cpu_s": 11.0746,
+        "peak_kib": 29072,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "ready_wait_s": 0.0157,
+        "committed": 30,
+        "sampled_wal": 1030032,
+        "drain_after_pacing_s": 0.1051,
+        "action": "load",
+        "case": "baseline",
+        "wall_s": 10.3866,
+        "cpu_s": 10.8452,
+        "peak_kib": 28432,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "callout_s": 17.1588,
+        "members": 5,
+        "action": "backup",
+        "case": "baseline",
+        "wall_s": 28.2595,
+        "cpu_s": 11.4347,
+        "peak_kib": 30816,
+        "child_peak_kib": 71072,
+        "child_cpu_s": 20.7253
+      },
+      {
+        "callout_s": 19.8022,
+        "members": 5,
+        "targeted_verify_s": 2.11,
+        "failure_held": true,
+        "action": "final",
+        "case": "baseline",
+        "wall_s": 30.3233,
+        "cpu_s": 13.1082,
+        "peak_kib": 30912,
+        "child_peak_kib": 35744,
+        "child_cpu_s": 22.751
+      },
+      {
+        "full_compare_s": 23.4601,
+        "reopen_s": 0.4116,
+        "continuation": 465,
+        "action": "finish",
+        "case": "baseline",
+        "wall_s": 47.183,
+        "cpu_s": 53.079,
+        "peak_kib": 31344,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      }
+    ],
+    "first_s": 16.0423,
+    "stop_s": 0.3857
+  },
+  {
+    "cpu": "cortex-a76",
+    "clock": "wall",
+    "guest_queue": 512,
+    "passed": true,
+    "failure": null,
+    "final_harness": true,
+    "steps": [
+      {
+        "version_s": 14.2481,
+        "action": "probe",
+        "case": "baseline",
+        "wall_s": 18.3151,
+        "cpu_s": 6.9802,
+        "peak_kib": 26944,
+        "child_peak_kib": 31136,
+        "child_cpu_s": 14.1797
+      },
+      {
+        "prepare_or_copy_s": 27.7084,
+        "rows": 434,
+        "action": "init",
+        "case": "baseline",
+        "wall_s": 43.5432,
+        "cpu_s": 47.0522,
+        "peak_kib": 30720,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "ready_wait_s": 4.0688,
+        "committed": 3,
+        "sampled_wal": 45352,
+        "drain_after_pacing_s": 0.3711,
+        "action": "first",
+        "case": "baseline",
+        "wall_s": 10.66,
+        "cpu_s": 9.985,
+        "peak_kib": 28848,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "ready_wait_s": 0.0156,
+        "committed": 30,
+        "sampled_wal": 1025912,
+        "drain_after_pacing_s": 0.5829,
+        "action": "load",
+        "case": "baseline",
+        "wall_s": 10.3305,
+        "cpu_s": 10.4308,
+        "peak_kib": 28848,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      },
+      {
+        "callout_s": 16.3743,
+        "members": 5,
+        "action": "backup",
+        "case": "baseline",
+        "wall_s": 28.5051,
+        "cpu_s": 10.543,
+        "peak_kib": 30880,
+        "child_peak_kib": 72096,
+        "child_cpu_s": 22.2496
+      },
+      {
+        "callout_s": 21.497,
+        "members": 5,
+        "targeted_verify_s": 1.4973,
+        "failure_held": true,
+        "action": "final",
+        "case": "baseline",
+        "wall_s": 29.827,
+        "cpu_s": 10.305,
+        "peak_kib": 30352,
+        "child_peak_kib": 42912,
+        "child_cpu_s": 22.7579
+      },
+      {
+        "full_compare_s": 21.6749,
+        "reopen_s": 0.1948,
+        "continuation": 465,
+        "action": "finish",
+        "case": "baseline",
+        "wall_s": 40.91,
+        "cpu_s": 43.5767,
+        "peak_kib": 30864,
+        "child_peak_kib": 0,
+        "child_cpu_s": 0.0
+      }
+    ],
+    "first_s": 14.6222,
+    "stop_s": 2.1921
+  }
+]

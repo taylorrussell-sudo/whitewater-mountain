@@ -1,0 +1,27 @@
+{"version_s": 0.3297, "action": "probe", "case": "baseline", "wall_s": 0.4229, "cpu_s": 0.1516, "peak_kib": 18024, "child_peak_kib": 20992, "child_cpu_s": 0.3287}
+{"prepare_or_copy_s": 0.9604, "rows": 434, "action": "init", "case": "baseline", "wall_s": 1.4224, "cpu_s": 1.4382, "peak_kib": 23488, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"ready_wait_s": 2.117, "committed": 3, "sampled_wal": 111272, "drain_after_pacing_s": 0.0026, "action": "first", "case": "baseline", "wall_s": 2.5851, "cpu_s": 0.222, "peak_kib": 20184, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"start_to_first_s": 2.7346116289991187}
+{"ready_wait_s": 0.0006, "committed": 30, "sampled_wal": 1067112, "drain_after_pacing_s": 0.0007, "action": "load", "case": "baseline", "wall_s": 3.4524, "cpu_s": 0.347, "peak_kib": 20188, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"callout_s": 3.7412, "members": 5, "action": "backup", "case": "baseline", "wall_s": 6.2564, "cpu_s": 0.2981, "peak_kib": 22016, "child_peak_kib": 85380, "child_cpu_s": 5.1811}
+{"stop_s": 1.0203592589969048}
+{"callout_s": 3.2322, "members": 5, "targeted_verify_s": 1.0887, "failure_held": true, "action": "final", "case": "baseline", "wall_s": 5.342, "cpu_s": 0.2587, "peak_kib": 22156, "child_peak_kib": 57068, "child_cpu_s": 4.0735}
+{"full_compare_s": 0.9686, "reopen_s": 0.0434, "continuation": 465, "action": "finish", "case": "baseline", "wall_s": 1.5745, "cpu_s": 1.5804, "peak_kib": 23700, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"version_s": 0.3622, "action": "probe", "case": "month", "wall_s": 0.4161, "cpu_s": 0.0999, "peak_kib": 18024, "child_peak_kib": 20864, "child_cpu_s": 0.3556}
+{"prepare_or_copy_s": 0.0794, "rows": 1612, "action": "init", "case": "month", "wall_s": 6.1403, "cpu_s": 6.179, "peak_kib": 24832, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"ready_wait_s": 2.4553, "committed": 3, "sampled_wal": 111272, "drain_after_pacing_s": 0.007, "action": "first", "case": "month", "wall_s": 3.0, "cpu_s": 0.3031, "peak_kib": 20184, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"start_to_first_s": 3.175247990999196}
+{"ready_wait_s": 0.0005, "committed": 30, "sampled_wal": 1067112, "drain_after_pacing_s": 0.0046, "action": "load", "case": "month", "wall_s": 3.3767, "cpu_s": 0.3046, "peak_kib": 20184, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"callout_s": 4.6557, "members": 5, "action": "backup", "case": "month", "wall_s": 7.1131, "cpu_s": 0.4939, "peak_kib": 22048, "child_peak_kib": 85268, "child_cpu_s": 6.669}
+{"stop_s": 2.004207325997413}
+{"callout_s": 5.6086, "members": 5, "targeted_verify_s": 0.9436, "failure_held": true, "action": "final", "case": "month", "wall_s": 7.9861, "cpu_s": 0.8463, "peak_kib": 21832, "child_peak_kib": 57112, "child_cpu_s": 5.88}
+{"full_compare_s": 13.1396, "reopen_s": 0.0324, "continuation": 1643, "action": "finish", "case": "month", "wall_s": 20.3796, "cpu_s": 20.3298, "peak_kib": 26284, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"version_s": 0.2751, "action": "probe", "case": "season", "wall_s": 0.3724, "cpu_s": 0.1842, "peak_kib": 18028, "child_peak_kib": 20992, "child_cpu_s": 0.2712}
+{"prepare_or_copy_s": 0.3765, "rows": 4994, "action": "init", "case": "season", "wall_s": 26.5923, "cpu_s": 26.5759, "peak_kib": 32536, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"ready_wait_s": 2.4465, "committed": 3, "sampled_wal": 111272, "drain_after_pacing_s": 0.0022, "action": "first", "case": "season", "wall_s": 2.8973, "cpu_s": 0.174, "peak_kib": 20184, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"start_to_first_s": 3.027364896996005}
+{"ready_wait_s": 0.0018, "committed": 30, "sampled_wal": 1075352, "drain_after_pacing_s": 0.0016, "action": "load", "case": "season", "wall_s": 3.3674, "cpu_s": 0.2917, "peak_kib": 20184, "child_peak_kib": 0, "child_cpu_s": 0.0}
+{"callout_s": 4.901, "members": 8, "action": "backup", "case": "season", "wall_s": 7.3337, "cpu_s": 0.56, "peak_kib": 22180, "child_peak_kib": 111108, "child_cpu_s": 7.6075}
+{"stop_s": 1.8770658770008595}
+{"callout_s": 4.9793, "members": 8, "targeted_verify_s": 1.8601, "failure_held": true, "action": "final", "case": "season", "wall_s": 7.7126, "cpu_s": 0.7789, "peak_kib": 22200, "child_peak_kib": 109412, "child_cpu_s": 7.3621}
+{"full_compare_s": 49.2812, "reopen_s": 0.0182, "continuation": 5025, "action": "finish", "case": "season", "wall_s": 73.0671, "cpu_s": 73.0128, "peak_kib": 33944, "child_peak_kib": 0, "child_cpu_s": 0.0}
