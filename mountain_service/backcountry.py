@@ -95,6 +95,16 @@ def problem_view(problem):
     }
 
 
+def weather_discussion(sections):
+    """Only display a single unambiguous weather summary. Keep ratings independent."""
+    if not isinstance(sections, list):
+        return ""
+    matches = [section.get("content") for section in sections
+               if isinstance(section, dict) and isinstance(section.get("type"), dict)
+               and section["type"].get("value") == "weather-summary"]
+    return plain(matches[0]) if len(matches) == 1 else ""
+
+
 def bulletin_view(product):
     """The documented point endpoint resolves the live grouping, which can change daily."""
     if product is None:
@@ -129,8 +139,7 @@ def bulletin_view(product):
         "confidence": display(confidence.get("rating")),
         "confidence_detail": [plain(item) for item in confidence.get("statements") or []],
         "problems": [problem_view(item) for item in report.get("problems") or []],
-        "weather": next((plain(section["content"]) for section in report.get("summaries") or []
-                         if section["type"]["value"] == "weather-summary"), ""),
+        "weather": weather_discussion(report.get("summaries")),
     }
 
 

@@ -350,6 +350,123 @@ class LiveDashboardTest(unittest.TestCase):
         page.locator("#theme").select_option("light")
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
 
+    def test_expert_weather_demand_only_and_shared_budget(self):
+        self.start(resort=True, guidance=True)
+        page = self.page
+        calls = []
+        feed = self.api.backcountry.bulletin
+
+        def fetch(*args):
+            calls.append(args[0])
+            return self.fetch_guidance(*args)
+
+        feed.fetch = fetch
+        for tab in ("forecast", "overview", "forecast"):
+            page.locator(f'[data-tab="{tab}"]').tap()
+        self.assertFalse(any("/backcountry/" in url for url in self.requests))
+        page.locator("#forecast-expert summary").tap()
+        expect(page.locator("#forecast-discussion")).to_contain_text("Fictional flurries")
+        expect(page.locator("#bulletin-discussion")).to_be_empty()
+        page.locator('[data-tab="overview"]').tap()
+        expect(page.locator("#forecast-discussion")).to_be_empty()
+        page.locator(".expert-entry").press("Enter")
+        discussion = page.locator("#expert-discussion")
+        expect(discussion).to_contain_text("Fictional flurries")
+        expect(page.locator("#expert-target")).to_contain_text("HRDPS")
+        other = self.browser.new_page()
+        self.addCleanup(other.close)
+        other.goto(self.origin)
+        other.locator('[data-tab="avalanche"]').click()
+        expect(other.locator("#regional-discussion")).to_contain_text("Fictional flurries")
+        other.close()
+        page.evaluate("document.dispatchEvent(new Event('mountain-view-leave'))")
+        expect(discussion).to_be_empty()
+        expect(page.locator("#expert-bulletin")).to_have_attribute("href", "https://avalanche.ca/en/map")
+        page.evaluate("document.dispatchEvent(new Event('mountain-view-enter'))")
+        expect(discussion).to_contain_text("Fictional flurries")
+        page.keyboard.press("Escape")
+        expect(discussion).to_be_empty()
+        expect(page.locator(".expert-entry")).to_be_focused()
+        page.locator("#overview-week button").nth(2).tap()
+        page.locator('#snow-evidence [data-open-detail="expert-detail"]').tap()
+        expect(discussion).to_contain_text("Fictional flurries")
+        hours = page.locator("#snow-evidence .evidence p").first.inner_text().split(" · ")[0]
+        expect(page.locator("#expert-target")).to_contain_text(hours)
+        self.assertEqual(calls, [backcountry.POINT_URL])
+        self.assertFalse(any("/sherpa" in url for url in self.requests))
+
+    def test_expert_weather_preserves_qualifiers_revisions_and_missing_periods(self):
+        self.start(resort=True, guidance=True)
+        page = self.page
+        weather = page.request.get(self.origin + "/v1/weather").json()
+        for key, rate in (("ifs", 0), ("hrdps", 3)):
+            amounts = weather["sources"][key]["data"]["points"]["lodge"]["values"]["snowfall"]
+            amounts[:] = [rate] * len(amounts)
+        page.route("**/v1/weather", lambda r: r.fulfill(json=weather))
+        page.reload()
+        expect(page.locator("#forecast-spread")).to_contain_text("Models split")
+        before = page.locator("#metrics").inner_text()
+        report = backcountry.bulletin_view(bulletin_fixture(self.now))
+        result = dict(status="available", as_of=store.iso(self.now),
+                      cache_until=store.iso(self.now + 600), data=report)
+        page.route("**/v1/backcountry/bulletin", lambda r: r.fulfill(json=result))
+        discussion = page.locator("#expert-discussion")
+        for version, wording in enumerate((
+            "Heavy snow developing overnight. Freezing level falling to 900 m.",
+            "Light snow ending at noon. Freezing level rising to 2,000 m.",
+            "Dry tonight. No snow expected in the southern Selkirks.",
+            "Rain changing to mixed rain and snow if the front passes. Timing uncertain.",
+            "Heavy snow near Fernie only. Light flurries in the Selkirks.",
+            "05:00–17:00 only. No overnight forecast.",
+            "Snow possible. " * 60 + "\nExcept in Ymir.",
+            '<img src=x onerror=alert(1)> <a href="https://example.invalid">rain</a>',
+        ), 1):
+            with self.subTest(version=version):
+                report.update(weather=wording, version=version)
+                page.locator(".expert-entry").tap()
+                expect(discussion.locator(".bulletin-copy")).to_have_text(wording)
+                expect(discussion).to_contain_text(f"v{version}")
+                expect(discussion.locator("a,img,script")).to_have_count(0)
+                expect(page.locator("#expert-target")).to_contain_text("Regional only")
+                page.keyboard.press("Escape")
+                expect(discussion).to_be_empty()
+                self.assertEqual(before, page.locator("#metrics").inner_text())
+
+    def test_expert_weather_fail_closed_and_clear_on_expiry(self):
+        self.start(resort=True, guidance=True)
+        page = self.page
+        report = backcountry.bulletin_view(bulletin_fixture(self.now))
+        common = dict(status="available", as_of=store.iso(self.now), cache_until=store.iso(self.now+600))
+        result = {}
+        page.route("**/v1/backcountry/bulletin", lambda r: r.fulfill(json=result))
+        discussion = page.locator("#expert-discussion")
+        before = page.locator("#forecast-snow").inner_text()
+        for change, expected in (
+            (dict(weather=None), "discussion unavailable"),
+            (dict(weather={"new": "format"}), "discussion unavailable"),
+            (dict(issued_at=store.iso(self.now+60)), "could not be verified"),
+            (dict(url="https://avalanche.ca.example.invalid/forecasts/x"), "could not be verified"),
+            (dict(valid_until=store.iso(self.now-1)), "could not be verified"),
+        ):
+            result = dict(common, data=dict(report, **change))
+            page.locator(".expert-entry").click()
+            expect(discussion).to_contain_text(expected)
+            expect(discussion).not_to_contain_text("Fictional")
+            if "url" in change:
+                expect(page.locator("#expert-bulletin")).to_have_attribute("href", "https://avalanche.ca/en/map")
+            page.keyboard.press("Escape")
+        result = dict(common, data=report, cache_until=store.iso(self.now+1))
+        page.locator(".expert-entry").click()
+        expect(discussion).to_contain_text("Fictional")
+        expect(discussion).to_contain_text("Expired")
+        expect(discussion).not_to_contain_text("Fictional")
+        page.keyboard.press("Escape")
+        page.route("**/v1/backcountry/bulletin", lambda r: r.fulfill(status=503))
+        page.locator(".expert-entry").click()
+        expect(discussion).to_contain_text("Unavailable")
+        expect(page.locator('#expert-detail a').last).to_have_attribute("href", "https://avalanche.ca/weather/forecast")
+        self.assertEqual(before, page.locator("#forecast-snow").inner_text())
+
     def test_backcountry_guidance_touch_display_and_failure(self):
         self.start(resort=True, guidance=True)
         page = self.page
