@@ -54,10 +54,11 @@ def build(rev):
     reader = files[OLD+"diagnose.py"]
     reader = once(reader, "from analysis.snowstudy.brief import run as replay",
                   "from analysis.ww11d.report import run as replay")
+    reader = once(reader, "    pilot = report", '    pilot = report\n    technical = args[-1] == "--expanded"')
     reader = once(reader, "text = replay(series, through)",
-                  'text = replay(series, through, detail=args[-1] == "--expanded")')
+                  'text = replay(series, through, detail=technical)')
     reader = once(reader, '"2026-12 openings" in text and "ifs " in text',
-                  '"WW11D | PRIVATE" in text and "crocus n=" in text and "IFS captures 3" in text')
+                  '"WW11D | PRIVATE" in text and "crocus n=" in text and "Left diagnostics" in text')
     files[OLD+"diagnose.py"] = reader
     helper = pack["helper"]
     extension = git("cat-file", "blob", rev+":"+HERE+"stages.py").decode()
