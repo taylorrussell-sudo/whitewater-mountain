@@ -102,6 +102,8 @@ def evolution(result, detail):
                +f"| both <5 {g['small']}/{g['gap']['n']} | half split >=3h (both >=5) {g['timing']}")
     yield "Stability vs later check on its fixed hours | comparable n, mean absolute cm, tier changes"
     for (m, end), group in result["plan"].items():
+        if end == "morning":
+            continue
         yield f"{label(m)} to {end}  "+"  ".join(
             f"{key} {d['n']},{cm(d['absolute']['mean'], detail)},{d['any_cross']}" for key, d in group.items())
     yield "Compare within rows only. 72/48h have separate samples. Repeated checks can look stable."
@@ -144,8 +146,11 @@ def levels(result, detail):
                f"down {join(d['downward'])} of {d['n']}")
         yield (f"  From {d['small']} below 5, gained >=5 on {d['grew']}, reached 5/10 on "
                f"{d['to5']}/{d['to10']} | lost powder {d['lost']}/{d['powder']}")
+        early = result["plan"][m, "morning"]["p09"]
+        yield (f"  p09 to p16 | {early['n']} matched, {early['small']} below 5 then reached 5/10 on "
+               f"{early['to5']}/{early['to10']} | lost powder {early['lost']}/{early['powder']}")
     p = result["persistence"]
-    yield (f"One model only {join(g['splits'])} of {g['gap']['n']} | split dates "
+    yield (f"One model only {join(g['splits'])} of {g['gap']['n']} | split dates of {p[0]['eligible']} "
            f"{join(p[k]['dates'] for k in LEVELS)} | consecutive {join(p[k]['lasting'] for k in LEVELS)}")
     if detail:
         yield "First full-night split dates by check | reached I, H and split counts on night left"
@@ -162,8 +167,12 @@ def investigation(result, detail):
         yield f"{TARGET} unavailable | no analogue query"
         return
     yield f"{TARGET} | overnight then remainder, cm I/H | half by local day-hour"
+    day = case["p09"]["periods"]["day"]
+    yield "p09 full day I/H cm "+join(cm(day[m]["cm"], detail) for m in MODELS)
     if detail:
         yield "Following each amount | half, prior vintage delta, mean snow C and m/s, near/cold cm, Crocus/CLM median ratio"
+    else:
+        yield "p16 d = prior vintage change, T/U = snow C and m/s, R = Crocus/CLM ratios"
     for key in CHECKS:
         pair = case[key]["periods"]["left"]
         cells = []
@@ -186,7 +195,7 @@ def investigation(result, detail):
             yield f"{key:4} "+" | ".join(cells)+f" | {pair['pair']['agreement']}"
     if a["signature"]:
         yield (f"Earlier same paired T/wind/amount bands {len(a['matches'])}/{a['prior']} | "
-               +" ".join(map(str, a["matches"][-3:])))
+               +(" ".join(map(str, a["matches"][-3:])) or "none"))
     else:
         yield "No comparable signature (need paired p16 snow with complete weather)."
     yield "Lodge and Summit differ. Clear/read times unknown. Overnight and 24h are separate."
@@ -198,15 +207,25 @@ def render(result, detail=False, synthetic=True):
              f"{result['days']} closed openings {result['first']} to {result['last']} | - unavailable"]
     for m, inv in result["inventory"].items():
         lines.append(f"{m.upper()} captures {inv['captures']} reused {inv['reused']} gaps {inv['gaps']} "
-                     f"clock reversals {inv['clock']} cells {inv['cells']} | "
+                     f"clock reversals {inv['clock']} cells {inv['cells']} idle h {fmt(inv['idle_h'])} | "
                      f"{(inv['first'] or '-')[:16]} to {(inv['last'] or '-')[:16]}")
     for section in (environment, evolution, levels, investigation):
         lines.extend(section(result, detail))
+    for m in MODELS:
+        counts = result["weather"]["lodge"][m]["opportunities"]
+        ranked = sorted(counts, key=counts.get, reverse=True)
+        lines.append(f"{label(m)} January sampling opportunities by snow dates | "
+                     +"  ".join(f"{k} {counts[k]}" for k in ranked))
     lines.extend(["January | audit changed guidance and near-zero hours. Pair clear/read logs with fresh cores.",
                   "Test cold calm vs windy layers, then phase with independent water and observed type.",
                   "Small dependent samples. Shared nominal 7:1. No measured skill, safety or site correction.",
                   "Adapted forecasts | https://open-meteo.com/en/licence | ECMWF / ECCC"])
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    # Never overflow the inherited cap or silently cut off a detail report.
+    if detail and len(text.encode("ascii")) >= 16384:
+        return render(result, False, synthetic).replace(
+            "forecast behaviour only", "detail exceeds cap, summary only | forecast behaviour only")
+    return text
 
 
 def run(series, through, detail=False):

@@ -101,7 +101,14 @@ def describe(records):
     speeds = [(u, d) for _, d, _, u in snow if u is not None]
     both = [(t, u, d) for _, d, t, u in snow if None not in (t, u)]
     inside = [(t, u, d) for t, u, d in both if -16 <= t <= 2 and u <= 30]
-    return dict(hours=len(totals), absent=absent, null=null, wet=len(snow), cm=cm,
+    # Opportunity counts may overlap within a day. A missing wind is still
+    # usable for the near-zero air screen.
+    priorities = {
+        "near-zero": {day for day, _, t, _ in snow if t is not None and abs(t) <= 1},
+        "cold-light": {day for day, _, t, u in snow if None not in (t, u) and t < -5 and u < 2},
+        "cold-windy": {day for day, _, t, u in snow if None not in (t, u) and t < -5 and u >= 5},
+    }
+    return dict(opportunities={k: len(days) for k, days in priorities.items()}, hours=len(totals), absent=absent, null=null, wet=len(snow), cm=cm,
                 dates=len({r[0] for r in totals}), snow_dates=len({r[0] for r in snow}),
                 bins=bins, air=distribution(t for t, _ in air), wind=distribution(u for u, _ in speeds),
                 weighted_air=weighted(air), weighted_wind=weighted(speeds),

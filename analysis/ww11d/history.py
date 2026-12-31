@@ -1,7 +1,6 @@
 """Scheduled checks, complete common support, and fixed-horizon diagnostics."""
 from collections import Counter
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal as D
 
 from ..snowstudy.ledger import PACIFIC, require
 from ..snowstudy.replay import (H, U, LEVELS, MODELS, TARGET, History, amount, bounds,
@@ -170,6 +169,8 @@ def analogues(days, case):
 def persistence(days):
     """Adjacent pre-start pairs, including unchanged checks. Break at missing support."""
     out = {}
+    eligible = sum(any("gap" in rows[k]["periods"]["night"]["pair"] for k in CHECKS[:6])
+                   for rows in days.values())
     for level in LEVELS:
         dates = lasting = 0
         first = Counter()
@@ -183,7 +184,7 @@ def persistence(days):
                 dates += 1
                 first[CHECKS[hits.index(True)]] += 1
                 lasting += any(a and b for a, b in zip(hits, hits[1:]))
-        out[level] = dict(dates=dates, lasting=lasting, first=dict(first))
+        out[level] = dict(dates=dates, lasting=lasting, first=dict(first), eligible=eligible)
     return out
 
 
@@ -204,6 +205,8 @@ def planning(days, histories):
             # HRDPS often cannot reach from 72/48h. Retain those comparisons independently.
             cohort = earlier[2:] if end == "p16" else earlier
             joint = [x for x in common if all(x[k] for k in cohort)]
+            if end == "p16":
+                out[m, "morning"] = {"p09": change_stats([x["p09"] for x in common if x["p09"]])}
             out[m, end] = {k: change_stats([x[k] for x in (joint if k in cohort else common) if x[k]])
                            for k in earlier}
     return out
@@ -221,7 +224,8 @@ def study(series, through):
         inventory[m] = dict(captures=len(rows), reused=len(history.reused),
                             first=local(rows[0].r) if rows else None, last=local(rows[-1].r) if rows else None,
                             gaps=getattr(series[m], "gaps", None), clock=sum(c.w < c.r for c in rows),
-                            cells=len({str(c.points["lodge"]["returned_point"]) for c in rows}))
+                            cells=len({str(c.points["lodge"]["returned_point"]) for c in rows}),
+                            idle_h=(through-rows[-1].r)/(H*U) if rows else None)
     records = {s: [] for s in SITES}
     days = {}
     if first:
@@ -238,8 +242,9 @@ def study(series, through):
         rows = [r[key] for r in days.values()]
         statuses[key] = {m: dict(Counter(r["status"][m] for r in rows)) for m in MODELS}
         for kind in PERIODS:
-            if not rows or kind in rows[0]["periods"]:
-                groups[key, kind] = summarize(rows, kind)
+            if kind in ("day", "night") and key not in CHECKS[:4 if kind == "day" else 6]:
+                continue
+            groups[key, kind] = summarize(rows, kind)
     parts = {}
     for m in MODELS:
         full = [r["p09"]["parts"][m] for r in days.values() if None not in r["p09"]["parts"][m]]
