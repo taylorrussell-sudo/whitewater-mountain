@@ -1,0 +1,46 @@
+{
+  "feed_allocation_bytes": {
+    "retained": 21211,
+    "peak": 115539
+  },
+  "baseline": {
+    "asset_bytes": 212388,
+    "cold": {
+      "renderer_count": 3,
+      "renderer_rss_KiB": 235288,
+      "js_used_bytes": 1754232,
+      "documents": 1,
+      "nodes": 4377,
+      "jsEventListeners": 48
+    },
+    "after_5_returns": {
+      "renderer_count": 3,
+      "renderer_rss_KiB": 238820,
+      "js_used_bytes": 2069864,
+      "documents": 1,
+      "nodes": 4378,
+      "jsEventListeners": 48
+    },
+    "local_bulletin_reads": 0
+  },
+  "candidate": {
+    "asset_bytes": 244575,
+    "cold": {
+      "renderer_count": 3,
+      "renderer_rss_KiB": 228524,
+      "js_used_bytes": 1822668,
+      "documents": 1,
+      "nodes": 4347,
+      "jsEventListeners": 53
+    },
+    "after_5_returns": {
+      "renderer_count": 3,
+      "renderer_rss_KiB": 234172,
+      "js_used_bytes": 2180124,
+      "documents": 1,
+      "nodes": 4348,
+      "jsEventListeners": 53
+    },
+    "local_bulletin_reads": 6
+  }
+}

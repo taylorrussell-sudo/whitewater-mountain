@@ -1,5 +1,11 @@
 # Changelog
 
+## Proposed v0.8.0 · 2026-12-31
+
+- Implement the approved six-card private Overview with a one-row week, whole-centimetre presentation, a separate atmospheric profile and compact camera controls.
+- Show intact regional bulletin weather with conservative time navigation. Add separately opted-in visible demand, atomic eligibility and a bounded delay for known near-expiry editions. Preserve explicit views, provider limits and archive v1.
+- [Visual and test evidence](review/ww-12a-2/README.md) · [Required HA renderer update and recovery](review/ww-12a-2/HOST.md). No activation.
+
 ## Proposed v0.7.2 · 2026-12-30
 
 - Read the official regional bulletin weather from the snow card, selected opening, Forecast and Weather & Avalanche. Show issue, validity, version and Lodge timing. Keep expert wording independent of model agreement and avalanche danger.
