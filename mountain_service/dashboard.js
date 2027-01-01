@@ -199,10 +199,13 @@
       const category = !pair ? single ? 'single' : 'missing'
         : split.includes(15) || large || (low === 0n && high > 0n) ? 'split'
         : split.length || amount || timing || phase || rows.some(r => r.unknownAir) ? 'moderate' : 'strong';
-      const rangeText = format => pair && format(low) !== format(high)
-        ? format(low) + '–' + format(high) : format(high);
+      const endpoints = pair && whole(low) !== whole(high);
+      // Only say "up to" when the exact upper bound really is one.
+      const traceToOne = endpoints && whole(low) === '<1' && whole(high) === '1';
+      const display = traceToOne ? (high === unit ? 'Up to 1' : 'Trace to 1')
+        : endpoints ? whole(low)+'–'+whole(high) : whole(high);
       return {label, start, end, hours, rows, totals, pair, low, high, single, split, spread, timing,
-        phase, large, amount, category, range: rangeText(whole)};
+        phase, large, amount, category, range: display};
     }
 
     const local = civilParts(asOf);
@@ -276,17 +279,12 @@
 
   function renderOpportunity(p) {
     const w = p?.choice;
-    const {headline, reason, supported} = verdict(p, w);
-    $('opportunity').classList.toggle('supported', supported);
-    text('opportunity-label', !w ? 'Best upcoming opening' : w.hours < 24 ? 'Next opening · Remaining snow'
-      : w.single ? 'Single-model opening · 24 h' : 'Best upcoming opening · 24 h');
-    text('opportunity-headline', headline);
-    text('opportunity-date', w ? `${dateLabel(w.end, true)} · ${w.range} cm` : '—');
-    text('opportunity-reason', reason);
-    const alsoOvernight = w && w.start === p.overnight.start && w.end === p.overnight.end;
-    const detail = alsoOvernight ? 'Same overnight period' : w ? modelAmounts(p, w) : '';
-    html('opportunity-models', w ? detail+' · '+agreement(w) : 'Insufficient data');
-    text('opportunity-time', w ? `${w.hours} h to 09:00 · Lodge · 1,630 m` : 'Opening assumed at 09:00');
+    const {supported, headline} = verdict(p, w);
+    $('opportunity').classList.toggle('joint', supported);
+    text('opportunity-headline', !w ? 'No covered opening' : w.single ? w.single+' only · Possible'
+      : supported ? headline : w.category === 'split' ? 'Models split'
+      : w.hours < 24 ? 'Next '+w.hours+' h' : 'Best opening');
+    text('opportunity-date', w ? dateLabel(w.end).replace(',', '')+' · '+w.range+' cm' : '—');
   }
 
   function renderPowder(summit, p) {
@@ -307,7 +305,7 @@
   // Display only. The in-progress bin never enters future-hour rankings.
   const displayedPeriod = (p, w) => w.hours ? w : p.finalHour;
 
-  function weekMarkup(p) {
+  function weekMarkup(p, compact=false) {
     if (!p) return '<p>Forecast unavailable</p>';
     const days = p.days.map(w => displayedPeriod(p, w));
     const peak = Math.max(...days.map(w => Number(p.exact(w.high ?? 0n))));
@@ -316,7 +314,7 @@
     const guide = max >= 15 ? `style="--guide:${1500/max}%"` : '';
     const legend = `<span class="model-key"><b>■ IFS</b> <b>■ HRDPS</b>
       0–${max} cm · ${max >= 15 ? '┄ 15 cm' : '15 cm above scale'}</span>`;
-    return legend + days.map((w, i) => {
+    const columns = days.map((w, i) => {
       const temps = w.rows[0].range?.map(t => Math.round(t)+'°');
       const [weekday, date] = dateLabel(w.end).split(', ');
       const active = w === p.finalHour;
@@ -327,6 +325,12 @@
       const description = [best && 'Preferred opening', dateLabel(w.end), active && 'Full 08:00–09:00 hour in progress',
         w.hours+' h', ...w.totals.map((v, j) => names[j]+' '+(v == null ? 'missing' : p.whole(v)+' cm')),
         temps ? 'IFS low and high '+temps.join(' / ') : 'IFS temperatures missing'].filter(Boolean).join(', ');
+      if (compact) return `<button class="day${best?' best':''}" data-window="${i}" aria-label="${escape(description)}">
+        <b>${weekday}</b><span>${date}</span>
+        ${w.totals.map(v => '<strong>'+escape(p.whole(v))+'</strong>').join('')}
+        <span class="bars">${bars}${guide ? `<u style="bottom:${1500/max}%"></u>` : ''}</span>
+        <span class="temps">${temps ? temps.map(t=>'<span>'+t+'</span>').join('<i> / </i>') : '—'}</span>
+        <span>${coverage}</span></button>`;
       return `<button class="opening-day${best ? ' best' : ''}" data-window="${i}" aria-label="${escape(description)}">
         <b>${weekday}</b><small class="day-date">${date.split(' ').map(x => '<span>'+x+'</span>').join(' ')}</small>
         <strong class="day-range">${escape(w.range)}</strong>
@@ -335,7 +339,11 @@
         <small class="day-temps">${temps ? temps.map(x => '<span>'+x+'</span>').join('<i> / </i>') : '—'}</small>
         <small>${coverage}<span class="day-range">${w.single ? ' '+w.single : ''}</span></small>
       </button>`;
-    }).join('') + (p.finalHour ? '<small class="week-note">8–9 a.m. in progress · Full hour shown</small>' : '');
+    }).join('');
+    if (compact) return `<div class="legend"><b>IFS</b><b>HRDPS</b><span>0–${max} cm · ${guide?'┄ 15 cm':'15 above scale'}</span></div>
+      <div class="days">${columns}</div>
+      <div class="chartnote">${p.finalHour?'08–09 full hour in progress':'First '+days[0].hours+' h, then 24 h'} · — missing</div>`;
+    return legend + columns + (p.finalHour ? '<small class="week-note">8–9 a.m. in progress · Full hour shown</small>' : '');
   }
 
   let selectedWindow, plan, modelSources;
@@ -494,9 +502,8 @@
     airMode = choice.dataset.air;
     selectedAt = null;
     drawAir();
-    if (airMode === 'timeline' && !$('profile-detail').open) $('profile-detail').showModal();
   });
-  $('air-slider').addEventListener('input', event => {
+  for (const id of ['overview-hour','air-slider']) $(id).addEventListener('input', event => {
     airMode = 'timeline';
     selectedAt = airContext.now + Number(event.target.value) * hour;
     drawAir();
@@ -523,6 +530,10 @@
       const temps = ['lodge','nelson'].map(site => timeSeries(points?.[site], 'temperature_2m').get(anchor));
       return names[i]+' '+(temps.every(Number.isFinite) ? temperature(temps[0] - temps[1]) : '—');
     });
+    const control = $('overview-hour');
+    control.hidden = airMode !== 'timeline';
+    control.disabled = slider.disabled;
+    control.value = slider.value;
     text('air-time', slider.disabled ? 'Unavailable' : `${time(anchor)} · Lodge minus Nelson · ${contrasts.join(' · ')}`);
     html('air-timeline', sequence(49, i => {
       const at = now + i * hour;
@@ -532,7 +543,8 @@
         : state.startsWith('Multiple') ? 'many' : series?.crossings[j]?.length ? 'zero' : '';
       return `<i class="${band}${at === anchor ? ' chosen' : ''}"></i>`;
     }).join(''));
-    renderAirHour(source, anchor, now);
+    renderAirHour(source, anchor, now, contrasts);
+    control.setAttribute('aria-valuetext', slider.getAttribute('aria-valuetext'));
   }
 
   function gfsCoverage(diagnostics) {
@@ -563,7 +575,36 @@
       </div><div class="coverage-axis"><span>${elevationText(lower)}</span><span>${elevationText(upper)}</span></div></div>`;
   }
 
-  function renderAirHour(source, anchor, now) {
+  function mountainProfile(crossings, intervals, bottom, state) {
+    const {min,max} = profileRange;
+    const y = m => 149-(Math.min(max,Math.max(min,m))-535)*0.083;
+    const gaps = [...intervals,{lower_m:max}].map(({lower_m}, i) => {
+      const height = y(i ? intervals[i-1].upper_m : min)-y(lower_m);
+      return height>0 ? `<rect y="${y(lower_m)}" width="520" height="${height}" fill="url(#hatch)"/>` : '';
+    });
+    const levels = (crossings || []).map(({lower_m:a,upper_m:b}) => {
+      const off = (b>max ? '<path class="above" d="M501 9l6 -6 6 6"/>' : '')
+        + (a<min ? '<path class="below" d="M501 154l6 6 6 -6"/>' : '');
+      if (a>max || b<min) return off;
+      const band = a!==b ? `<rect class="freeze-layer" y="${y(b)}" height="${y(a)-y(b)}" width="520"/>` : '';
+      return off+band+`<path class="freeze" d="M0 ${y(a)}h520${band?' M0 '+y(b)+'h520':''}"/>`;
+    });
+    const marks = [[26,535,'Nelson 535 m',36,155],[152,936,'Nordic 936 m',162,132],
+    [301,1630,'Lodge 1,630 m',150,62],[445,2002,'Summit 2,002 m',280,19]];
+    return `<svg viewBox="0 0 520 166" role="img" aria-label="Elevation profile. ${marks.map(m=>m[2]).join(', ')}. ${state}${Number.isFinite(bottom) ? ', lowest usable GFS sample at '+elevationText(bottom) : ''}">
+    <defs><pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9 9 0" stroke="var(--hatch)" stroke-width="1"/></pattern></defs>
+    <rect width="520" height="166" rx="9" fill="var(--soft)"/>
+    <path d="M0 132 40 114 59 116 103 85 121 91 142 80 163 83 210 41 225 49 234 44 285 84 357 57 415 75 520 30V166H0Z" fill="var(--far)"/>
+    <path d="M0 160 26 149 54 144 100 133 123 123 152 ${y(936)} 169 115 212 94 230 86 252 83 283 67 301 ${y(1630)} 324 59 364 45 383 47 410 33 428 38 445 ${y(2002)} 463 18 490 46 520 56V166H0Z" fill="var(--land)" stroke="var(--blue)" stroke-width="2"/>
+    <path d="M346 53 364 45 383 47 410 33 428 38 445 ${y(2002)} 463 18 490 46 466 33 452 40 446 35 418 53 403 46 384 56 369 51Z" fill="var(--panel)"/>
+    ${gaps.join('')}
+    ${bottom>=min && bottom<=max ? `<path class="gfs-floor" d="M0 ${y(bottom)}H520"/>` : ''}
+    ${levels.join('')}
+    ${marks.map(([x,m,text,tx,ty])=>`<circle class="station-dot" data-elevation="${m}" cx="${x}" cy="${y(m)}" r="4.5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/><text x="${tx}" y="${ty}">${text}</text>`).join('')}
+  </svg>`;
+  }
+
+  function renderAirHour(source, anchor, now, contrasts) {
     const data = fresh(source);
     const index = data?.times.indexOf(anchor) ?? -1;
     const current = index >= 0 ? data.crossings[index] : null;
@@ -581,9 +622,13 @@
     text('air-headline', state);
     if (Number.isFinite(anchor)) $('air-slider').setAttribute('aria-valuetext', time(anchor)+' · '+state);
     const diagram = profile(current, {status: state, bottom, intervals, simple: true});
-    html('profile', diagram);
+    const hatched = !intervals.length ? 'Sample coverage unresolved' : intervals.length>1
+      ? 'Hatched gaps · Unresolved' : 'Hatched · Unresolved';
+    const overviewDiagram = mountainProfile(current, intervals, bottom, state);
+    html('profile', overviewDiagram+`<div class="airnote">${hatched} · ${coverage || 'Air only'}</div>
+      ${airMode === 'now' ? '' : '<div class="airnote">Forecast Lodge − Nelson · '+contrasts.join(' · ')+'</div>'}`);
     html('air-large', diagram.replaceAll('gfs-unsampled','detail-unsampled'));
-    html('profile-valid', `<strong>${state}</strong><small>GFS forecast · ${detail || 'No current guidance'}${caveat ? ' · '+caveat : ''}</small>`);
+    html('profile-valid', `<b>${state}</b><span>GFS · ${index >= 0 ? 'Valid '+time(anchor) : 'No current guidance'}</span>`);
     html('forecast-freezing', atmospheric);
     html('regional-air', atmospheric + (caveat ? ' · '+caveat : '') + ' · Not a snowline');
     text('air-caveat', [caveat, current?.length > 1 ? 'Air reaches 0°C at multiple heights. An elevated warm layer is possible. Crossing direction is unknown.' : '',
@@ -720,33 +765,38 @@
     const night = plan && displayedPeriod(plan, plan.overnight);
     const next = plan?.days[0];
     const amount = reported?.['24h'];
-    html('reported-snow', snowNumbers([
+    const size = value => value?.startsWith('Trace') ? 'long' : value?.startsWith('Up to')
+      ? 'phrase' : value?.length > 4 ? 'wide' : '';
+    const metric = (label, value, cls='') => `<div class="metric ${cls} ${size(value)}">
+      <dt>${label}</dt><dd>${value == null ? '<small class="missing">Unavailable</small>' : value+'<small> cm</small>'}</dd></div>`;
+    html('reported-snow', [
       ['Overnight', reported?.overnight],
       [summit.state === 'previous' ? '24 h total' : 'Last 24 h', amount],
       ['Base depth', reported?.base_depth],
-    ]));
+    ].map(([label, value],i) => metric(label, Number.isFinite(value) ? snowAmount(value) : null, i===2?'base':'')).join(''));
     text('report-tier', summit.state !== 'current' ? summit.label
-      : Number.isFinite(amount) ? 'Reported · '+levels[level(amount)] : '24 h total unavailable');
-    text('report-meta', summit.meta);
-    $('report-meta').classList.toggle('stale-label', !reported);
-    text('forecast-model', 'Lodge · 1,630 m'+(night?.pair ? ' · IFS + HRDPS' : ''));
+      : Number.isFinite(amount) ? levels[level(amount)] : '24 h total unavailable');
+    text('report-meta', summit.meta.replace(' · Awaiting today’s report', ''));
+    $('report-tier').classList.toggle('warning', summit.state !== 'current');
+    text('forecast-model', 'Next opening · Lodge · 1,630 m');
     const final = !!plan?.finalHour;
-    const title = !night ? 'Forecast unavailable' : final ? 'Full hour · 8–9 a.m.'
-      : `${clock(night.start) === '16:00' ? 'Overnight' : 'Remaining'} · ${dateLabel(night.end)} by 09:00`;
-    html('forecast-snow', `<div class="snow-value"><dt>${title}</dt>
-      <dd class="${night?.range.length > 5 ? 'wide-range' : ''}">${night?.high != null ? `${escape(night.range)}<span> cm</span>`
-        : '<span class="snow-missing">Unavailable</span>'}</dd></div>
-      <div class="night-models">${night?.hours ? modelAmounts(plan, night).replace(' · ','<br>') : ''}</div>`);
-    $('forecast-spread').classList.toggle('snow-disagreement', night?.category === 'split');
-    const signal = !final && night && night.high >= plan.cm(15) && plan.choice?.end !== night.end ? ' · '+verdict(plan, night).headline : '';
-    html('forecast-spread', night ? agreement(night)+signal : 'Insufficient data');
-    text('forecast-meta', night ? (final ? '08:00–09:00 in progress' : time(night.start)+' – 09:00')+' · 9 a.m. opening assumed' : '');
+    const title = !night ? 'Forecast unavailable' : final ? 'Full 08:00–09:00 hour in progress'
+      : `${clock(night.start) === '16:00' ? 'Overnight' : 'Remaining'} · ${clock(night.start)} → ${dateLabel(night.end).split(',')[0]} 09:00`;
+    html('forecast-snow', metric(title, night?.high != null ? escape(night.range) : null, 'lead'));
     const storm = plan?.fixed[2];
-    const remainder = next?.hours && next.high != null && next.start !== night.start && next.hours < 24;
-    text('storm', !storm ? 'Unavailable' : [
-      remainder && plan.choice !== next && `All ${next.hours} h left · ${next.range} cm ${next.single}`,
-      `Next 72 h · ${storm.high == null ? 'Unavailable' : storm.range+' cm'}${storm.single ? ' · '+storm.single+' only' : ''}`,
-    ].filter(Boolean).join('   /   '));
+    const covered = storm?.high != null;
+    html('storm', `<span>Next 72 h</span><strong>${covered ? escape(storm.range)+'<small> cm</small>' : '—'}</strong>
+      <span class="only">${!covered ? 'Unavailable' : storm.single ? storm.single+' only' : 'IFS + HRDPS'}</span>`);
+    $('storm').className = 'metric base live-only '+size(storm?.range);
+    $('forecast-spread').classList.toggle('snow-disagreement', night?.category === 'split');
+    html('forecast-spread', night ? agreement(night) : 'Insufficient data');
+    const stale = modelSources.flatMap((m,i) => m?.status === 'stale' ? [names[i]+' stale'] : []);
+    const extra = next !== plan?.choice && next?.hours && next.hours < 24 && next.start !== night.start && next.high != null
+      && next.high >= plan.cm(5) && next.high !== night.high;
+    const note = !night ? '' : night.category === 'split' ? modelAmounts(plan,night)
+      : night.phase ? 'Near freezing' : final ? 'No remainder estimate'
+      : night.amount ? 'Amounts differ' : '09:00 assumed';
+    html('forecast-meta', [...stale,note].filter(Boolean).join(' · ') + (extra ? ` · All ${next.hours} h left · ${escape(next.range)} cm ${next.single}` : ''));
     const reason = stations?.lodge?.status !== 'fresh' ? 'Fresh Lodge reading unavailable'
       : nelson?.status !== 'fresh' ? 'Fresh Nelson reading unavailable'
       : 'No usable pair within 30 minutes';
@@ -757,7 +807,19 @@
       measuredStation('Lodge', stations?.lodge, mountain, 'Whitewater'),
       measuredStation('Summit Top', stations?.summit, mountain, 'Whitewater'),
     ].join('');
-    html('mountain-stations', stationDetails);
+    html('mountain-stations', [reading,stations?.lodge,stations?.summit].map((item,i) => {
+      const shown = temperatureReading(item);
+      const current = shown && item.status === 'fresh';
+      const status = !shown ? 'Unavailable' : current ? clock(Date.parse(item.valid_at)/1000)
+        : (item.status==='stale' ? 'Stale' : 'Clock mismatch')+' · '+time(item.valid_at);
+      return `<div class="${current?'':'warning'}"><span>${['Nelson CS','Lodge','Summit Top'][i]}</span>
+        <b>${shown ? temperature(shown.temperature_c) : '—'}</b><small>${status}</small></div>`;
+    }).join(''));
+    const delta = measured?.delta;
+    $('contrast').classList.toggle('warning', !measured || delta>0);
+    text('contrast', !measured ? 'Inversion unknown · No fresh pair' : delta>0
+      ? 'Possible inversion · Lodge '+rounded(delta)+'°C warmer'
+      : 'No inversion signal · '+(delta===0 ? 'Same temperature' : 'Lodge '+rounded(-delta)+'°C colder'));
     html('atmospheric-stations', stationDetails);
     html('forecast-reference',
       row('Nelson CS · measured', `${temperature(temperatureReading(reading)?.temperature_c)} · ${sourceStatus(nelson)}${reading ? ` · Valid ${time(reading.valid_at)}` : ''}`)
@@ -770,7 +832,7 @@
         ['7d', 'Last 7 days'], ['season', 'Season snowfall'], ['base_depth', 'Snowpack depth'],
       ].map(([key, label]) => box(label, Number.isFinite(reported?.[key]) ? snowAmount(reported[key])+'&nbsp;cm' : 'Unavailable')).join('')}</div>`);
     const weekly = weekMarkup(plan);
-    html('overview-week', weekly);
+    html('overview-week', weekMarkup(plan, true));
     html('live-weekly', weekly);
     html('ifs-credit', [ifs, hrdps].filter(Boolean).map(credit).join(' · '));
     const short = plan?.fixed[0];
@@ -912,7 +974,123 @@
       </div>`);
   }
 
+  // Navigate inside the original text. Dates are issue-relative, never taken
+  // from the viewer's calendar. A literal weekday has no assumed night cutoff.
+  function bulletinPosition(report, now) {
+    const fallback = {cue:'Read in order', index:0};
+    const issue = Date.parse(report.issued_at), until = Date.parse(report.valid_until);
+    const day = 86400000;
+    if (report.timezone !== 'America/Vancouver' || !(issue <= now && now < until)
+        || now - issue > 2*day || report.weather.length > 8000) return fallback;
+    const lines = report.weather.split('\n');
+    if (lines.length < 2 || lines.length > 16) return fallback;
+    const civil = ms => {
+      const {year, month, day, hour} = civilParts(ms/1000);
+      return Date.UTC(year, month-1, day, hour) + ms % 3600000;
+    };
+    const midnight = Math.floor(civil(issue)/day)*day;
+    const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const weekday = new Date(midnight).getUTCDay();
+    const offset = name => (days.indexOf(name)-weekday+7)%7;
+    const today = Math.floor((civil(now)-midnight)/day);
+    // Reject nonexistent or repeated civil hours at historical DST transitions.
+    const instant = local => {
+      const candidates = [7,8].map(h => local+h*3600000).filter(t => civil(t) === local);
+      return candidates.length === 1 ? candidates[0] : NaN;
+    };
+    const sections = [];
+    for (let i=0; i<lines.length; i++) {
+      const index = i;
+      const clocked = /^([A-Z][a-z]+) ([01]\d|2[0-3]):([0-5]\d)–(?:([A-Z][a-z]+) )?([01]\d|2[0-3]):([0-5]\d) PT\s*—\s*(.+)$/.exec(lines[i]);
+      if (clocked) {
+        const [, a, sh, sm, b, eh, em, body] = clocked;
+        if (!days.includes(a) || (b && !days.includes(b))) return fallback;
+        const start = instant(midnight + offset(a)*day + (60*Number(sh)+Number(sm))*60000);
+        const end = instant(midnight + offset(b || a)*day + (60*Number(eh)+Number(em))*60000);
+        if (!(start < end) || end-start > day || offset(b || a)>3 ||
+            (!index && offset(a)) || start < sections.at(-1)?.end) return fallback;
+        sections.push({index,start,end,body});
+      } else {
+        const match = /^([A-Z][a-z]+)( night)?(?:\s*[:.\-–—](?:\s+(.+))?)?$/i.exec(lines[i]);
+        if (!match || !days.includes(match[1])) return fallback;
+        const body = match[3] || lines[++i];
+        const date = offset(match[1]);
+        const night = Boolean(match[2]);
+        const previous = sections.at(-1);
+        if (!body || /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\b/i.test(body)
+            || date>3 || (!previous && date) || (previous && !(date === previous.date+1 ||
+              (date === previous.date && night && !previous.night)))) return fallback;
+        sections.push({index, date, night, body});
+      }
+    }
+    if (sections.length < 2 || sections.length > 8 ||
+        sections.some(s => /\b(?:all (?:days|periods|areas)|throughout the (?:forecast|period)|as above|both days|same as|previous period)\b/i.test(s.body))) return fallback;
+    if (sections.every(s => s.start != null)) {
+      const slot = sections.find(s => s.end > now);
+      if (!slot || slot.start >= until) return fallback;
+      return {sections, index:slot.index, cue:slot.start <= now ? 'Current period' : 'Next period',
+        boundary:slot.start <= now ? slot.end : slot.start};
+    }
+    if (sections.some(s => s.date == null)) return fallback;
+    const section = sections.find(s => s.date === today && !s.night);
+    return {sections, index:section?.index ?? 0,
+      cue:section ? days[(weekday+today)%7]+' section' : fallback.cue,
+      boundary:instant(midnight+(today+1)*day)};
+  }
+
+  let turnTimer;
+  function renderRegional(result) {
+    clearTimeout(turnTimer);
+    const box = $('regional-copy'), report = result?.data;
+    const present = typeof report?.weather === 'string' && report.weather.trim();
+    const region = 'Regional · '+(report?.title || 'Bulletin weather');
+    const stamp = value => dateLabel(Date.parse(value)/1000).split(',')[0]+' '+clock(Date.parse(value)/1000);
+    text('regional-meta', report
+      ? 'Issued '+stamp(report.issued_at)+' · Until '+stamp(report.valid_until)+' · v'+report.version
+      : 'Regional backcountry guidance');
+    const subtitle = $('regional-title');
+    subtitle.textContent = region;
+    box.replaceChildren();
+    box.onscroll = null;
+    box.classList.toggle('problem', !present);
+    if (!present) {
+      box.removeAttribute('tabindex');
+      box.textContent = report ? 'Weather discussion unavailable.' : !result
+        ? 'Open Discussion to check for a current regional bulletin.'
+        : guidanceStatus[result.status] || guidanceStatus.unavailable;
+      if (result && !report && result.status !== 'checking') {
+        box.insertAdjacentHTML('beforeend',link('https://avalanche.ca/en/map','Official forecast →'));
+      }
+      return;
+    }
+    box.tabIndex = 0;
+    const now = result.serverNow();
+    const pos = bulletinPosition(report, now);
+    const lines = report.weather.split('\n');
+    const sections = pos.sections || [{index:0}];
+    sections.forEach(({index}, i) => {
+      if (i) box.append('\n');
+      const part = document.createElement('span');
+      part.textContent = lines.slice(index, sections[i+1]?.index).join('\n');
+      box.append(part);
+    });
+    const target = box.children[sections.findIndex(s => s.index === pos.index)];
+    const cue = target.scrollHeight > box.clientHeight+1 ? 'Read in full' : pos.cue;
+    subtitle.textContent = region+' · '+cue+' ↕';
+    box.scrollTop = target.offsetTop;
+    box.onscroll = () => {
+      if (Math.abs(box.scrollTop-target.offsetTop)>2) subtitle.textContent = region+' · Discussion ↕';
+    };
+    if (pos.boundary > now && pos.boundary < Date.parse(result.cache_until)) {
+      turnTimer = setTimeout(() => {
+        if (result.serverNow() >= Date.parse(result.cache_until)) displayBulletin({status:'expired'});
+        else renderRegional(result);
+      }, pos.boundary-now);
+    }
+  }
+
   function renderExpert(result) {
+    renderRegional(overview.classList.contains('active') ? result : null);
     const tab = guidanceTab.classList.contains('active');
     renderBulletin(tab ? result : null);
     renderDiscussion('regional-discussion', tab ? result : null, true);
@@ -1054,18 +1232,6 @@
       }
       if (current !== generation || suspended || !isOpen()) return;
       clear();
-      // Refuse an unexpected edition even if a transport supplies a cache deadline.
-      if (product === 'bulletin' && result?.data) {
-        const report = result.data;
-        const now = Date.parse(result.as_of);
-        if (result.status !== 'available' || !(Date.parse(report.issued_at) <= now)
-            || !(Date.parse(report.valid_until) >= Date.parse(result.cache_until))
-            || !Number.isSafeInteger(report.version) || report.version < 1
-            || typeof report.title !== 'string' || !report.title.trim()
-            || typeof report.url !== 'string' || !/^https:\/\/avalanche\.ca\/(?:en\/)?forecasts\/[a-zA-Z0-9_-]+$/.test(report.url)) {
-          result = {status: 'malformed'};
-        }
-      }
       result ??= {status: 'unavailable'};
       const deadline = started + (Date.parse(result.cache_until) - Date.parse(result.as_of));
       const remaining = deadline - Date.now();
@@ -1089,14 +1255,114 @@
     }
   }
 
+  // One visible consumer per document, regardless of the number of open
+  // surfaces. The service alone admits upstream starts, including legacy reads.
   const guidanceTab = $('avalanche');
-  // An explicit expansion is a bulletin view. Visiting Forecast or
-  // Overview alone must never start the demand-driven provider check.
-  new MutationObserver(() => {
+  const overview = $('overview');
+  const explicit = () => guidanceTab.classList.contains('active') || expertDialog.open ||
+    (forecastExpert.open && $('forecast').classList.contains('active'));
+  const busyDelays = [700,700,700,700,700,700,1500,3000,6000,15000];
+  let healthy = true, automatic = false, incompatible = false, active = false, inFlight = false;
+  let generation = 0, attempts = 0, scheduled, expiry, current, latest;
+  const wanted = () => healthy && !suspended && !document.hidden && !leftView && entered && navigator.onLine &&
+    (explicit() || (automatic && !incompatible && overview.classList.contains('active')));
+  const timestamp = value => typeof value === 'string' && /(?:Z|[+-]\d\d:\d\d)$/.test(value)
+    ? Date.parse(value) : NaN;
+
+  function acceptBulletin(r, now, end, serverNow) {
+    const a = r.data;
+    const issue = timestamp(a.issued_at);
+    if (r.status !== 'available' || !(issue <= now && now < end && end <= timestamp(a.valid_until))
+        || end-now > 7230000 || !Number.isSafeInteger(a.version) || a.version < 1
+        || typeof a.title !== 'string' || !a.title.trim() || typeof a.url !== 'string'
+        || !/^https:\/\/avalanche\.ca\/(?:en\/)?forecasts\/[a-zA-Z0-9_-]+$/.test(a.url)
+        || !Array.isArray(a.days) || !Array.isArray(a.problems) || !Array.isArray(a.confidence_detail)) {
+      return {status:'malformed'};
+    }
+    if (latest && (issue < latest.issue || (issue === latest.issue &&
+        (a.url !== latest.url || a.version < latest.version)))) return {status:'superseded'};
+    if (!(serverNow() < end)) return {status:'expired'};
+    latest = {issue, url:a.url, version:a.version};
+    return {...r, serverNow};
+  }
+
+  function displayBulletin(result) {
+    if (current?.data && current.data.url !== result?.data?.url &&
+        $('external-link-address').value === current.data.url) {
+      $('external-link-address').value = '';
+      $('external-link-dialog').close();
+    }
+    current = result;
+    renderExpert(result);
+  }
+
+  async function checkBulletin() {
+    if (inFlight || !wanted()) return;
+    inFlight = true;
+    const token = generation, wall = Date.now(), start = performance.now();
+    // Keep a separate expiry alarm during the local read. Charge the entire
+    // round trip and use the larger elapsed time across sleep/clock changes.
+    let r;
+    try {
+      r = await read('/v1/backcountry/bulletin', {'X-Mountain-Guidance':'1'});
+    } catch { r = null; }
+    inFlight = false;
+    if (!wanted()) return;
+    if (generation !== token) return checkBulletin();
+    clearTimeout(expiry);
+    const now = timestamp(r?.as_of), end = timestamp(r?.cache_until), due = timestamp(r?.next_check_at);
+    const serverNow = () => now + Math.max(Date.now()-wall, performance.now()-start);
+    const stop = ['disabled','blocked'].includes(r?.status);
+    const compatible = Number.isFinite(now) && typeof r?.checking === 'boolean' &&
+      (r.checking ? !stop && r.next_check_at === null :
+        stop ? r.next_check_at === null : r.status !== 'checking' && due > now);
+    if (r && !compatible && automatic) {
+      incompatible = true;
+      if (!explicit()) return syncBulletin();
+    }
+    const checking = r?.checking === true || r?.status === 'checking';
+    const result = checking ? {status:'checking'} : r?.data ? acceptBulletin(r,now,end,serverNow)
+      : {status:r?.status || 'unavailable'};
+    displayBulletin(result);
+    if (result.data) expiry = setTimeout(() => displayBulletin({status:'expired'}), end-serverNow());
+    if (stop) return;
+    let delay = 60000;
+    if (checking) {
+      if (attempts < busyDelays.length) delay = busyDelays[attempts++];
+      else {
+        displayBulletin({status:'unavailable'});
+        attempts = 0;
+      }
+    } else {
+      attempts = 0;
+      if (compatible) delay = Math.max(1000, due-now);
+      else if (r && explicit()) delay = 15000; // pre-0.8 explicit viewer
+    }
+    scheduled = setTimeout(checkBulletin, Math.min(delay, 2147483647));
+  }
+
+  function syncBulletin() {
     if (!$('forecast').classList.contains('active')) forecastExpert.open = false;
-  }).observe($('forecast'), {attributes:true, attributeFilter:['class']});
-  watchGuidance('bulletin', [[guidanceTab, 'class'], [expertDialog, 'open'], [forecastExpert, 'open']],
-    () => guidanceTab.classList.contains('active') || expertDialog.open || forecastExpert.open, renderExpert);
+    const requested = wanted();
+    if (requested === active) {
+      if (current?.data && current.serverNow() >= timestamp(current.cache_until)) displayBulletin({status:'expired'});
+      else renderExpert(current);
+      return;
+    }
+    active = requested;
+    generation++;
+    attempts = 0;
+    clearTimeout(scheduled);
+    clearTimeout(expiry);
+    latest = null;
+    displayBulletin(active ? {status:'checking'} : null);
+    if (active) checkBulletin();
+  }
+  guidanceViews.push(syncBulletin);
+  const observer = new MutationObserver(syncBulletin);
+  for (const target of [overview, guidanceTab, $('forecast'), expertDialog, forecastExpert]) {
+    observer.observe(target, {attributes:true, attributeFilter:['class','open']});
+  }
   const sherpa = $('sherpa-detail');
   watchGuidance('sherpa', [[sherpa, 'open']], () => sherpa.open, renderSherpa);
 
@@ -1106,7 +1372,7 @@
     refreshButton.disabled = !enabled || !refresh || posting || busy() || refresh.retry_in > 0;
     const budget = refresh?.weather_budget;
     text('weather-budget', budget
-      ? ` · Early checks ${budget.remaining}/${budget.limit} left` : '');
+      ? `Early checks ${budget.remaining}/${budget.limit} left` : '');
     const products = Object.entries(sourceNames).filter(([key]) => key !== 'drivebc_whitewater' && key !== 'southridge');
     const statuses = products.map(([key, name]) =>
       [name, key === 'whitewater' ? summit.status : sourceStatus(weather?.sources?.[key])]);
@@ -1115,6 +1381,9 @@
       return count ? [`${count} ${state === 'Collection disabled' ? 'disabled' : lower(state)}`] : [];
     });
     const offline = 'Weather service unavailable';
+    text('bulletin-policy', !weather ? 'Service unavailable' :
+      'Avalanche Canada · '+(automatic && !incompatible ? 'Visible Overview checks enabled' : 'Open Discussion to check')+
+      ' · Regional bulletin only. Dates and headings follow Nelson time. Read the full discussion for qualifications.');
     text('live-summary', weather ? statuses.map(([name, status]) => `${name} ${lower(status)}`).join(' · ') : offline);
     const stations = weather?.sources.whitewater_weather?.data?.stations;
     const exceptions = ['lodge', 'summit'].filter(site => stations && stations[site]?.status !== 'fresh');
@@ -1130,6 +1399,10 @@
     refreshButton.textContent = refresh?.retry_in > 0 && !busy()
       ? `Refresh Data (${refresh.retry_in}s)` : 'Refresh Data';
     text('refresh-brief', status);
+    $('health-sources').hidden = !!weather;
+    text('checked-at', weather ? dateLabel(lastServerTime/1000)+' · '+clock(lastServerTime/1000)+' Nelson time'
+      : offline+(Number.isFinite(lastServerTime) ? ' · Last success '+time(lastServerTime/1000) : ''));
+    $('checked-at').classList.toggle('stale-label', !weather);
     $('refresh-details').hidden = !details.length;
     text('refresh-status', [status, ...details].filter(Boolean).join(' · '));
     html('source-overview', `<dl class="source-summary">${statuses.map(([name, state]) =>
@@ -1141,6 +1414,13 @@
   let lastServerTime = -Infinity, acceptedAt, resumeTimer;
   function publish(snapshot, status) {
     weather = snapshot;
+    const enabled = snapshot?.automatic_bulletin === true;
+    if (enabled !== automatic || healthy !== Boolean(snapshot)) {
+      healthy = Boolean(snapshot);
+      automatic = enabled;
+      incompatible = false;
+      syncBulletin();
+    }
     summit = summitReport(weather?.sources?.whitewater, Date.parse(weather?.as_of) / 1000);
     refresh = status;
     if (busy()) requestError = '';
@@ -1181,7 +1461,7 @@
   }
   let lastWake = -Infinity;
   function wake() {
-    if (document.hidden || leftView || (!suspended && Date.now() - lastWake < 500)) return;
+    if (document.hidden || leftView || (!suspended && Date.now() >= lastWake && Date.now() - lastWake < 500)) return;
     if (!suspended) pause();
     clearTimeout(resumeTimer);
     resumeTimer = setTimeout(() => {
@@ -1201,6 +1481,7 @@
     leftView = false;
     if (entered || suspended) wake();
     entered = true;
+    syncBulletin();
   });
   document.addEventListener('freeze', pause);
   document.addEventListener('resume', wake);
@@ -1209,7 +1490,7 @@
   // Some kiosk displays sleep without visibility events.
   let heartbeat = Date.now();
   setInterval(() => {
-    if (!suspended && Date.now() - heartbeat > 30000) wake();
+    if (!suspended && (Date.now() < heartbeat || Date.now() - heartbeat > 30000)) wake();
     heartbeat = Date.now();
   }, 5000);
 

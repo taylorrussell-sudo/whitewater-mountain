@@ -1,4 +1,4 @@
-# Private mountain weather service v0.5.3 candidate
+# Private mountain weather service v0.8.0 candidate
 
 The service requires Python 3.10+ on Linux and uses Python's standard library and SQLite. It listens on IPv4 loopback. Open the service URL for the private dashboard. Opening the repository’s static index directly runs the standalone simulation.
 
@@ -54,6 +54,12 @@ Six full manual batches add at most 18 early HTTP requests per UTC day. For budg
 - **`/v1/weather` camera field** reports `disabled`, `unavailable`, `fresh` or `stale`. A usable still includes DriveBC’s feed update time and a versioned image path for **`/v1/cameras/drivebc_whitewater/<revision>.jpg`**. The path serves only the latest usable frame. The app keeps a stale frame visible with its label and stops serving it after six hours. A restart may leave the image unavailable until the next eligible source check.
 - **`/v1/observations/nelson`** returns up to 288 retained readings in reverse valid-time order, breaking ties by most recent processing time. The response includes the station metadata and retention window. The same ordering determines the latest measurement in `/v1/weather`. This endpoint represents an intermittent recent cache and may have time gaps.
 - **`GET /v1/backcountry/bulletin` and `GET /v1/backcountry/sherpa`** require `X-Mountain-Guidance: 1` and the existing approved Host and Origin rules. Each response includes `status`, `as_of`, a nullable `cache_until` and nullable `data`. The bulletin includes issuance, expiry, chart dates, elevation ratings and normalized discussion. The Sherpa response includes the expected cycle, upstream file update and same-origin PNG path. That path only serves the retained cycle while its cache is valid. Both products and the image use no-store delivery. Opt in separately with the `serve` switches `--avcan-bulletin` and `--avcan-sherpa`. For the private Pi, append approved switches through the existing `MOUNTAIN_COLLECT_ARGS` configuration plan. These demand-driven checks are independent of `/v1/refresh`, the SQLite cache and archive. [Provider contract and limits](../review/v0.6.0/source-qualification.md)
+
+### Automatic bulletin display
+
+The existing `serve --avcan-bulletin` enables private explicit reads. The additional `--automatic-bulletin` switch permits a visible Overview to use the same operation. It defaults off and has no effect alone. Both switches belong in the existing collector arguments for a separately reviewed configuration plan. Preserve all other settings. Restore the prior arguments before starting an older binary. Do not enable recurring use outside the confirmed household scope.
+
+`GET /v1/weather` adds boolean `automatic_bulletin` only as a capability signal. The existing private bulletin response adds boolean `checking` and UTC `next_check_at` (null during work, disablement or a provider stop). Older clients can ignore them. Without compatible signals, use explicit views. All readers share one locked eligibility check. No collector wakes at the deadline. [Cadence and limitations](../review/ww-12a-2/README.md#bulletin-lifecycle)
 
 ### Reading the data
 

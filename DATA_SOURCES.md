@@ -1,5 +1,9 @@
 # Data sources and validation status
 
+## v0.8.0 candidate · 31 December 2026
+
+The same private point bulletin supplies one normalized regional weather field. Explicit display remains available. A separate default-off setting permits a visible Overview to share the process budget. Existing owner-reported household permission does not expressly address recurring unattended retrieval. Leave it off where that use remains unclear. The two-hour minimum is a project limit. No new permissions, provider contact, raw content in fixtures, new feeds, archives or model inputs. Keep MSC external, Sherpa independent and time-lapse destinations user-initiated. [Expiry, failure and restart evidence](review/ww-12a-2/README.md#bulletin-lifecycle)
+
 ## v0.7.2 candidate · 30 December 2026
 
 The existing Avalanche Canada point bulletin supplies the in-app weather discussion. An explicit expert view can initiate the same budgeted bulletin check as Weather & Avalanche. Overview and Forecast have no automatic bulletin fetch. No MSC content collection, additional provider, model adjustment or new retention. [Terms, products, period mismatch and fallback](review/ww-11a-1/SOURCES.md)

@@ -236,7 +236,6 @@ footer {font-size:12px}
   .snow-status {margin-top:7px}
   .outlook-track {height:53px}
   #overview .profile {max-height:150px}
-  #overview #camhero .live-camera {max-height:144px}
   main {padding-bottom:14px}
 }
 @media(max-width:1100px) {
@@ -254,12 +253,10 @@ footer {font-size:12px}
   .card {padding:14px}
   .snow-summary,.overview-grid {grid-template-columns:minmax(0,1fr);gap:10px}
   .snow-summary {margin-bottom:10px}
-  .snow-card .cardhead {gap:2px 8px}
   .snow-value dd {font-size:37px}
   .snow-value .snow-missing {line-height:2.5}
   .outlook-track {height:52px}
   #camchips button {font-size:13px}
-  #overview #camhero .live-camera {max-height:none}
 }
 @media(max-width:380px) {
   .toolbar label {display:block}
@@ -395,7 +392,6 @@ footer {font-size:12px}
   #overview .profile {max-height:145px}
   #overview .card {padding-block:10px}
   .outlook-track {height:45px}
-  #overview #camhero .live-camera {max-height:114px}
   #cameragrid .live-camera,
   html[data-embedded] #gallery-camera .live-camera,
   html[data-embedded] [data-whitewater-webcams] #gallery-camera .live-camera {max-height:205px}
@@ -415,7 +411,6 @@ footer {font-size:12px}
 [data-live] .snow-forecast .cardhead {flex-wrap:wrap}
 [data-live] .mountain-card .cardhead {align-items:center;margin-top:-8px;margin-bottom:3px}
 [data-live] #overview .profile {max-height:250px}
-[data-live] #overview #camhero .live-camera {max-height:280px}
 .freezing-result {display:block}
 .freezing-result strong {display:block;font-size:clamp(17px,1.55vw,25px);line-height:1.2;color:var(--blue)}
 .freezing-result small {display:block;margin-top:3px}
@@ -445,7 +440,6 @@ footer {font-size:12px}
 @media(min-width:1101px) and (max-height:975px) {
   [data-live] .snow-forecast .snow-value dd {font-size:54px}
   [data-live] #overview .profile {max-height:170px}
-  [data-live] #overview #camhero .live-camera {max-height:180px}
   [data-live] #camchips {grid-template-columns:repeat(6,minmax(0,1fr))}
   [data-live] .model-table :is(th,td) {padding-block:4px}
   [data-live] .trend-plot {max-height:105px}
@@ -504,11 +498,7 @@ footer {font-size:12px}
 
 .guidance-actions [hidden], #sherpa-image[hidden] {display:none}
 .overview-grid {align-items:stretch}
-.overview-week .cardhead {flex-wrap:wrap}
-.overview-week > p {margin-top:8px}
 .snow-status + .snow-status {margin-top:3px}
-.overview-week .outlook-track {height:32px}
-.overview-week .outlook-day {padding-block:5px}
 .station-heading {margin-top:4px;font-weight:650}
 .atmospheric-stations {margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
 #atmospheric-stations {padding-block:5px;border:0}
@@ -548,27 +538,19 @@ footer {font-size:12px}
 #sherpa-detail {width:min(1040px,calc(100% - 24px))}
 @media(min-width:1101px) {
   [data-live] #overview .profile {max-height:182px}
-  [data-live] #overview #camhero .live-camera {max-height:185px}
 }
 @media(min-width:1101px) and (max-height:975px) {
-  .overview-week .outlook-track {height:20px}
   [data-live] #overview .profile {max-height:134px}
-  [data-live] #overview #camhero .live-camera {max-height:124px}
 }
 @media(min-width:1450px) {
   [data-live] .model-table :is(th,td) {padding-block:4px}
   [data-live] .forecast-layout {align-items:start}
   [data-live] .trend-plot {max-height:108px}
   [data-live] .overview-grid {grid-template-columns:minmax(0,1.08fr) minmax(0,1.09fr) minmax(0,.9fr)}
-  .overview-week .outlook-track {height:108px}
-  .overview-week .forecastdays {margin-top:16px}
 }
 @media(min-width:1450px) and (max-height:975px) {
-  .overview-week .outlook-track {height:62px}
-  .overview-week .forecastdays {margin-top:8px}
 }
 @media(min-width:641px) and (max-width:1449px) {
-  .overview-week {grid-column:1/-1}
 }
 @media(max-width:760px) {
   .backcountry-grid {grid-template-columns:minmax(0,1fr)}
@@ -595,11 +577,9 @@ footer {font-size:12px}
   [data-live] #camlink {margin-top:0}
 }
 @media(min-width:1500px) and (min-height:976px) {
-  html[data-embedded] [data-live] #overview #camhero .live-camera {max-height:228px}
   html[data-embedded] [data-live] #overview .profile {max-height:206px}
 }
 [data-live] #profile .profile.simple .mountain-land {stroke:var(--blue);fill-opacity:.42}
-[data-live] .card-action {border-radius:15px}
 @media(min-width:1300px) and (max-width:1499px) {
   [data-live] .demo.live-only {float:right;max-width:46%;text-align:right;font-size:12px}
   [data-live] nav {overflow:auto}
@@ -614,37 +594,14 @@ footer {font-size:12px}
 /* Live decision cards. Keep the historical scenario renderer independent. */
 [data-live] {--amber:#ffce8f;--hero:clamp(44px,4.1vw,80px)}
 [data-theme=light] [data-live] {--amber:#884610;--blue:#106987}
-[data-live] .snow-card {position:relative;min-width:0;border-top:3px solid var(--violet)}
-[data-live] .snow-card:first-child {border-color:var(--blue)}
-[data-live] .snow-card .cardhead {flex-wrap:wrap}
-[data-live] .card-action {position:absolute;inset:0;width:100%;height:100%;background:transparent;border:none}
-[data-live] .card-action:is(:hover,:focus-visible) {outline:2px solid var(--blue);outline-offset:-3px}
 [data-live] .snow-value {justify-content:center}
-[data-live] #reported-snow {grid-template-columns:1.15fr .95fr 1fr}
-[data-live] #reported-snow .snow-value:first-child {padding-left:12px;border-left:1px solid var(--line)}
-[data-live] #reported-snow .snow-value:nth-child(2) {order:-1;padding:0;border:0}
-[data-live] #reported-snow .snow-value:not(:nth-child(2)) dd {font-size:clamp(26px,2.45vw,48px);color:var(--text)}
-[data-live] #reported-snow .snow-value:nth-child(2) dd,[data-live] #forecast-snow dd {font-size:var(--hero)}
-[data-live] #reported-snow .snow-missing {font-size:clamp(12px,1.2vw,22px)}
 #forecast-snow {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}
-.night-models {font-weight:650;font-size:clamp(15px,1.13vw,21px);line-height:1.6}
 #forecast-spread,#report-tier {font-size:clamp(16px,1.15vw,22px);line-height:1.22}
 #report-tier {color:var(--blue)}
 .agreement {font-weight:700;color:var(--muted)}
 .agreement.strong {color:var(--green)}
 .agreement.moderate {color:var(--blue)}
 .agreement.split {display:inline;color:var(--amber)}
-#opportunity {background:var(--forecast-tint)}
-#opportunity.supported {background:linear-gradient(117deg,#413876,#57459b);color:white;border:2px dashed #d9ceff}
-#opportunity.supported :is(h2,.agreement,small,#opportunity-headline) {color:white}
-#opportunity h2 {font-size:clamp(14px,.95vw,18px);color:var(--muted)}
-#opportunity-headline {font-size:clamp(26px,2.3vw,46px);letter-spacing:-.042em;line-height:1.16;color:var(--violet)}
-.supported #opportunity-headline:before {content:'❄ ';font-weight:400}
-#opportunity-date {font-size:clamp(21px,1.64vw,32px);font-weight:720;letter-spacing:-.03em}
-#opportunity-reason {font-size:clamp(16px,1.09vw,21px);font-weight:650}
-#opportunity-models,#opportunity-time {font-size:clamp(13px,.87vw,17px)}
-#opportunity-time {color:var(--muted)}
-#opportunity > *:not(button),#report-tier {margin-top:4px}
 [data-live] .forecastdays {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
 .opening-day {display:flex;flex-direction:column;align-items:center;justify-content:space-between;border:0;
   min-width:0;padding:8px 0;gap:4px;font-size:clamp(14px,1vw,19px);background:none;line-height:1.3;white-space:normal}
@@ -658,7 +615,6 @@ footer {font-size:12px}
 .model-key {color:var(--amber);font-size:15px;margin:6px 0}
 .model-key b {margin-right:16px;color:var(--violet)}
 .model-key b+b {color:var(--blue)}
-#storm {margin-top:10px;border-top:1px solid var(--line);padding-top:9px;font-weight:700;color:var(--violet)}
 #air-headline {margin-top:10px;color:var(--blue)}
 .evidence {margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
 .evidence-pair {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
@@ -685,19 +641,11 @@ footer {font-size:12px}
 [data-live] #camlink :is(a,button) {min-height:44px;padding:4px;display:inline-flex;align-items:center}
 @media(min-width:1150px) {
   [data-live] .snow-summary,[data-live] .overview-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
-  [data-live] .overview-week {grid-column:auto}
-  [data-live] #overview #camhero .live-camera {max-height:clamp(180px,25vh,305px)}
   [data-live] #overview .profile {max-height:clamp(158px,21vh,248px)}
 }
 @media(min-width:1101px) and (max-height:975px) {
   [data-live] {--hero:48px}
-  #opportunity-headline {font-size:30px}
-  #opportunity-date {font-size:22px}
-  #opportunity-reason,#report-tier,#forecast-spread {font-size:16px}
-  #opportunity :is(p,small):not(#opportunity-date) {font-size:14px}
-  #opportunity > *:not(button),#report-tier {margin-top:1px}
   [data-live] #overview .profile {max-height:135px}
-  [data-live] #overview #camhero .live-camera {max-height:148px}
   [data-live] #overview #profile-valid {line-height:1.25;margin:3px 0}
   [data-live] #profile-valid strong {font-size:16px}
   .forecastdays .day-bars {height:70px}
@@ -706,19 +654,12 @@ footer {font-size:12px}
 }
 @media(max-width:1149px) {
   [data-live] .snow-summary {grid-template-columns:minmax(0,1fr)}
-  [data-live] .snow-card .cardhead {margin-bottom:4px}
   [data-live] .snow-status {margin-top:4px}
 }
 @media(max-width:640px) {
   [data-live] .snow-value dd span {font-size:12px}
-  [data-live] #reported-snow .snow-value:first-child {padding-left:5px}
-  [data-live] #reported-snow .snow-value:not(:nth-child(2)) dd {font-size:23px}
-  [data-live] #reported-snow .snow-value:nth-child(2) dd {font-size:32px}
   .forecastdays .day-bars {height:68px}
   [data-live] .snow-card .tag {font-size:12px}
-  [data-live] .snow-card {padding:11px 13px}
-  [data-live] #opportunity {line-height:1.3}
-  [data-live] #opportunity-models {margin-top:7px}
   .evidence-pair {grid-template-columns:minmax(0,1fr)}
   [data-live] #profile-valid small {font-size:12px}
   .air-choices button {font-size:12px}
@@ -729,10 +670,6 @@ footer {font-size:12px}
   [data-live] .brand .kicker {font-size:10px}
   [data-live] .toolbar label .kicker {display:none}
   [data-live] .toolbar label {min-width:0}
-  [data-live] .snow-card {padding:9px 10px}
-  [data-live] #forecast-snow {display:grid;grid-template-columns:1fr auto;gap:5px}
-  [data-live] #forecast-snow dd {font-size:35px}
-  [data-live] .night-models {font-size:13px}
   [data-live] .snow-card .tag {font-size:11px;letter-spacing:.3px}
   [data-live] .snow-status {font-size:12px}
 }
@@ -742,7 +679,6 @@ footer {font-size:12px}
 .week-note {font-size:13px;color:var(--muted)}
 .day-models {display:none}
 .day-temps {white-space:nowrap}
-[data-live] #forecast-snow .wide-range {white-space:nowrap;font-size:clamp(32px,3.15vw,56px)}
 [data-live] .powder.pred strong.wide-range {font-size:clamp(20px,1.55vw,28px)}
 .opening-day .day-temps {font-size:clamp(12px,2.4cqw,15px)}
 .day-temps i {font-style:normal}
@@ -787,67 +723,430 @@ footer {font-size:12px}
   [data-live] .toolbar {gap:5px;width:auto;flex-wrap:wrap;justify-content:end}
   [data-live] .toolbar :is(select,button) {font-size:13px;padding-inline:7px;min-height:44px}
   [data-live] .demo {margin:3px 0;font-size:12px;line-height:1.35}
-  [data-live] .overview-week {padding:10px 6px}
-  [data-live] .overview-week .cardhead {padding-inline:4px;margin:0}
-  [data-live] .overview-week > p {margin-top:4px}
   [data-live] .model-table {font-size:13px}
   [data-live] .model-table th:first-child {width:50%}
   [data-live] .model-table :is(th,td) {padding:6px 3px}
   [data-live] .model-table th small {line-height:1.3;margin-block:3px}
   [data-live] .model-table thead th {overflow-wrap:normal}
   [data-live] .forecast-layout,[data-live] .overview-grid {gap:10px}
-  [data-live] #forecast-snow dd {font-size:clamp(29px,9vw,42px)}
-  [data-live] #forecast-snow dd.wide-range {font-size:clamp(23px,7.25vw,34px)}
   [data-live] .powderpair strong {font-size:clamp(20px,6vw,32px)}
   [data-live] .powderpair:has(.wide-range) {grid-template-columns:1fr}
   [data-live] .toolbar {max-width:56vw}
   [data-live] .toolbar button {white-space:normal}
-  [data-live] .night-models {font-size:14px}
-  [data-live] #forecast-snow {display:flex;gap:4px 12px}
   [data-live] #snow-detail .detail-body {padding-inline:8px}
 }
 @media(max-width:365px) {
   [data-live] .powderpair {grid-template-columns:1fr}
 }
+[data-theme=light] [data-live]:has(#overview.active) {
+  color-scheme:light;
+  --bg:#eaf1f6; --ink:#142d43; --muted:#455f74; --panel:#fff; --soft:#edf4f9;
+  --line:#ccdce7; --blue:#00668f; --violet:#6745aa; --teal:#116e65;
+  --hot:#934307; --selected:#fff; --land:#afd1e2; --far:#d7e8f1; --hatch:#8cafc7;
+}
+[data-theme=dark] [data-live]:has(#overview.active) {
+  color-scheme:dark;
+  --bg:#0d1b28; --ink:#edf5fc; --muted:#b5cadd; --panel:#15283a; --soft:#1b3349;
+  --line:#324d63; --blue:#89d9ff; --violet:#c3b4ff; --teal:#88dacb;
+  --hot:#ffc082; --selected:#0e1e30; --land:#275675; --far:#203f58; --hatch:#527994;
+}
+
+[data-live]:has(#overview.active) {
+  --pad:20px; --gap:16px; --radius:16px; --small:15px;
+  color:var(--ink); background:var(--bg);
+  & :is(main,footer,header) {max-width:1920px; padding-inline:2.2vw}
+  & header {padding-block:14px 4px}
+  & h1 {font-size:37px; line-height:1.12}
+  & main {padding-bottom:0}
+  & nav {margin-bottom:16px}
+  & nav button {font-size:17px}
+  & footer {padding-block:12px; font-size:14px; color:var(--muted)}
+  & .demo.live-only {margin:0; padding:0; font-size:15px; line-height:44px}
+  & #refresh-details {padding-block:0; line-height:1.2}
+  & #checked-at {margin-right:8px}
+  @media(min-width:1800px) and (max-height:1049px) {
+    & header {padding-block:4px}
+    & nav {margin-bottom:7px}
+    & footer {padding-block:4px}
+  }
+
+  @media(max-width:1499px) {
+    --pad:14px; --gap:12px; --small:14px;
+    & :is(main,footer,header) {padding-inline:14px}
+    & nav button {font-size:15px}
+  }
+  @media(max-width:1159px) {
+    & nav button {font-size:14px}
+    & h1 {font-size:29px}
+  }
+  @media(max-width:940px) {
+    --pad:12px; --gap:10px;
+    & :is(main,footer,header) {padding-inline:9px}
+    & .demo.live-only {line-height:1.25;font-size:13px}
+    & #checked-at:not(.stale-label) {display:none}
+    & .demo.live-only:has(#refresh-details[hidden]):has(#health-sources[hidden]):has(#refresh-brief:empty) {display:none!important}
+  }
+  @media(max-width:709px) {
+    & :is(main,header) {max-width:530px}
+    & header {padding-block:9px 6px}
+    & h1 {font-size:19px}
+    & nav {margin-bottom:10px;gap:0}
+    & nav button {font-size:12px;padding:3px;line-height:1.15;min-width:44px}
+    & footer {flex-direction:column;text-align:center;font-size:12px}
+  }
+  @media(max-width:365px) {
+    --pad:10px; --small:13px;
+    & :is(main,header) {padding-inline:5px}
+    & nav button {font-size:11px;padding-inline:1px}
+    & h1 {font-size:17px}
+  }
+}
+[data-live] #overview.active {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--gap);
+  font:17px/1.35 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  & #metrics, & .overview-grid, & #overview-week {display:contents}
+  & :where(.title,h2,.meta,.legend,.pick,.selector,#camlink,#profile-valid) {display:flex;align-items:center}
+  & :is(h2,dl,dt,dd,p,small) {margin:0}
+  & :where(button,select,input,#camlink>a) {
+    min-width:44px;min-height:44px;font:inherit;color:inherit;cursor:pointer;
+    background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:5px 12px
+  }
+  & :where(button,#camlink>a):not([hidden]) {display:inline-flex;justify-content:center;align-items:center;gap:6px}
+  & :is(button,select):hover {box-shadow:inset 0 0 0 2px var(--blue)}
+  & :focus-visible {outline:3px solid var(--blue);outline-offset:-3px}
+  & h2 svg {vertical-align:middle;width:1.25em;height:1.25em;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+  & h2 span svg {margin-right:6px}
+  .card:not(.simulation-only) {
+    background:var(--panel); border:1px solid color-mix(in srgb,var(--line) 70%,transparent);
+    box-shadow:0 3px 9px #0c283307; border-radius:var(--radius); padding:13px var(--pad) 16px;
+    display:flex!important; flex-direction:column; min-width:0; container-type:inline-size;
+  }
+  .blue { --accent:var(--blue) }
+  .violet { --accent:var(--violet) }
+  .teal { --accent:var(--teal) }
+  .card:is(.blue,.violet,.teal) {
+    border-top:4px solid var(--accent); padding-top:10px;
+    background:color-mix(in srgb,var(--accent) 3.5%,var(--panel));
+  }
+  .title,.meta,.pick,#profile-valid { justify-content:space-between; gap:6px }
+  h2 { font-size:26px; letter-spacing:-.035em; gap:9px; line-height:1.16 }
+  h2 svg { color:var(--accent) }
+  .link { color:var(--accent,var(--blue)); font-size:16px; font-weight:650; padding:0 2px; border:none; background:none; white-space:nowrap }
+  .subtitle { color:var(--muted); font-weight:550; font-size:17px }
+  :is(#reported-snow,.forecast-figures) { display:flex; align-items:stretch; margin:20px 0 18px; flex:1 }
+  .metric { flex:1; display:flex; flex-direction:column; justify-content:flex-start; gap:6px; min-width:0 }
+  .metric + .metric { padding-left:4cqi; border-left:1px solid var(--line) }
+  .metric :is(dt,span) { font-size:clamp(14px,3.35cqi,19px); font-weight:600 }
+  .metric :is(dd,strong) {
+    color:var(--accent); font-size:clamp(42px,13.5cqi,78px); font-weight:720;
+    letter-spacing:-.06em; line-height:1.04; white-space:nowrap
+  }
+  .metric small { font-size:.35em; letter-spacing:-.025em; font-weight:620 }
+  .metric.base { flex:0 0 30% }
+  .metric.base :is(dd,strong) { font-size:min(8cqi,46px); color:var(--ink); line-height:1.5 }
+  .metric.base small { font-size:.46em }
+  .metric.lead :is(dt,span) { font-size:clamp(13px,3.2cqi,19px) }
+  .wide :is(dd,strong) { font-size:10.5cqi }
+  .meta { min-height:36px; color:var(--muted); font-size:16px; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:12px }
+  .meta b { font-size:18px }
+  .meta span { gap:5px }
+  .accent { color:var(--accent) }
+  .good { color:var(--teal) }
+  .warning { color:var(--hot) }
+  #regional-copy,.problem {
+    flex:1; display:flex; flex-direction:column; justify-content:center; margin:14px 0;
+    font-size:clamp(17px,3.85cqi,22px); line-height:1.45; font-weight:550; white-space:pre-line
+  }
+  #regional-copy[tabindex] { display:block; overflow:auto; max-height:128px; font-size:19px; flex:auto }
+  .problem p { font-weight:400; font-size:.9em }
+  #week,#mountain,#webcam { gap:10px; min-height:500px }
+  #week .subtitle { margin-top:-5px }
+  .pick { color:var(--violet); border-radius:10px; padding:10px 13px; background:color-mix(in srgb,var(--violet) 10%,var(--panel)); font-size:19px; flex-wrap:wrap }
+  .pick strong { font-size:21px; letter-spacing:-.025em }
+  .pick small { font-size:.85em }
+  .joint { background:var(--violet); color:var(--selected); outline:1px dashed currentColor; outline-offset:-5px }
+  .legend { gap:15px; font-size:var(--small); color:var(--muted); margin:2px 0 }
+  .legend b { display:flex; gap:6px; align-items:center; color:var(--violet) }
+  .legend b+b { color:var(--blue) }
+  .legend b::before { content:''; width:12px; height:12px; border-radius:3px; background:currentColor }
+  .legend span { margin-left:auto }
+  .days { flex:1; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); min-height:270px }
+  .day {
+    flex-direction:column; background:none; padding:7px 0; border:none; gap:3px;
+    font-size:var(--small); color:var(--muted); line-height:1.3
+  }
+  .day b { font-size:18px; color:var(--ink) }
+  .day strong { font-size:19px; color:var(--violet); line-height:1.15 }
+  .day strong+strong { color:var(--blue) }
+  .day.best { background:color-mix(in srgb,var(--violet) 10%,var(--panel)); box-shadow:inset 0 4px var(--violet) }
+  .day.best b { color:var(--violet) }
+  .bars { width:100%; margin:5px 0; flex:1; display:flex; align-items:end; justify-content:center; gap:4%; position:relative; border-bottom:1px solid var(--line) }
+  .bars i { background:var(--violet); width:29%; max-width:24px; border-radius:5px 5px 0 0 }
+  .bars i.model-1 { background:var(--blue) }
+  .bars u { position:absolute; border-bottom:2px dashed var(--hot); width:100% }
+  .temps { color:var(--ink); font-weight:550; font-size:14px }
+  .temps i { font-style:normal; color:var(--muted) }
+  .chartnote,.airnote,.live-camera-date,footer { color:var(--muted); font-size:var(--small) }
+  .chartnote { padding-top:9px; border-top:1px solid var(--line) }
+  #mountain-stations { display:grid; grid-template-columns:repeat(3,1fr) }
+  #mountain-stations div { display:flex; flex-direction:column; gap:1px; text-align:center }
+  #mountain-stations div+div { border-left:1px solid var(--line) }
+  #mountain-stations span { font-weight:600 }
+  #mountain-stations b { font-size:clamp(23px,6.6cqi,38px); letter-spacing:-.05em; line-height:1.15 }
+  #mountain-stations small { color:var(--muted); font-size:var(--small) }
+  #mountain-stations .warning small { color:inherit; font-weight:700 }
+  #contrast { text-align:center; font-weight:600; color:var(--muted); font-size:17px }
+  .air-choices { display:grid; grid-template-columns:1fr 1.35fr 1.1fr; gap:4px }
+  .air-choices button { padding:4px; font-size:16px; font-weight:600 }
+  [aria-pressed=true] { background:var(--blue); color:var(--selected); border-color:var(--blue) }
+  #profile { flex:1; display:flex; flex-direction:column; justify-content:space-between; gap:7px }
+  #profile-valid { flex-wrap:wrap; font-size:var(--small); color:var(--muted) }
+  #profile-valid b { font-size:19px; color:var(--blue) }
+  #profile svg { width:100%; display:block; flex:1; min-height:0 }
+  #profile text { font-size:16px; fill:var(--ink); font-weight:640; stroke:var(--soft); stroke-width:4; paint-order:stroke; stroke-linejoin:round }
+  #overview-hour { margin:0; width:100%; accent-color:var(--blue) }
+  .selector,#camlink { gap:7px }
+  .selector button { font-size:28px; padding:0; line-height:1 }
+  .selector select { flex:1; text-align:center; font-weight:650 }
+  #camlink { justify-content:space-between }
+  #camlink>:is(button,a) { flex:1; font-size:16px; font-weight:600; padding:3px; color:var(--blue) }
+  @container (max-width:515px) {
+    h2 { font-size:22px }
+    .link { font-size:15px }
+    .meta,.meta b { font-size:15px }
+    .legend { gap:9px }
+    .pick,.pick strong { font-size:16px }
+    .temps span { display:block }
+    .temps i { display:none }
+    .metric :is(dt,span),.metric.lead :is(dt,span) { font-size:clamp(13px,3.6cqi,17px) }
+    .metric.base { flex-basis:31% }
+    #profile-valid b { font-size:17px }
+    .air-choices button,#camlink>:is(button,a) { font-size:14px }
+    .day b,.day strong { font-size:16px }
+    .day { font-size:14px }
+    .subtitle { font-size:15px }
+    #contrast { font-size:15px }
+  }
+  @container (max-width:399px) {
+    .title h2 { font-size:20px; gap:6px }
+    .link { font-size:14px }
+    .subtitle { margin-top:-3px; font-size:14px }
+    :is(#reported-snow,.forecast-figures) { margin:12px 0 14px }
+    .metric { gap:4px }
+    .metric :is(dt,span),.metric.lead :is(dt,span) { font-size:13px }
+    .metric+.metric { padding-left:3cqi }
+    .metric.base :is(dd,strong) { font-size:8.9cqi }
+    .meta { padding-top:9px; font-size:13px; gap:5px }
+    .meta b { font-size:14px }
+    #regional-copy,.problem { font-size:16px; margin:11px 0 }
+    .pick { padding:9px 6px }
+    .pick,.pick strong { font-size:15px }
+    .legend { font-size:13px }
+    .day { font-size:13px }
+    .day b,.day strong { font-size:15px }
+    .chartnote,.airnote,.live-camera-date { font-size:13px }
+    #mountain-stations span,#mountain-stations small,#contrast { font-size:14px }
+    .air-choices button,#camlink>:is(button,a) { font-size:13px; padding:1px; gap:3px }
+    #profile-valid { gap:1px 8px; font-size:13px }
+    #profile-valid b { font-size:16px }
+    .days { margin-inline:-8px }
+    .selector { font-size:16px }
+  }
+  @container (max-width:320px) {
+    .title h2 { font-size:18px }
+    .link { font-size:13px }
+    .metric :is(dt,span),.metric.lead :is(dt,span) { font-size:12px }
+    .metric :is(dd,strong) { font-size:12.5cqi }
+    .metric.base :is(dd,strong) { font-size:8.5cqi }
+    .days { margin-inline:-10px }
+    .title h2 svg {display:none}
+    .day,.legend { font-size:12px }
+    .legend,.selector,#camlink { gap:4px }
+    #mountain-stations span,#mountain-stations small,#contrast { font-size:13px }
+    .pick,.pick strong { font-size:14px }
+    .meta,.meta b { font-size:12px }
+    .chartnote,.airnote,.live-camera-date { font-size:12px }
+    #camlink>:is(button,a),.air-choices button { font-size:12px }
+  }
+  .metric.base :is(dd,strong) { line-height:1.18 }
+  .metric.base .only { color:var(--violet); font-size:clamp(12px,2.8cqi,16px); font-weight:650 }
+  .metric.lead :is(dt,span) { line-height:1.42 }
+  .metric :is(dt,span) { line-height:1.35 }
+  @media(min-width:1800px) and (min-height:1050px) {
+    :is(#reported-snow,.forecast-figures) { margin:13px 0 }
+    .meta { padding-top:8px; min-height:33px }
+    .metric :is(dd,strong) { font-size:70px }
+    .metric.wide :is(dd,strong) { font-size:60px }
+    .metric.base :is(dd,strong) { font-size:44px }
+    :is(#reported-snow,.forecast-figures) { margin-block:12px }
+    .metric { gap:5px }
+    #regional-copy[tabindex] { flex:1 1 0; min-height:0 }
+  }
+  @media(max-width:709px) {
+    .card:not(.simulation-only) { padding-block:6px 12px }
+    .card:is(.blue,.violet,.teal) { padding-top:4px }
+
+    .metric.base { gap:2px }
+    :is(#reported-snow,.forecast-figures) { margin:11px 0 }
+    .meta { min-height:28px }
+    #regional-copy,.problem { margin:9px 0 }
+    .title { gap:2px }
+    .metric small { font-size:max(13px,.35em) }
+  }
+  @media (min-width:710px) and (max-width:1159px) {
+    #regional,#week { grid-column:1/-1; min-height:auto }
+    #regional .subtitle { margin-bottom:4px }
+    #regional-copy,.problem { margin-block:8px; font-size:19px }
+    .days { min-height:320px }
+  }
+  @media(max-width:709px) {
+    .air-choices button { font-size:13px }
+    #profile text { font-size:18px }
+  }
+  @media (min-width:1800px) and (min-height:1050px) {
+    #profile { min-height:0 }
+    #mountain:has(#overview-hour:not([hidden])) { gap:4px; padding-block:8px }
+    #mountain:has(#overview-hour:not([hidden])) #profile { gap:3px }
+  }
+  & .card {grid-row:auto;margin:0}
+  & #report-tier {color:var(--blue)}
+  & .title {min-height:44px}
+  & :is(#report-tier,#forecast-spread) {font-weight:700}
+  & .link {line-height:1.2}
+  & .metric small {color:inherit}
+  & .metric .missing {white-space:normal}
+  & .metric.base .missing {font-size:clamp(12px,3.1cqi,18px)}
+  & #regional-copy.problem {font-weight:400}
+  & #regional-copy[tabindex] {line-height:1.34}
+  & #regional-copy.problem a {font-size:16px;min-height:44px;display:flex;align-items:center}
+  & #regional-copy.problem {font-size:17px}
+  & #camlink>a {text-decoration:none;text-align:center}
+  & #camlink small a {justify-content:center;text-align:center}
+  & #camhero .camera-enlarge-label {font-size:14px}
+  & #camhero .live-camera-date[data-stale] {color:var(--hot)}
+  & .metric.base dd {color:var(--ink)}
+  & #reported-snow .metric.wide dd {font-size:10cqi}
+  & #reported-snow .metric.base dd {font-size:min(8cqi,44px)}
+  & #forecast-snow {display:flex;flex:1;align-items:stretch;min-width:0;gap:0;margin:0}
+  & .snow-values {gap:0;padding:0}
+  & #storm {display:flex!important;border-left:1px solid var(--line);padding-left:4cqi;margin:0}
+  & #storm.wide strong {font-size:6.2cqi}
+  & .metric {text-align:left}
+  & .metric :is(dt,dd,strong) {padding:0;text-transform:none}
+  & .metric .missing {font-size:clamp(12px,3.6cqi,21px);letter-spacing:-.02em}
+  & #forecast-snow .wide dd {font-size:10cqi}
+  & #forecast-snow .long dd {font-size:7cqi}
+  & #forecast-snow .phrase dd {font-size:9cqi}
+  & #storm.phrase strong {font-size:5cqi}
+  & #storm.long strong {font-size:3.9cqi}
+  & #forecast-meta {overflow-wrap:anywhere}
+  & #contrast.warning {color:var(--hot)}
+  & #report-meta {line-height:1.25}
+  & #regional-copy.problem {white-space:normal}
+  & #regional-copy.problem a {color:var(--blue)}
+  & #report-tier, & #forecast-spread, & #opportunity-headline {font-size:inherit;letter-spacing:normal;margin:0}
+  & #report-tier.warning, & #forecast-spread .split {color:var(--hot)}
+  & #forecast-spread .strong {color:var(--teal)}
+  & #forecast-spread .agreement {font-size:inherit}
+  & #opportunity {background:color-mix(in srgb,var(--violet) 10%,var(--panel));line-height:1.2}
+  & #opportunity.joint {background:var(--violet)}
+  & #opportunity-date {margin:0;font-size:1.05em}
+  & #regional-copy {position:relative;overflow-wrap:anywhere}
+  & #regional-copy[tabindex] {white-space:normal;height:128px}
+  & #regional-copy span {display:block;white-space:pre-line;min-height:100%}
+  & #regional-title {overflow-wrap:anywhere;max-height:2.7em;overflow:auto}
+  & #mountain-stations {border:0;padding:0;gap:0;margin:0}
+  & #profile-valid {margin:0;line-height:1.25}
+  & #profile {gap:4px}
+  & #mountain:has(#overview-hour:not([hidden])) #profile-valid {font-size:14px}
+  & #profile .freeze {stroke:var(--hot);stroke-width:2.5;stroke-dasharray:8 4}
+  & #profile .freeze-layer {fill:var(--hot);opacity:.4}
+  & #profile :is(.above,.below) {fill:none;stroke:var(--hot);stroke-width:2}
+  & .air-choices {margin:0}
+  & #overview-hour {padding:0}
+  & #camchips {order:-1;margin:0}
+  & #webcam .title {order:-2}
+  & #camhero {flex:1;display:flex;flex-direction:column;gap:7px}
+  & #camhero .live-camera {flex:1;min-height:50cqi;max-height:none;position:relative;background:var(--soft);width:100%}
+  & #camhero [data-enlarge] {position:absolute;inset:0;width:100%;height:100%;border:0;padding:0}
+  & #camhero img {width:100%;height:100%;object-fit:contain}
+  & #camhero .live-camera-date {line-height:1.35;text-align:left;min-height:20px}
+  & .camera-capture-note {font:inherit}
+  & #camlink {margin:0;line-height:1.15}
+  & #camlink [data-refresh-still] {order:-2}
+  & #camlink [data-lapse] {order:-1}
+  & #camlink small {font-size:13px;flex:1}
+  & #camlink small a {padding:0}
+  @media(max-width:1499px) {
+    & h2 {font-size:22px}
+    & :is(#week,#mountain,#webcam) {gap:8px;min-height:450px}
+  }
+  @media(max-width:1159px) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  @media(max-width:709px) {
+    grid-template-columns:100%;
+    & :is(#week,#mountain,#webcam) {min-height:0}
+  }
+  @media(min-width:1800px) and (min-height:850px) {
+    grid-template-rows:264px minmax(0,calc(100dvh - 562px));
+    & :is(#week,#mountain,#webcam) {min-height:0}
+    & #profile {min-height:0}
+    & #profile svg {height:1px}
+    & #camhero .live-camera {min-height:0;aspect-ratio:auto}
+  }
+  @media(min-width:1800px) and (min-height:850px) and (max-height:1049px) {
+    grid-template-rows:224px minmax(0,calc(100dvh - 489px));
+    & .card:not(.simulation-only) {padding-block:4px;gap:4px}
+    & :is(#reported-snow,.forecast-figures) {margin-block:5px}
+    & .metric dd {font-size:48px}
+    & #storm strong {font-size:33px}
+    & .metric {gap:2px}
+    & .card:is(.blue,.teal,.violet) {gap:0}
+    & .meta {min-height:25px;font-size:14px}
+    & #profile-valid b {font-size:16px}
+    & .days {min-height:0}
+    & .day {gap:0;padding-block:3px}
+    & .meta {padding-top:4px}
+    & #regional-copy {flex:1 1 0;min-height:0;margin-block:4px}
+    & #regional-copy.problem {font-size:15px}
+  }
+}
+body:not([data-live]) #overview .title {display:flex;justify-content:space-between;align-items:center}
+body:not([data-live]) #mountain-stations {order:5}
 </style></head><body><div id="dashboard-scroll"><header><div class="brand"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M4 48 21 23 29 35 41 9 57 48Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/><path d="m34 24 7-15 7 17-7-5Z" fill="currentColor"/><path d="M6 53h49" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><div><div class="kicker">Nelson · British Columbia</div><h1>Whitewater <span>Mountain</span></h1></div></div><div class="toolbar"><label class="simulation-only"><span class="kicker">Scenario </span><select id="scenario"><option value="powder">Powder day</option><option value="storm">Incoming storm</option><option value="normal">Normal winter day</option><option value="warm">Warm / rain-on-snow</option><option value="exceptional">Exceptional snowfall</option><option value="inversion">Valley temperature inversion</option></select></label><label for="theme"><span class="kicker">Theme </span><select id="theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="auto" selected>Auto</option></select></label><button class="live-only" id="refresh-button" aria-describedby="weather-budget" disabled>Refresh Data</button></div></header><main><div class="demo simulation-only"><strong>Simulation</strong> · Fictional conditions and camera samples</div><div class="demo live-only">
-  <strong>Private weather</strong> · <span id="live-summary-compact" role="status">Loading weather…</span>
-  <small id="weather-budget"></small>
+  <span id="checked-at">Loading weather…</span><button class="text-button" id="health-sources" data-go="sources" hidden>Sources →</button>
   <span id="refresh-brief" role="status"></span>
   <button type="button" class="text-button" id="refresh-details" data-open-detail="refresh-detail" hidden>Check results</button>
 </div><nav aria-label="Mountain dashboard"><button data-tab="overview" aria-controls="overview" aria-current="page">Overview</button><button data-tab="forecast" aria-controls="forecast">Forecast</button><button data-tab="webcams" aria-controls="webcams">Webcams</button><button data-tab="avalanche" aria-controls="avalanche">Weather &amp; Avalanche</button><button data-tab="sources" aria-controls="sources">Sources</button></nav>
 <section id="overview" class="section active" aria-label="Overview">
   <div id="metrics" class="snow-summary">
-    <article class="card snow-card">
-      <div class="cardhead"><h2><span class="simulation-only">Snow report</span><span class="live-only">Snow received</span></h2><span class="tag">Whitewater · Summit snow plot · 1,950 m</span></div>
+    <article class="card snow-card blue">
+      <div class="title"><h2><span class="simulation-only">Snow report</span><span class="live-only"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4M18 19l-1-4 4-1M3 14l4 1-1 4M18 5l-1 4 4 1"/></svg>Snow received</span></h2>
+        <button class="live-only link" data-open-detail="snow-detail" aria-describedby="report-tier reported-snow report-meta" aria-label="Open Summit snow report">Report →</button></div>
+      <div class="subtitle">Summit snow plot · 1,950 m</div>
       <dl id="reported-snow" class="snow-values"></dl>
-      <strong class="live-only" id="report-tier"></strong>
-      <button class="live-only card-action" data-open-detail="snow-detail" aria-describedby="report-tier reported-snow report-meta" aria-label="Open Summit snow report"></button>
-      <p class="snow-status" id="report-meta"></p>
+      <div class="meta"><b class="live-only" id="report-tier"></b><span id="report-meta"></span></div>
     </article>
-    <article class="card snow-card snow-forecast">
-      <div class="cardhead"><h2>Snow forecast</h2><span class="tag" id="forecast-model"></span></div>
-      <dl id="forecast-snow" class="snow-values"></dl>
-      <p class="snow-status live-only"><span class="snow-spread" id="forecast-spread"></span>
-        <button type="button" class="text-button expert-entry" data-open-detail="expert-detail">Expert weather →</button></p>
-      <p class="snow-status" id="forecast-meta"></p>
-      <button class="live-only card-action" data-window="night" aria-label="Compare snowfall to next opening" aria-describedby="forecast-snow forecast-spread forecast-meta"></button>
+    <article class="card snow-card snow-forecast violet">
+      <div class="title"><h2><span class="live-only"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 15a4 4 0 1 1 0-8 6 6 0 0 1 11.6 1 3.6 3.6 0 1 1 0 7H17M8 18v.2M12 15v.2M16 18v.2M12 21v.2"/></svg></span>Snow forecast</h2>
+        <button class="live-only link" data-window="night" aria-label="Compare snowfall to next opening" aria-describedby="forecast-snow forecast-spread forecast-meta">Models →</button></div>
+      <div class="subtitle" id="forecast-model"></div>
+      <div class="forecast-figures"><dl id="forecast-snow" class="snow-values"></dl><div id="storm" class="metric base live-only"></div></div>
+      <div class="meta"><b class="live-only" id="forecast-spread"></b><span id="forecast-meta"></span></div>
     </article>
-    <article class="card snow-card live-only" id="opportunity" aria-labelledby="opportunity-headline opportunity-date">
-      <h2 id="opportunity-label">Best upcoming opening</h2>
-      <strong id="opportunity-headline"></strong>
-      <p id="opportunity-date"></p>
-      <p id="opportunity-reason"></p>
-      <p id="opportunity-models"></p>
-      <small id="opportunity-time"></small>
-      <button class="card-action" data-window="best" aria-label="Explore the snowfall opportunity" aria-describedby="opportunity-headline opportunity-date opportunity-reason"></button>
+    <article class="card live-only teal" id="regional">
+      <div class="title"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M2 12h17a2.8 2.8 0 1 0-2-4.8M5 16h9a2.8 2.8 0 1 1-2.8 2.8"/></svg>Avalanche Canada</h2>
+        <button class="link expert-entry" data-open-detail="expert-detail">Discussion →</button></div>
+      <div class="subtitle" id="regional-title">Regional weather</div>
+      <div id="regional-copy" role="region" aria-label="Regional weather, scroll for all periods"></div>
+      <div class="meta" id="regional-meta"></div>
     </article>
   </div>
   <div class="overview-grid">
-    <article class="card live-only overview-week">
-      <div class="cardhead"><h2>Seven-day outlook</h2><button type="button" class="text-button" data-go="forecast">Forecast →</button></div>
-      <p class="smallnote">Lodge · cm to 09:00 · IFS low / high °C</p>
-      <div id="overview-week" class="forecastdays"></div>
-      <p class="smallnote">First to opening · Then 24 h · — missing</p><p id="storm"></p>
+    <article class="card live-only" id="week">
+      <div class="title"><h2>Seven-day outlook</h2><button class="link" data-go="forecast">Forecast →</button></div>
+      <div class="subtitle">Lodge · Snow to 09:00 · IFS low / high °C</div>
+      <div class="pick" id="opportunity"><b id="opportunity-headline"></b><strong id="opportunity-date"></strong></div>
+      <div id="overview-week"></div>
     </article>
     <article class="card outlook-card simulation-only">
       <div class="cardhead"><h2>Seven-day outlook</h2><span class="tag" id="outlook-model"></span></div>
@@ -857,20 +1156,21 @@ footer {font-size:12px}
         <div id="inversion-brief"></div>
       </div>
     </article>
-    <article class="card mountain-card">
-      <div class="cardhead"><h2>Mountain air</h2>
+    <article class="card mountain-card" id="mountain">
+      <div class="title"><h2><span class="simulation-only">Mountain air</span><span class="live-only">Mountain conditions</span></h2>
         <span class="tag simulation-only">Elevation · m</span>
-        <button type="button" class="text-button live-only" data-open-detail="profile-detail">Atmospheric detail <span aria-hidden="true">→</span></button>
+        <button class="link live-only" data-open-detail="profile-detail" aria-label="Atmospheric detail">Air →</button>
       </div>
+      <div id="mountain-stations" class="station-readings" role="group" aria-label="Latest observations"></div>
+      <div id="contrast" class="live-only"></div>
       <div class="live-only" id="air-controls"></div>
-      <div class="profile-notes" id="profile-valid"></div>
+      <div id="profile-valid"></div>
       <div id="profile"></div>
       <p class="profile-context simulation-only">Air temperature at 0°C. Snow cover and precipitation type can vary.</p>
-      <p class="smallnote live-only station-heading">Hatched · Unresolved &nbsp; / &nbsp; Stations · Last observations</p>
-      <div id="mountain-stations" class="station-readings"></div>
+      <input id="overview-hour" type="range" min="0" max="48" step="1" value="0" hidden aria-label="GFS hour from now">
     </article>
-    <article class="card preview-card">
-      <div class="cardhead"><h2>Webcam preview</h2><button type="button" data-go="webcams" class="text-button">Gallery <span aria-hidden="true">→</span></button></div>
+    <article class="card preview-card" id="webcam">
+      <div class="title"><h2>Webcam<span class="simulation-only"> preview</span></h2><button type="button" data-go="webcams" class="link">Gallery →</button></div>
       <div id="camhero"></div>
       <div id="camchips" class="chips" role="group" aria-label="Overview cameras"></div>
       <div id="camlink" class="linkline"></div>
@@ -989,6 +1289,7 @@ footer {font-size:12px}
     <article class="card live-only">
       <div class="cardhead"><h2>Weather sources</h2><span class="tag">Pacific time</span></div>
       <div id="source-overview"></div>
+      <button class="text-button" data-open-detail="refresh-detail">Refresh budget and results →</button>
       <button type="button" class="text-button" data-open-detail="source-detail">Source status and attribution →</button>
     </article>
     <article class="card">
@@ -998,10 +1299,10 @@ footer {font-size:12px}
       <button type="button" class="text-button" data-open-detail="method-detail">Sources and methodology →</button>
     </article>
   </div>
-</section></main><footer><span>Independent family dashboard concept · not affiliated with Whitewater Mountain Resort.</span><span class="simulation-only">All conditions simulated</span><span class="live-only">Private weather dashboard</span></footer></div>
+</section></main><footer><span>Independent household dashboard · Unaffiliated with Whitewater Mountain Resort</span><span class="simulation-only">All conditions simulated</span><span class="live-only">Check Whitewater operations for resort terrain and official guidance for the backcountry.</span></footer></div>
 <dialog class="detail-dialog" id="refresh-detail" aria-labelledby="refresh-detail-title">
   <div class="detail-heading"><h2 id="refresh-detail-title">Refresh results</h2><button type="button" data-close-detail autofocus>Close</button></div>
-  <div class="detail-body"><p id="refresh-status" class="live-status"></p></div>
+  <div class="detail-body"><p id="live-summary-compact">Loading weather…</p><p id="weather-budget"></p><p id="refresh-status" class="live-status"></p></div>
 </dialog>
 <dialog class="detail-dialog" id="model-detail" aria-labelledby="model-detail-title">
   <div class="detail-heading"><h2 id="model-detail-title">Lodge model guidance</h2><button type="button" data-close-detail autofocus>Close</button></div>
@@ -1089,7 +1390,7 @@ footer {font-size:12px}
 </dialog>
 <dialog class="detail-dialog" id="source-detail" aria-labelledby="source-detail-title">
   <div class="detail-heading"><h2 id="source-detail-title">Source status and attribution</h2><button type="button" data-close-detail autofocus>Close</button></div>
-  <div class="detail-body"><p id="live-summary" class="smallnote">Loading weather…</p><ul class="live-source-list" id="live-sources"></ul>
+  <div class="detail-body"><p id="live-summary" class="smallnote">Loading weather…</p><p id="bulletin-policy" class="smallnote"></p><ul class="live-source-list" id="live-sources"></ul>
   <p class="smallnote">Times are shown in Pacific time (Whitewater). Last checked is when the service completed a request. Valid time belongs to the observation or forecast hour. A successful check need not mean changed content or a new model run. Forecast freshness describes retrieval age. Last-known station temperatures carry a stale label and valid time. Stale readings are excluded from active calculations.</p>
   <p class="smallnote">Refresh Data checks eligible sources. One request per minute and up to six early weather batches per UTC day. Whitewater snow checks keep a two-hour minimum and station checks keep a one-hour minimum. The road camera keeps its 15-minute minimum. Provider stops and backoff apply to all checks.</p>
   <p class="smallnote">ECMWF IFS HRES supplies the extended outlook. Best upcoming opening ranks complete 24-hour forecasts ending at 09:00. Rolling storm peaks appear separately. The first opening can show the shorter period left. Canadian HRDPS is independent short-range guidance. Snow bins accumulate over complete hours starting at or after the current time. Missing bins suppress affected totals and alerts.</p>
@@ -1624,7 +1925,23 @@ function cameraControls(sources, dataName) {
   ).join('');
 }
 
-$('camchips').innerHTML = cameraControls(cameraSources, 'cam');
+if (liveCameraMode) {
+  $('camchips').className = 'selector';
+  $('camchips').innerHTML = `<button aria-label="Previous camera">‹</button>
+    <select id="camera-select" aria-label="Camera">${cameraSources.map(({name},i) =>
+      `<option value="${i}">${name}</option>`).join('')}</select>
+    <button aria-label="Next camera">›</button>`;
+  $('camera-select').onchange = event => selectCamera(Number(event.target.value));
+  $('camchips').firstElementChild.onclick = () => selectCamera((cam+cameraSources.length-1)%cameraSources.length);
+  $('camchips').lastElementChild.onclick = () => selectCamera((cam+1)%cameraSources.length);
+} else $('camchips').innerHTML = cameraControls(cameraSources, 'cam');
+
+function selectCamera(index) {
+  const previous = cam;
+  cam = index;
+  saveCameraSelection(cameraStoragePrefix, cam);
+  renderCam(cam !== previous);
+}
 $('gallery-chips').innerHTML = cameraControls(resortCameras, 'gallery-cam');
 $('dialog-chips').innerHTML = cameraControls(resortCameras, 'dialog-cam');
 $('gallery-links').innerHTML = resortCameras.map(({name}, i) =>
@@ -1781,7 +2098,8 @@ function renderResortView() {
       const stale = fixture?.status === 'stale' || entry.failed || aged;
       date.toggleAttribute('data-stale', stale);
       date.querySelector('span').textContent =
-        `${stale ? (aged && !entry.failed ? 'Stale display · ' : 'Stale · ') : ''}${fixture ? 'Sample capture' : 'Browser loaded'} `;
+        !fixture && container === camhero ? `${stale ? 'Stale · ' : ''}Whitewater Mountain Resort`
+        : `${stale ? (aged && !entry.failed ? 'Stale display · ' : 'Stale · ') : ''}${fixture ? 'Sample capture' : 'Browser loaded'} `;
     };
     updateAge();
     if (!fixture && !entry.failed) {
@@ -1789,12 +2107,13 @@ function renderResortView() {
       if (remaining > 0) resortAgeTimer = setTimeout(updateAge, remaining);
     }
     const time = date.querySelector('time');
+    time.hidden = !fixture && container === camhero;
     time.dateTime = fixture?.updated_at ?? entry.loadedAt.toISOString();
     time.textContent = `${cameraTime.format(new Date(time.dateTime))} PT`;
   }
 
   const checkDate = container.querySelector('.camera-check-date');
-  checkDate.hidden = !entry?.checkedAt && !(checking && image);
+  checkDate.hidden = (!entry?.checkedAt && !(checking && image)) || (container === camhero && !entry?.failed && !checking);
   checkDate.querySelector('span').textContent = checking ? 'Checking still…'
     : `${entry?.failed && image ? 'Refresh failed · ' : ''}${fixture ? 'Last checked' : 'Last browser check'} `;
   const checked = checkDate.querySelector('time');
@@ -1939,14 +2258,15 @@ function markCameraSelection(group, selected) {
 function renderCam(revalidate = false) {
   if ($('camlink').dataset.camera !== String(cam)) {
     $('camlink').dataset.camera = cam;
-    $('camlink').innerHTML = cameraLink(cam, cam === roadCamera ? 'Official DriveBC camera' : 'Official camera still')
+    $('camlink').innerHTML = cameraLink(cam, cam === roadCamera ? 'DriveBC camera' : liveCameraMode ? 'Official still' : 'Official camera still')
       + timeLapse(cam)
       + (liveResortStills && cam !== roadCamera ? '<button type="button" data-refresh-still>Refresh</button>' : '')
       + (cam === roadCamera && liveCameraMode ? `<small>${cameraCredit}</small>`
-        : liveResortStills ? `<small>${resortCameraCredit}</small>`
+        : liveResortStills ? ''
         : resortStillsDemo ? '<small>Simulated refresh demo</small>' : '');
   }
-  markCameraSelection('camchips', cam);
+  if (liveCameraMode) $('camera-select').value = cam;
+  else markCameraSelection('camchips', cam);
   if (!resortImageControls || cam === roadCamera) updateCameraFrame(camhero, cam, cameraSourceFrame(cam));
   syncResortView(revalidate);
 }
@@ -2036,10 +2356,7 @@ $('dialog-refresh').addEventListener('click', () => syncResortView(true));
 document.addEventListener('click', event => {
   const select = event.target.closest('[data-cam], [data-gallery-cam]');
   if (select?.hasAttribute('data-cam')) {
-    const previous = cam;
-    cam = Number(select.dataset.cam);
-    saveCameraSelection(cameraStoragePrefix, cam);
-    renderCam(cam !== previous);
+    selectCamera(Number(select.dataset.cam));
   } else if (select) {
     const previous = galleryCam;
     galleryCam = Number(select.dataset.galleryCam);
@@ -2072,7 +2389,7 @@ cameraDialog.addEventListener('close', () => {
   }
   const selection = dialogOrigin === camhero ? 'camchips' : 'gallery-chips';
   const target = dialogOrigin?.querySelector('[data-enlarge]:not([hidden])')
-    ?? $(selection).querySelector('[aria-pressed="true"]');
+    ?? $(selection).querySelector('select, [aria-pressed="true"]');
   target?.focus({preventScroll: true});
 });
 function danger(s){return `<div class="danger">${['Alpine','Treeline','Below treeline'].map((n,i)=>`<div class="d${s.danger[i]}"><small>${n}</small><strong>${s.danger[i]} · ${['','Low','Moderate','Considerable','High','Extreme'][s.danger[i]]}</strong></div>`).join('')}</div><p class="warn"><strong>Simulated ratings only.</strong> Live bulletin not connected.</p>`}

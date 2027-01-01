@@ -3,7 +3,9 @@
 ## Next
 
 - [x] Mountain v0.7.1 finalized with Whitewater HA 0.3.0 per owner. Mobile time-lapse works. Wall external navigation remains open.
-- [ ] Review [WW-11A.1](review/ww-11a-1/README.md), including continued bulletin access, renderer approval, physical checks and targeted recovery. Revisit MSC ingestion only with supported permission and period metadata.
+- [ ] Complete v0.7.2 finalization evidence. The owner reports activation with HA 0.3.1 and independent archive v1.
+- [ ] Review [WW-12A.2](review/ww-12a-2/README.md), the [dual-version HA update](review/ww-12a-2/HOST.md), existing private-use scope, device acceptance and encrypted recovery. Keep automatic use off pending that decision. MSC remains external.
+
 - [ ] Wall/Kiosk owners to review [direct time-lapse opening and return](review/v0.7.1/HOST.md) with fixed destination keys.
 - [ ] Verify station publication and timestamp conventions with the provider. Retain current clocks, thresholds and cadence. Check physical Pi wake, Companion, fallback return and paired recovery under separate authorization.
 

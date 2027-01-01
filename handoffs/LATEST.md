@@ -1,3 +1,3 @@
 # Latest completion report
 
-[WW-11D · Historical snowfall and forecast revisions](2026-12-31_0945_ww-11d-v1-history.md)
+[WW-12A.2 · Six-card Overview and automatic regional weather](2026-12-31_1914_ww-12a-2-overview.md)

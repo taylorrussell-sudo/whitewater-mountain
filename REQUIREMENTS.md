@@ -1,6 +1,8 @@
 # Mountain Dashboard requirements
 
-The owner reports finalized Mountain v0.7.1 with Home Assistant Whitewater 0.3.0. The [expert weather candidate](review/ww-11a-1/README.md) requires separate renderer authorization and paired recovery. Keep the public simulation separate.
+The owner reports Mountain v0.7.2 activated with Home Assistant Whitewater 0.3.1, finalization evidence pending. The [v0.8.0 candidate](review/ww-12a-2/README.md) needs a backwards-compatible host and paired recovery. Keep the public simulation separate.
+
+The approved private Overview must fit the 1920×1080 wall above the dock. Show the Summit report, next Lodge opening and regional wording across the top. Keep the seven dates in one row even on phones, with measured temperatures, modeled layers and camera controls in separate cards. Preserve full precision behind whole-centimetre labels, including trace, dry and incomplete distinctions.
 
 ## Core winter experience
 - Whitewater-centric overview with five internal tabs: Overview, Forecast, Webcams, Weather & Avalanche, Sources. Main wall application eventually includes Mountain alongside Calendar, Home, Music and Lists.
@@ -24,6 +26,8 @@ The owner reports finalized Mountain v0.7.1 with Home Assistant Whitewater 0.3.0
 ## Avalanche Canada private-use decision
 
 Show the opted-in bulletin weather discussion within the private dashboard, accessible from Overview, Forecast and Weather & Avalanche. Keep all qualifiers, label bulletin validity separately from Lodge model hours and keep hazard confidence separate. Never treat the regional text as a model vote. Use official navigation for the distinct MSC outlook. [Source boundaries](review/ww-11a-1/SOURCES.md)
+
+Visible Overview demand requires a separate default-off setting and private bulletin opt-in. Share the existing service budget with explicit views across clients. Clear expired or superseded wording and keep source order when period selection is ambiguous. Leave automatic use off wherever the existing permission does not cover repeated checks.
 
 The owner reports verbal permission for household use. The dashboard requires separate explicit opt-ins for point bulletins and the Sherpa chart, disposable memory caches, no durable retention and synthetic fixtures for testing. Validate issue, expiry, recent editions, rating dates and elevation keys. Present official confidence and problem information and link to the official expert weather page and meteogram viewer. Label the bulletin as regional backcountry guidance and direct users to Whitewater operations for resort-controlled terrain. [Qualification and cache policy](review/v0.6.0/source-qualification.md)
 
