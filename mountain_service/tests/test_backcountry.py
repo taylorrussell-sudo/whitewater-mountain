@@ -61,6 +61,36 @@ def bulletin_fixture(now=NOW, *, version=1, delta=0):
 
 
 class BackcountryTest(unittest.TestCase):
+    def test_standalone_weather_headings_survive_normalization(self):
+        item = bulletin_fixture()
+        item["report"]["summaries"][1]["content"] = (
+            "<h3>Wednesday Night</h3><p>Mostly cloudy with 10 cm of snow.</p>"
+            "<div><strong>Thursday</strong></div>Mostly cloudy with 0 to 1 cm of snow."
+            "<br>Friday\nAdditional forecast discussion.")
+        self.assertEqual(backcountry.bulletin_view(item)["weather"],
+                         "Wednesday Night\nMostly cloudy with 10 cm of snow.\n"
+                         "Thursday\nMostly cloudy with 0 to 1 cm of snow.\n"
+                         "Friday\nAdditional forecast discussion.")
+
+    def test_automatic_setting_requires_existing_opt_in(self):
+        from mountain_service import __main__ as cli
+        for enabled in (False, True):
+            for automatic in (False, True):
+                args = ["mountain_service", "serve", "--db", "unused"]
+                if enabled:
+                    args.append("--avcan-bulletin")
+                if automatic:
+                    args.append("--automatic-bulletin")
+                with patch("sys.argv", args), patch.object(cli, "serve") as serve, \
+                        patch.object(cli, "private_path"), patch("os.umask"), patch("logging.basicConfig"):
+                    self.assertEqual(cli.main(), 0)
+                options = serve.call_args.kwargs
+                service = backcountry.Backcountry(lambda: NOW, bulletins=options["avcan_bulletin"],
+                                                  automatic=options["automatic_bulletin"])
+                self.assertEqual(service.automatic, enabled and automatic)
+                self.assertEqual(service.bulletin.enabled, enabled)
+                self.assertFalse(service.sherpa.enabled)
+
     def test_documented_point_and_region_dates_elevation_mapping(self):
         seen = []
 

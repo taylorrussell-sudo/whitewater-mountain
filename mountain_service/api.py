@@ -345,6 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             frame = self.server.collector.camera_frame if self.server.collector else None
             return 200, {**weather(db, self.server.enabled, now,
                                    whitewater_clock_confirmed=self.server.whitewater_clock_confirmed),
+                         "automatic_bulletin": self.server.backcountry.automatic,
                          "camera": camera_view(db, self.server.enabled, frame, now)}
         if self.path == "/v1/observations/nelson":
             enabled = NELSON_CS.key in self.server.enabled

@@ -66,7 +66,7 @@ def frame_origin_pair(value):
 
 def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=False,
           archive_socket=None, whitewater_clock_confirmed=False, archive_options=None,
-          avcan_bulletin=False, avcan_sherpa=False):
+          avcan_bulletin=False, avcan_sherpa=False, automatic_bulletin=False):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with service_lock(path):
         store.prepare(path)
@@ -88,7 +88,8 @@ def serve(path, port, enabled, origins, frame_origins=(), *, whitewater_webcams=
         with LocalAPI(port, path, enabled, failed, time.time, collector=collector,
                       origins=origins, frame_origins=frame_origins, whitewater_webcams=whitewater_webcams,
                       whitewater_clock_confirmed=whitewater_clock_confirmed,
-                      backcountry=Backcountry(time.time, bulletins=avcan_bulletin, sherpa=avcan_sherpa)) as api:
+                      backcountry=Backcountry(time.time, bulletins=avcan_bulletin, sherpa=avcan_sherpa,
+                                              automatic=automatic_bulletin)) as api:
             logging.info("Local API listening on http://127.0.0.1:%d", api.server_port)
             worker.start()
             try:
@@ -138,6 +139,8 @@ def main():
     local.add_argument("--collect", choices=COLLECTABLE, action="append", default=[])
     local.add_argument("--avcan-bulletin", action="store_true",
                        help="enable temporary private Avalanche Canada bulletin display")
+    local.add_argument("--automatic-bulletin", action="store_true",
+                       help="let a visible Overview request guidance (requires --avcan-bulletin)")
     local.add_argument("--avcan-sherpa", action="store_true",
                        help="enable temporary private Sherpa meteogram display")
     local.add_argument("--allow-origin", type=edge_origin, action="append", default=[],
@@ -171,6 +174,7 @@ def main():
                       "identifier": os.environ.get("MOUNTAIN_ARCHIVE_UUID", ""),
                   },
                   whitewater_clock_confirmed=os.environ.get("MOUNTAIN_WHITEWATER_CLOCK_CONFIRMED") == "1",
+                  automatic_bulletin=args.automatic_bulletin,
                   avcan_bulletin=args.avcan_bulletin, avcan_sherpa=args.avcan_sherpa)
         elif args.command == "probe":
             return probe(SOURCES[args.source])

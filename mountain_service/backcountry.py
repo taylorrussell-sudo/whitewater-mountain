@@ -38,13 +38,13 @@ class BulletinText(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
             self.hidden = tag
-        elif tag in ("p", "li", "br") and not self.hidden:
+        elif tag in ("p", "li", "br", "h2", "h3", "h4", "div") and not self.hidden:
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag == self.hidden:
             self.hidden = None
-        elif tag in ("p", "li") and not self.hidden:
+        elif tag in ("p", "li", "h2", "h3", "h4", "div") and not self.hidden:
             self.parts.append("\n")
 
     def handle_data(self, data):
@@ -173,12 +173,13 @@ def load_sherpa(now, fetch):
 class DisposableFeed:
     """One in-flight check per product, with a single expiring in-memory result."""
 
-    def __init__(self, enabled, clock, fetch, load, interval):
+    def __init__(self, enabled, clock, fetch, load, interval, *, align_expiry=False):
         self.enabled = enabled
         self.clock = clock
         self.fetch = fetch
         self.load = load
         self.interval = interval
+        self.align_expiry = align_expiry
         self.lock = Lock()
         self.data = None
         self.expires = 0
@@ -227,8 +228,12 @@ class DisposableFeed:
                     data, status = None, "unavailable"
                 elif self.is_superseded(issued, url, version):
                     data, status = None, "superseded"
-                else:
+                elif now < expiry:
                     self.latest_edition = (issued, url, version)
+                    # Reserve the next slot for a known imminent rollover. Never
+                    # stretch the cache to fill the (at most 270 s) extra gap.
+                    if self.align_expiry and 0 < valid_until - (started + wait) <= 300:
+                        wait = valid_until - started
             if data and "cycle_at" in data:
                 # A previous slot cannot survive once the next slot is eligible.
                 expiry = min(expiry, instant(data["cycle_at"]).timestamp() + 17 * 3600)
@@ -250,9 +255,10 @@ class DisposableFeed:
         if self.latest_edition is None:
             return False
         newest_issue, newest_url, newest_version = self.latest_edition
-        return issued < newest_issue or (issued == newest_issue and url == newest_url and version < newest_version)
+        return issued < newest_issue or (issued == newest_issue and (
+            url != newest_url or version < newest_version))
 
-    def view(self, *, refresh=True):
+    def snapshot(self, *, refresh=True):
         with self.lock:
             now = self.clock()
             if self.data is not None and now >= self.expires:
@@ -261,18 +267,26 @@ class DisposableFeed:
                 self.checking = True
                 Thread(target=self._check, args=(now,), daemon=True).start()
             status = "checking" if self.checking and self.data is None else self.status
-            return status, self.data, now, self.expires
+            due = (self.next_attempt if self.enabled and not self.checking
+                   and self.next_attempt != float("inf") else None)
+            return status, self.data, now, self.expires, self.checking, due
+
+    def view(self, *, refresh=True):
+        return self.snapshot(refresh=refresh)[:4]
 
 
 class Backcountry:
-    def __init__(self, clock, *, bulletins=False, sherpa=False, fetch=fetch_response):
-        self.bulletin = DisposableFeed(bulletins, clock, fetch, load_bulletin, 2 * 3600)
+    def __init__(self, clock, *, bulletins=False, sherpa=False, automatic=False, fetch=fetch_response):
+        self.automatic = bulletins and automatic
+        self.bulletin = DisposableFeed(bulletins, clock, fetch, load_bulletin, 2 * 3600,
+                                       align_expiry=self.automatic)
         self.sherpa = DisposableFeed(sherpa, clock, fetch, load_sherpa, 2 * 3600)
 
     def status(self, product):
         feed = self.bulletin if product == "bulletin" else self.sherpa
-        status, data, now, expiry = feed.view()
-        return {"status": status, "as_of": iso(now),
+        status, data, now, expiry, checking, due = feed.snapshot()
+        hints = {"checking": checking, "next_check_at": iso(due)} if feed is self.bulletin else {}
+        return {**hints, "status": status, "as_of": iso(now),
                 "cache_until": iso(expiry) if data else None,
                 "data": {key: value for key, value in data.items() if key != "body"} if data else None}
 

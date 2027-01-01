@@ -230,3 +230,63 @@ test('final hour is context only, never counted as future snow after 08:00', () 
     }
   }
 });
+
+const position = vm.runInNewContext(
+  slice('  const date =', '  const rounded =') +
+  slice('  function bulletinPosition', '  let turnTimer') + 'bulletinPosition');
+const observedFormat = `Wednesday Night
+Mostly cloudy with 10 cm of snow.
+Thursday
+Mostly cloudy with 0 to 1 cm of snow.
+Friday
+Additional forecast discussion.`;
+const regional = (weather, issued_at='2026-12-30T15:00:00-07:00', timezone='America/Vancouver') => ({
+  weather, issued_at, timezone, valid_until:new Date(Date.parse(issued_at)+48*h*1000).toISOString()
+});
+
+test('standalone headings, mixed punctuation and year rollover use Nelson dates', () => {
+  const thu = Date.parse('2026-12-31T07:00:00Z');
+  const r = regional(observedFormat);
+  assert.equal(position(r,thu-1).cue,'Read in order');
+  assert.equal(position(r,thu).index,2);
+  assert.equal(position(r,thu).cue,'Thursday section');
+  assert.equal(position(r,thu).boundary,thu+86400000);
+  assert.equal(position(r,thu+86400000).index,4);
+  for (const sep of [':',' —',' –',' -','.']) {
+    const mixed = regional('Wednesday night'+sep+' Snow.\nThursday'+sep+'\nDry.\nFriday — Cloudy.');
+    assert.equal(position(mixed,thu).index,1);
+    assert.equal(position(mixed,thu+86400000).index,3);
+  }
+  const winter = regional('Tuesday Night\nCloud.\nWednesday\nSnow.', '2024-12-31T16:00:00-08:00');
+  assert.equal(position(winter,Date.parse('2025-01-01T07:59Z')).index,0);
+  assert.equal(position(winter,Date.parse('2025-01-01T08:00Z')).index,2);
+});
+
+test('only ordered explicit PT intervals can claim current or next', () => {
+  const r = regional('Wednesday 15:00–Thursday 06:00 PT — Snow.\nThursday 07:00–18:00 PT — Clearing.');
+  const end = Date.parse('2026-12-31T13:00Z');
+  assert.equal(position(r,end-1).cue,'Current period');
+  assert.equal(position(r,end).cue,'Next period');
+  assert.equal(position(r,end+h*1000).index,1);
+  assert.equal(position(r,end+h*1000).cue,'Current period');
+  assert.equal(position(r,end+12*h*1000).cue,'Read in order');
+  for (const weather of [r.weather.replace('07:00','05:00'),r.weather.replace('PT','ET'),
+      'Wednesday Night\nThursday\nSnow.', 'Thursday: Snow.\nFriday: Cloud.',
+      observedFormat+'\nThursday: Wind.', observedFormat.replace('Thursday','Friday'),
+      observedFormat.replace('Friday','Sunday'), 'Except above treeline.\n'+observedFormat,
+      observedFormat+'\nAll periods except the west.', 'Storm tonight.\nLater, mixed precipitation.',
+      observedFormat.replace('Friday','Weekend'), 'Wednesday: Snow.\nThursday: As above.']) {
+    assert.equal(position(regional(weather),end).cue,'Read in order',weather);
+  }
+  assert.equal(position({...r,timezone:'UTC'},end).cue,'Read in order');
+});
+
+test('trace to one has no spurious range or changes to exact totals', () => {
+  for (const [a,b,expected] of [[0.6,1,'Up to 1'],[1,.2,'Up to 1'],[.9,1.1,'Trace to 1'],
+      [0,1,'0–1'],[0,0,'0'],[.3,.4,'<1']]) {
+    const p=amounts([a],[b]);
+    assert.equal(p.days[0].range,expected);
+    assert.equal(p.exact(p.days[0].totals[0]),String(a));
+    assert.equal(p.exact(p.days[0].totals[1]),String(b));
+  }
+});
